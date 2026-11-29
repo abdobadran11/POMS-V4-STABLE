@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+dist/
+dev-dist/
+build-win/
+
+# Secrets and local data (never commit)
+.env
+.env.*
+!.env.example
+*.dump
+مجلد_المكتب/
+
+# Old manual backup copies kept on disk only
+safety-backup-*/
+*.pre-*-backup
+*-backup
+*.backup*
+*.before*
+*.bak

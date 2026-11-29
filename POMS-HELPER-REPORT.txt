@@ -1,0 +1,332 @@
+===== POMS WHATSAPP INSPECTION =====
+Sat Nov 28 06:49:57 PM EST 2026
+
+===== SCHEMA =====
+428-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+429-});
+430-
+431:export const whatsappGroups = pgTable(
+432-  'whatsapp_groups',
+433-  {
+434-    id: text('id').primaryKey(),
+
+===== MIGRATION =====
+-rw-rw-r-- 1 storm storm 1113 Nov 28 18:40 drizzle/0002_add_whatsapp_groups.sql
+
+===== SERVER IMPORTS =====
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { z } from 'zod';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { db } from '../src/db/index.ts';
+import {
+  archiveDocs,
+  auditLogs,
+  citizenDocs,
+  citizens,
+  employees,
+  letterTemplates,
+  ministries,
+  notifications,
+  officeSettings,
+  printedDocs,
+  requestHistory,
+  requestMinistries,
+  requests,
+  secretariats,
+  sessions,
+  trashItems,
+} from '../src/db/schema.ts';
+import {
+  ALL_PERMISSION_KEYS,
+  ROLE_DEFAULT_PERMS,
+  assertCanManageTargetUser,
+  hasPermission,
+  normalizePermissionsList,
+  type EmployeeRole,
+} from './rbac.ts';
+import {
+  AppError,
+  appendAuditPg,
+  backupRecords,
+  createBootstrapAdminValues,
+  createSessionPg,
+  ensurePgBootstrapDefaults,
+  getOrCreateRuntimeSecret,
+  isDbActive,
+  listSessionsPg,
+
+===== AUTH HELPERS =====
+525:  const requireAuth = asyncHandler(async (req, res, next) => {
+552:  function requirePerm(perm: string) {
+572:  function requireSuperAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
+823:  app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
+829:    requireAuth,
+888:    requireAuth,
+903:    requireAuth,
+1169:    requireAuth,
+1292:    requireAuth,
+1311:    requireAuth,
+1364:    requireAuth,
+1376:    requireAuth,
+1389:    requireAuth,
+1390:    requirePerm('citizens.view'),
+1405:    requireAuth,
+1406:    requirePerm('citizens.create'),
+1521:    requireAuth,
+1522:    requirePerm('citizens.create'),
+1614:    requireAuth,
+1751:    requireAuth,
+1752:    requirePerm('citizens.view_id_cards'),
+1783:    requireAuth,
+1784:    requirePerm('citizens.delete'),
+1852:    requireAuth,
+1853:    requirePerm('requests.view'),
+1872:    requireAuth,
+1873:    requirePerm('requests.create'),
+2068:    requireAuth,
+2069:    requirePerm('requests.update'),
+2386:    requireAuth,
+2387:    requirePerm('requests.update'),
+2567:    requireAuth,
+2663:    requireAuth,
+2710:    requireAuth,
+2711:    requirePerm('requests.delete'),
+2774:    requireAuth,
+2775:    requirePerm('ministries.manage'),
+2822:    requireAuth,
+2823:    requirePerm('ministries.manage'),
+2882:    requireAuth,
+2883:    requirePerm('ministries.manage'),
+2908:    requireAuth,
+2909:    requirePerm('ministries.manage'),
+2971:    requireAuth,
+3029:    requireAuth,
+3045:    requireAuth,
+3086:    requireAuth,
+3117:    requireAuth,
+3118:    requirePerm('archive.upload'),
+3230:    requireAuth,
+3231:    requirePerm('archive.upload'),
+3308:    requireAuth,
+3309:    requirePerm('archive.upload'),
+3343:    requireAuth,
+3344:    requirePerm('archive.view'),
+3367:    requireAuth,
+3368:    requirePerm('archive.delete'),
+3420:    requireAuth,
+3421:    requirePerm('letters.templates'),
+3448:    requireAuth,
+3449:    requirePerm('letters.templates'),
+3504:    requireAuth,
+3505:    requirePerm('letters.design'),
+3582:    requireAuth,
+3583:    requirePerm('printing.execute'),
+3640:    requireAuth,
+3693:    requireAuth,
+3694:    requirePerm('employees.manage'),
+3804:    requireAuth,
+3951:    requireAuth,
+3952:    requirePerm('employees.manage'),
+3996:    requireAuth,
+3997:    requirePerm('employees.manage'),
+4047:    requireAuth,
+4048:    requireSuperAdmin,
+4079:    requireAuth,
+4087:  app.all('/api/audit-logs*', requireAuth, (_req, res) => {
+4094:    requireAuth,
+4104:    requireAuth,
+4350:    requireAuth,
+4351:    requireSuperAdmin,
+4379:    requireAuth,
+4380:    requireSuperAdmin,
+4407:    requireAuth,
+4417:    requireAuth,
+4433:    requireAuth,
+4443:    requireAuth,
+4444:    requireSuperAdmin,
+4457:    requireAuth,
+4458:    requireSuperAdmin,
+4481:    requireAuth,
+4482:    requirePerm('settings.manage'),
+4530:  app.get('/api/local-storage/tree', requireAuth, requireAnyPerm(['archive.view', 'settings.manage']), (_req, res) => {
+4536:    requireAuth,
+4558:    requireAuth,
+4559:    requirePerm('settings.manage'),
+4582:  app.get('/api/local-storage/download', requireAuth, (req: AuthedRequest, res) => {
+4626:    requireAuth,
+4679:  app.get('/api/system/network-info', requireAuth, (_req, res) => {
+4690:    requireAuth,
+4691:    requirePerm('settings.manage'),
+
+===== REQUEST ROUTES =====
+596:  app.get(
+627:  app.get(
+640:  app.post(
+683:  app.post(
+795:  app.post(
+823:  app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
+827:  app.post(
+848:  app.post(
+886:  app.get(
+901:  app.post(
+932:  app.get(
+941:  app.post(
+970:  app.get(
+988:  app.post(
+1167:  app.get(
+1290:  app.get(
+1309:  app.post(
+1362:  app.post(
+1374:  app.post(
+1387:  app.get(
+1403:  app.post(
+1519:  app.post(
+1612:  app.put(
+1749:  app.get(
+1781:  app.delete(
+1850:  app.get(
+1870:  app.post(
+2066:  app.put(
+2384:  app.put(
+2565:  app.post(
+2661:  app.get(
+2708:  app.delete(
+2772:  app.post(
+2820:  app.post(
+2880:  app.post(
+2906:  app.put(
+2969:  app.delete(
+3027:  app.get(
+3043:  app.post(
+3084:  app.put(
+3115:  app.post(
+3228:  app.post(
+3306:  app.post(
+3341:  app.get(
+3365:  app.delete(
+3418:  app.post(
+3446:  app.delete(
+3502:  app.post(
+3580:  app.post(
+3638:  app.delete(
+3691:  app.post(
+3802:  app.put(
+3949:  app.post(
+3994:  app.post(
+4045:  app.delete(
+4077:  app.get(
+4092:  app.get(
+4102:  app.post(
+4348:  app.delete(
+4377:  app.delete(
+4405:  app.get(
+4415:  app.post(
+4431:  app.post(
+4441:  app.post(
+4455:  app.get(
+4479:  app.put(
+4530:  app.get('/api/local-storage/tree', requireAuth, requireAnyPerm(['archive.view', 'settings.manage']), (_req, res) => {
+4534:  app.post(
+4556:  app.get(
+4582:  app.get('/api/local-storage/download', requireAuth, (req: AuthedRequest, res) => {
+4624:  app.get(
+4679:  app.get('/api/system/network-info', requireAuth, (_req, res) => {
+4688:  app.get(
+
+===== REQUEST MINISTRIES =====
+20-  printedDocs,
+21-  requestHistory,
+22:  requestMinistries,
+23-  requests,
+24-  secretariats,
+--
+1197-          : [],
+1198-        hasPermission(emp, 'requests.view')
+1199:          ? db.select().from(requestMinistries).orderBy(desc(requestMinistries.createdAt))
+1200-          : [],
+1201-        hasPermission(emp, 'ministries.view') ? db.select().from(ministries) : [],
+--
+1224-        requests: reqRows.map((r) => sanitizeRequestForClient(mapRequestRow(r))),
+1225-        requestHistory: histRows.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })),
+1226:        requestMinistries: reqMinistryRows.map((r) => ({
+1227-          ...r,
+1228-          sentAt: r.sentAt ? r.sentAt.toISOString() : null,
+--
+1989-
+1990-        if (selectedMinistryRows.length > 0) {
+1991:          await tx.insert(requestMinistries).values(
+1992-            selectedMinistryRows.map((ministry, index) => ({
+1993-              id: crypto.randomUUID(),
+--
+2203-        const [linkRow] = await tx
+2204-          .select()
+2205:          .from(requestMinistries)
+2206-          .where(
+2207-            and(
+2208:              eq(requestMinistries.id, linkId),
+2209:              eq(requestMinistries.requestId, requestId)
+2210-            )
+2211-          )
+--
+2272-
+2273-        const [savedRow] = await tx
+2274:          .update(requestMinistries)
+2275-          .set({
+2276-            dispatchStatus: nextStatus,
+--
+2292-          .where(
+2293-            and(
+2294:              eq(requestMinistries.id, linkRow.id),
+2295:              eq(requestMinistries.version, linkRow.version)
+2296-            )
+2297-          )
+
+===== FRONTEND WHATSAPP =====
+37-import { DocumentScanInput, PendingScanAttachment } from '../common/DocumentScanInput';
+38-import { AttachmentPreviewModal, PreviewDocumentPayload } from '../common/AttachmentPreviewModal';
+39-import {
+40:  buildWhatsAppRequestUrl,
+41-  daysBetween,
+42-  exportRowsToExcel,
+43-  formatBytesLabel,
+--
+232-    }
+233-  };
+234-
+235:  const getWhatsAppLink = (r: RequestRecord): string | null => {
+236-    const cit = citizenLookup.get(r.citizenId);
+237-    const phone = r.citizenPhone || cit?.whatsapp || cit?.phone;
+238:    return buildWhatsAppRequestUrl({
+239-      phone,
+240-      citizenName: r.citizenName,
+241-      requestNumber: r.requestNumber,
+--
+591-                {filteredRequests.map((r) => {
+592-                  const ageDays = daysBetween(r.submissionDate);
+593-                  const isDelayed = !['مكتمل', 'مرفوض'].includes(r.status) && ageDays > 7;
+594:                  const waUrl = getWhatsAppLink(r);
+595-                  const cit = citizenLookup.get(r.citizenId);
+596-                  return (
+597-                    <tr key={r.id} className="hover:bg-slate-50/70">
+--
+911-                  <FileDown className="w-4 h-4" />
+912-                  <span>تصدير PDF</span>
+913-                </button>
+914:                {getWhatsAppLink(selectedRequest) && (
+915-                  <a
+916:                    href={getWhatsAppLink(selectedRequest)!}
+917-                    target="_blank"
+918-                    rel="noopener noreferrer"
+919-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+
+===== TYPES =====
+353-}
+354-
+355:export interface RequestRecord {
+356-  id: string;
+357-  requestNumber: string;

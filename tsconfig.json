@@ -1,0 +1,45 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "module": "ESNext",
+    "types": [
+      "vite/client",
+      "vite-plugin-pwa/client"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": [
+        "./*"
+      ]
+    },
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "exclude": [
+    "dist",
+    "node_modules",
+    "node_modules.damaged-backup",
+    "clients",
+    "POMS_INSTALLATION_PACKAGES",
+    "deploy",
+    "trial-firebase-separation-backup-20261127-205640",
+    "trial-google-removal-backup-20261127-210802",
+    "src/lib/firebase.ts",
+    "src/lib/firebase-admin.ts",
+    "server-localhost-backup-20261127-213351",
+    "trial-developer-credit-backup-20261127-214503",
+    "safety-backup-before-windows-service-20261128"
+  ]
+}

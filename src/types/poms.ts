@@ -1,0 +1,616 @@
+export type EmployeeRole =
+  | 'super_admin'
+  | 'secretary_general'
+  | 'secretariat_leader'
+  | 'employee'
+  | 'member'
+  | 'reception'
+  | 'followup'
+  | 'printing';
+
+export const ROLE_LABELS: Record<EmployeeRole, string> = {
+  super_admin: 'مدير النظام (Super Admin)',
+  secretary_general: 'الأمين العام',
+  secretariat_leader: 'أمين أمانة',
+  employee: 'موظف',
+  member: 'عضو',
+  reception: 'موظف استقبال',
+  followup: 'موظف متابعة',
+  printing: 'موظف طباعة',
+};
+
+export interface PermissionDefinition {
+  key: string;
+  label: string;
+  group: string;
+}
+
+export const ALL_PERMISSIONS: PermissionDefinition[] = [
+  { key: 'dashboard.manager', label: 'لوحة تحكم مدير النظام', group: 'لوحة التحكم' },
+  { key: 'citizens.view', label: 'عرض سجل المواطنين', group: 'المواطنون' },
+  { key: 'citizens.create', label: 'تسجيل واستيراد مواطن جديد', group: 'المواطنون' },
+  { key: 'citizens.edit', label: 'تعديل بيانات المواطنين', group: 'المواطنون' },
+  { key: 'citizens.review', label: 'اعتماد ورفض تسجيلات المواطنين', group: 'المواطنون' },
+  { key: 'citizens.delete', label: 'حذف سجل مواطن (سلة المهملات)', group: 'المواطنون' },
+  { key: 'citizens.export', label: 'تصدير بيانات المواطنين Excel', group: 'المواطنون' },
+  { key: 'citizens.view_id_cards', label: 'عرض صور البطاقة القومية', group: 'المواطنون' },
+  { key: 'requests.view', label: 'عرض الطلبات والصادر والوارد', group: 'الطلبات' },
+  { key: 'requests.create', label: 'تسجيل طلب / شكوى جديدة', group: 'الطلبات' },
+  { key: 'requests.update', label: 'تحديث حالة الطلبات والردود', group: 'الطلبات' },
+  { key: 'requests.assign', label: 'توجيه وإحالة الطلبات للموظفين', group: 'الطلبات' },
+  { key: 'requests.approve', label: 'اعتماد الردود النهائية للطلبات', group: 'الطلبات' },
+  { key: 'requests.delete', label: 'حذف الطلبات (سلة المهملات)', group: 'الطلبات' },
+  { key: 'ministries.view', label: 'عرض قاعدة الوزارات والجهات', group: 'الوزارات' },
+  { key: 'ministries.manage', label: 'إضافة وتعديل وحذف الوزارات', group: 'الوزارات' },
+  { key: 'archive.view', label: 'الاطلاع على الأرشيف الإلكتروني', group: 'الأرشيف' },
+  { key: 'archive.upload', label: 'رفع وأرشفة المستندات والملفات القديمة', group: 'الأرشيف' },
+  { key: 'archive.delete', label: 'حذف ملفات الأرشيف (سلة المهملات)', group: 'الأرشيف' },
+  { key: 'letters.design', label: 'مصمم الخطابات الرسمية', group: 'الخطابات والطباعة' },
+  { key: 'letters.templates', label: 'إدارة قوالب الترويسة الرسمية', group: 'الخطابات والطباعة' },
+  { key: 'printing.execute', label: 'طباعة المستندات المعتمدة', group: 'الخطابات والطباعة' },
+  { key: 'employees.manage', label: 'إدارة حسابات الموظفين والأعضاء', group: 'الإدارة' },
+  { key: 'secretariats.manage', label: 'إدارة الأمانات والأقسام', group: 'الإدارة' },
+  { key: 'reports.view', label: 'عرض التقارير الإحصائية', group: 'التقارير' },
+  { key: 'reports.export', label: 'تصدير التقارير الإحصائية', group: 'التقارير' },
+  { key: 'trash.restore', label: 'استعادة السجلات من سلة المهملات', group: 'الإدارة' },
+  { key: 'backups.manage', label: 'إدارة النسخ الاحتياطي المشفر والاستعادة', group: 'الإدارة' },
+  { key: 'settings.manage', label: 'إعدادات المكتب وسجل التدقيق', group: 'الإدارة' },
+];
+
+export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
+  super_admin: ALL_PERMISSIONS.map((p) => p.key),
+  secretary_general: [
+    'dashboard.manager',
+    'citizens.view',
+    'citizens.create',
+    'citizens.edit',
+    'citizens.review',
+    'citizens.export',
+    'citizens.view_id_cards',
+    'requests.view',
+    'requests.create',
+    'requests.update',
+    'requests.assign',
+    'requests.approve',
+    'ministries.view',
+    'ministries.manage',
+    'archive.view',
+    'archive.upload',
+    'letters.design',
+    'letters.templates',
+    'printing.execute',
+    'employees.manage',
+    'secretariats.manage',
+    'reports.view',
+    'reports.export',
+  ],
+  secretariat_leader: [
+    'citizens.view',
+    'citizens.create',
+    'citizens.edit',
+    'citizens.review',
+    'citizens.view_id_cards',
+    'requests.view',
+    'requests.create',
+    'requests.update',
+    'requests.assign',
+    'ministries.view',
+    'archive.view',
+    'archive.upload',
+    'letters.design',
+    'reports.view',
+  ],
+  employee: [
+    'citizens.view',
+    'citizens.create',
+    'citizens.edit',
+    'requests.view',
+    'requests.create',
+    'requests.update',
+    'ministries.view',
+    'archive.view',
+    'archive.upload',
+  ],
+  member: ['requests.view', 'ministries.view'],
+  reception: [
+    'citizens.view',
+    'citizens.create',
+    'citizens.edit',
+    'citizens.review',
+    'citizens.view_id_cards',
+    'requests.view',
+    'requests.create',
+    'ministries.view',
+  ],
+  followup: [
+    'citizens.view',
+    'citizens.review',
+    'citizens.view_id_cards',
+    'requests.view',
+    'requests.create',
+    'requests.update',
+    'requests.assign',
+    'ministries.view',
+    'ministries.manage',
+    'archive.view',
+    'archive.upload',
+    'letters.design',
+    'reports.view',
+  ],
+  printing: ['requests.view', 'archive.view', 'printing.execute'],
+};
+
+export const CITIZEN_REVIEW_STATUSES = [
+  'بيانات كاملة',
+  'ناقص مراته',
+  'ناقص جوزها',
+  'ناقص بياناته كلها',
+  'ناقص أزواجهم',
+  'بانتظار المراجعة',
+  'مرفوض',
+  'مطلوب استكمال بيانات',
+] as const;
+
+export type CitizenReviewStatus = (typeof CITIZEN_REVIEW_STATUSES)[number];
+
+export const REQUEST_TYPES = [
+  'شكوى',
+  'طلب',
+  'تزكية',
+  'علاج',
+  'وظيفة',
+  'خدمة عامة',
+] as const;
+
+export type RequestType = (typeof REQUEST_TYPES)[number];
+
+export const REQUEST_STATUSES = [
+  'جديد',
+  'قيد المراجعة',
+  'قيد التنفيذ',
+  'بانتظار رد الوزارة',
+  'مكتمل',
+  'مرفوض',
+  'يحتاج استكمال بيانات',
+  'مؤجل',
+] as const;
+
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+
+export const REQUEST_PRIORITIES = ['عادي', 'عاجل', 'طارئ'] as const;
+export type RequestPriority = (typeof REQUEST_PRIORITIES)[number];
+
+export const EGYPT_GOVERNORATES = [
+  'القاهرة',
+  'الجيزة',
+  'الإسكندرية',
+  'الدقهلية',
+  'الشرقية',
+  'القليوبية',
+  'البحيرة',
+  'الغربية',
+  'المنوفية',
+  'كفر الشيخ',
+  'دمياط',
+  'بورسعيد',
+  'الإسماعيلية',
+  'السويس',
+  'الفيوم',
+  'بني سويف',
+  'المنيا',
+  'أسيوط',
+  'سوهاج',
+  'قنا',
+  'الأقصر',
+  'أسوان',
+  'البحر الأحمر',
+  'الوادي الجديد',
+  'مطروح',
+  'شمال سيناء',
+  'جنوب سيناء',
+] as const;
+
+export interface Secretariat {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  leaderUid?: string;
+  isActive: boolean;
+  version?: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface UserSession {
+  id: string;
+  employeeUid: string;
+  deviceName: string;
+  ipAddress: string;
+  userAgent: string;
+  isRevoked: boolean;
+  lastActiveAt: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface BackupRecord {
+  id: string;
+  fileName: string;
+  backupType: 'manual' | 'daily' | 'weekly';
+  encryptedAlg: string;
+  checksumSha256: string;
+  sizeBytes: number;
+  status: string;
+  createdByUid: string;
+  createdByName: string;
+  notes?: string;
+  verifiedAt?: string | null;
+  createdAt: string;
+}
+
+export interface Employee {
+  id: string;
+  uid: string;
+  username: string;
+  fullName: string;
+  phone?: string;
+  nationalId?: string;
+  email?: string;
+  jobTitle: string;
+  department: string;
+  secretariatId?: string | null;
+  role: EmployeeRole;
+  permissions: string[];
+  status: 'active' | 'inactive' | 'suspended';
+  notes?: string;
+  activeSeconds: number;
+  citizensRegisteredCount: number;
+  requestsCreatedCount: number;
+  lettersCreatedCount: number;
+  printsCount: number;
+  completedRequestsCount: number;
+  lastActivityLabel?: string;
+  lastLoginAt?: string | null;
+  lastActivityAt?: string | null;
+  version?: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface Citizen {
+  id: string;
+  seqNumber: number;
+  registrationNumber: string;
+  fullName: string;
+  age: number;
+  nationalId: string;
+  phone: string;
+  whatsapp?: string;
+  governorate: string;
+  center: string;
+  village?: string;
+  detailedAddress: string;
+  reviewStatus: CitizenReviewStatus;
+  registrationSource: 'بوابة المواطن' | 'استقبال المكتب' | 'استيراد';
+  registeredByUid: string;
+  registeredByName: string;
+  initialRequestType?: string;
+  initialRequestDescription?: string;
+  reviewNotes?: string;
+  hasFrontId: boolean;
+  hasBackId: boolean;
+  version?: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface CitizenDocument {
+  id: string;
+  citizenId: string;
+  docType: 'front_id' | 'back_id';
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  fileName: string;
+  fileSize: number;
+  dataUrl: string;
+  uploadedByUid: string;
+  createdAt?: string | null;
+}
+
+export interface Ministry {
+  id: string;
+  name: string;
+  code: string;
+  sector: string;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  departments: string[];
+  isActive: boolean;
+  notes?: string;
+  version?: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export type WhatsAppGroupType = 'ministry' | 'request_type' | 'default' | 'entity';
+
+export interface WhatsAppGroup {
+  id: string;
+  name: string;
+  groupType: WhatsAppGroupType;
+  ministryId?: string | null;
+  entityName: string;
+  purpose: string;
+  inviteUrl: string;
+  isActive: boolean;
+  notes?: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export type RequestAttachmentKind = 'handwritten_request' | 'ministry_reply';
+
+export interface RequestAttachment {
+  id: string;
+  requestId: string;
+  kind: RequestAttachmentKind;
+  fileName: string;
+  fileFormat: 'image' | 'pdf';
+  mimeType: string;
+  fileSize: number;
+  archiveDocId?: string;
+  archivePath?: string;
+  historyId?: string;
+  uploadedByUid: string;
+  uploadedByName: string;
+  createdAt: string;
+}
+
+export interface RequestRecord {
+  id: string;
+  requestNumber: string;
+  direction: 'وارد' | 'صادر';
+  saderNumber?: string;
+  waredNumber?: string;
+  requestType: RequestType;
+  title: string;
+  description: string;
+  citizenId: string;
+  citizenName: string;
+  citizenNationalId?: string;
+  citizenPhone?: string;
+  ministryId?: string;
+  ministryName?: string;
+  secretariatId?: string;
+  status: RequestStatus;
+  priority: RequestPriority;
+  assignedToUid?: string;
+  assignedToName?: string;
+  createdByUid: string;
+  createdByName: string;
+  submissionDate: string;
+  deadlineDate?: string;
+  completionDate?: string;
+  officialResponse?: string;
+  readyForPrint: boolean;
+  handwrittenAttachments?: RequestAttachment[];
+  ministryReplyAttachments?: RequestAttachment[];
+  version?: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export type MinistryDispatchStatus =
+  | 'not_sent'
+  | 'waiting_reply'
+  | 'in_progress'
+  | 'completed'
+  | 'rejected'
+  | 'needs_info'
+  | 'deferred'
+  | 'needs_review';
+
+export interface MinistryRequestLink {
+  id: string;
+  requestId: string;
+  ministryId: string;
+  ministryName: string;
+  ministryRequestNumber: string;
+  dispatchStatus: MinistryDispatchStatus;
+  sentAt?: string | null;
+  sentByUid?: string | null;
+  sentByName?: string | null;
+  officialResponse?: string | null;
+  replyAttachments: NonNullable<RequestRecord['ministryReplyAttachments']>;
+  actionNote?: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RequestHistory {
+  id: string;
+  requestId: string;
+  requestNumber: string;
+  fromStatus: string;
+  toStatus: string;
+  actionNote: string;
+  actorUid: string;
+  actorName: string;
+  createdAt?: string | null;
+}
+
+export type ArchiveSourceType =
+  | 'manual'
+  | 'handwritten_request'
+  | 'ministry_reply'
+  | 'legacy_import';
+
+export interface ArchiveDocument {
+  id: string;
+  archivePath: string;
+  monthFolder: string;
+  requestType: string;
+  ministryId?: string;
+  ministryName: string;
+  requestId?: string;
+  requestNumber: string;
+  citizenId?: string;
+  citizenName?: string;
+  fileName: string;
+  fileFormat: 'pdf' | 'docx' | 'image' | 'video';
+  mimeType: string;
+  fileSize: number;
+  dataUrl?: string;
+  uploadedByUid: string;
+  uploadedByName: string;
+  notes?: string;
+  sourceType?: ArchiveSourceType;
+  legacyBatchName?: string;
+  relativeSubPath?: string;
+  createdAt?: string | null;
+}
+
+export interface LetterTemplate {
+  id: string;
+  name: string;
+  category: string;
+  officeTitle: string;
+  deputyName: string;
+  headerSubtitle?: string;
+  bodyTemplate: string;
+  signatureTitle: string;
+  footerText: string;
+  isDefault: boolean;
+  updatedByUid: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface PrintedDocument {
+  id: string;
+  referenceNumber: string;
+  title: string;
+  requestId?: string;
+  requestNumber?: string;
+  citizenName?: string;
+  ministryName?: string;
+  renderedContent: string;
+  officeTitle?: string;
+  deputyName?: string;
+  signatureTitle?: string;
+  footerText?: string;
+  status: 'pending_print' | 'printed';
+  createdByUid: string;
+  createdByName: string;
+  printedByUid?: string;
+  printedByName?: string;
+  printCount: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface AuditLog {
+  id: string;
+  actorUid: string;
+  actorUsername?: string;
+  actorName: string;
+  action: string;
+  module?: string;
+  targetType: string;
+  targetId: string;
+  details: string;
+  ipAddress?: string;
+  createdAt?: string | null;
+}
+
+export interface OfficeSettings {
+  officeName: string;
+  deputyName: string;
+  governorate: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  defaultFooter?: string;
+  backupSchedule?: 'daily' | 'weekly' | 'manual';
+  backupRetentionDays?: number;
+  updatedAt?: string | null;
+}
+
+export interface LocalFolderNode {
+  name: string;
+  relPath: string;
+  type: 'dir' | 'file';
+  size?: number;
+  children?: LocalFolderNode[];
+}
+
+export interface StorageStats {
+  totalFiles: number;
+  totalFolders: number;
+  totalSizeBytes: number;
+  lastSyncedAt: string;
+}
+
+export type NotificationCategory =
+  | 'request_assigned'
+  | 'direct_task'
+  | 'letter_print'
+  | 'archive_shared'
+  | 'admin_edit_alert'
+  | 'admin_delete_alert'
+  | 'system';
+
+export interface EmployeeNotification {
+  id: string;
+  recipientUid: string;
+  recipientName: string;
+  senderUid: string;
+  senderName: string;
+  senderJobTitle?: string;
+  category: NotificationCategory;
+  priority: RequestPriority;
+  title: string;
+  message: string;
+  targetSection: AppSection;
+  targetRef?: string;
+  isRead: boolean;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export type TrashEntityType =
+  | 'citizen'
+  | 'request'
+  | 'ministry'
+  | 'archive'
+  | 'letter_template'
+  | 'printed_document';
+
+export interface TrashItem {
+  id: string;
+  entityType: TrashEntityType;
+  entityId: string;
+  title: string;
+  subtitle: string;
+  payload: Record<string, unknown>;
+  deletedByUid: string;
+  deletedByName: string;
+  deletedByJobTitle?: string;
+  deletedByRole: string;
+  deletedAt: string;
+}
+
+export type AppSection =
+  | 'dashboard'
+  | 'citizens'
+  | 'requests'
+  | 'ministries'
+  | 'archive'
+  | 'letters'
+  | 'employees'
+  | 'reports'
+  | 'trash'
+  | 'settings';

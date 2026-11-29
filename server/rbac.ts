@@ -1,0 +1,374 @@
+
+export type EnterpriseRole =
+  | 'super_admin'
+  | 'secretary_general'
+  | 'secretariat_leader'
+  | 'employee'
+  | 'member';
+
+// Backward-compatible legacy V3 roles preserved as employee-tier aliases
+export type LegacyEmployeeRole = 'reception' | 'followup' | 'printing';
+export type EmployeeRole = EnterpriseRole | LegacyEmployeeRole;
+
+export const ROLE_HIERARCHY_LEVEL: Record<EmployeeRole, number> = {
+  super_admin: 100,
+  secretary_general: 80,
+  secretariat_leader: 60,
+  employee: 40,
+  reception: 40,
+  followup: 40,
+  printing: 40,
+  member: 20,
+};
+
+export const ROLE_LABELS_AR: Record<EmployeeRole, string> = {
+  super_admin: 'مدير النظام (Super Admin)',
+  secretary_general: 'الأمين العام',
+  secretariat_leader: 'أمين أمانة',
+  employee: 'موظف',
+  reception: 'موظف استقبال',
+  followup: 'موظف متابعة',
+  printing: 'موظف طباعة',
+  member: 'عضو',
+};
+
+export const PERMISSION_VERBS = [
+  'view',
+  'create',
+  'edit',
+  'delete',
+  'print',
+  'export',
+  'approve',
+  'assign',
+  'archive',
+  'restore',
+  'manage',
+] as const;
+
+export type PermissionVerb = (typeof PERMISSION_VERBS)[number];
+
+export interface PermissionDef {
+  key: string;
+  label: string;
+  group: string;
+  verb: PermissionVerb;
+}
+
+export const ALL_ENTERPRISE_PERMISSIONS: PermissionDef[] = [
+  { key: 'dashboard.manager', label: 'لوحة تحكم مدير النظام', group: 'لوحة التحكم', verb: 'view' },
+  { key: 'citizens.view', label: 'عرض سجل المواطنين', group: 'المواطنون', verb: 'view' },
+  { key: 'citizens.create', label: 'تسجيل واستيراد مواطن جديد', group: 'المواطنون', verb: 'create' },
+  { key: 'citizens.edit', label: 'تعديل بيانات المواطنين', group: 'المواطنون', verb: 'edit' },
+  { key: 'citizens.review', label: 'اعتماد ورفض تسجيلات المواطنين', group: 'المواطنون', verb: 'approve' },
+  { key: 'citizens.delete', label: 'نقل سجل مواطن لسلة المهملات', group: 'المواطنون', verb: 'delete' },
+  { key: 'citizens.export', label: 'تصدير بيانات المواطنين Excel', group: 'المواطنون', verb: 'export' },
+  { key: 'citizens.view_id_cards', label: 'عرض صور البطاقة القومية', group: 'المواطنون', verb: 'view' },
+  { key: 'requests.view', label: 'عرض الطلبات والصادر والوارد', group: 'الطلبات', verb: 'view' },
+  { key: 'requests.create', label: 'تسجيل طلب / شكوى جديدة', group: 'الطلبات', verb: 'create' },
+  { key: 'requests.update', label: 'تحديث حالة الطلبات والردود', group: 'الطلبات', verb: 'edit' },
+  { key: 'requests.assign', label: 'توجيه وإحالة الطلبات للموظفين', group: 'الطلبات', verb: 'assign' },
+  { key: 'requests.approve', label: 'اعتماد الردود النهائية للطلبات', group: 'الطلبات', verb: 'approve' },
+  { key: 'requests.delete', label: 'نقل الطلبات لسلة المهملات', group: 'الطلبات', verb: 'delete' },
+  { key: 'ministries.view', label: 'عرض قاعدة الوزارات والجهات', group: 'الوزارات', verb: 'view' },
+  { key: 'ministries.manage', label: 'إضافة وتعديل وحذف الوزارات', group: 'الوزارات', verb: 'manage' },
+  { key: 'archive.view', label: 'الاطلاع على الأرشيف الإلكتروني', group: 'الأرشيف', verb: 'view' },
+  { key: 'archive.upload', label: 'رفع وأرشفة المستندات', group: 'الأرشيف', verb: 'archive' },
+  { key: 'archive.delete', label: 'نقل ملفات الأرشيف لسلة المهملات', group: 'الأرشيف', verb: 'delete' },
+  { key: 'letters.design', label: 'مصمم الخطابات الرسمية', group: 'الخطابات والطباعة', verb: 'create' },
+  { key: 'letters.templates', label: 'إدارة قوالب الترويسة الرسمية', group: 'الخطابات والطباعة', verb: 'manage' },
+  { key: 'printing.execute', label: 'طباعة المستندات المعتمدة', group: 'الخطابات والطباعة', verb: 'print' },
+  { key: 'employees.manage', label: 'إدارة حسابات الموظفين والأعضاء', group: 'الإدارة', verb: 'manage' },
+  { key: 'secretariats.manage', label: 'إدارة الأمانات والأقسام', group: 'الإدارة', verb: 'manage' },
+  { key: 'reports.view', label: 'عرض التقارير الإحصائية', group: 'التقارير', verb: 'view' },
+  { key: 'reports.export', label: 'تصدير التقارير والنسخ الاحتياطي', group: 'التقارير', verb: 'export' },
+  { key: 'trash.restore', label: 'استعادة السجلات من سلة المهملات', group: 'الإدارة', verb: 'restore' },
+  { key: 'backups.manage', label: 'إدارة النسخ الاحتياطي المشفر والاستعادة', group: 'الإدارة', verb: 'manage' },
+  { key: 'settings.manage', label: 'إعدادات النظام وسجل التدقيق', group: 'الإدارة', verb: 'manage' },
+];
+
+export const ALL_PERMISSION_KEYS = ALL_ENTERPRISE_PERMISSIONS.map((p) => p.key);
+
+export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
+  super_admin: [...ALL_PERMISSION_KEYS],
+  secretary_general: [
+    'dashboard.manager',
+    'citizens.view',
+    'citizens.create',
+    'citizens.edit',
+    'citizens.review',
+    'citizens.export',
+    'citizens.view_id_cards',
+    'requests.view',
+    'requests.create',
+    'requests.update',
+    'requests.assign',
+    'requests.approve',
+    'ministries.view',
+    'ministries.manage',
+    'archive.view',
+    'archive.upload',
+    'letters.design',
+    'letters.templates',
+    'printing.execute',
+    'employees.manage',
+    'secretariats.manage',
+    'reports.view',
+    'reports.export',
+  ],
+  secretariat_leader: [
+    'citizens.view',
+    'citizens.create',
+    'citizens.edit',
+    'citizens.review',
+    'citizens.view_id_cards',
+    'requests.view',
+    'requests.create',
+    'requests.update',
+    'requests.assign',
+    'ministries.view',
+    'archive.view',
+    'archive.upload',
+    'letters.design',
+    'reports.view',
+  ],
+  employee: [
+    'citizens.view',
+    'citizens.create',
+    'citizens.edit',
+    'requests.view',
+    'requests.create',
+    'requests.update',
+    'ministries.view',
+    'archive.view',
+    'archive.upload',
+  ],
+  reception: [
+    'citizens.view',
+    'citizens.create',
+    'citizens.edit',
+    'citizens.review',
+    'citizens.view_id_cards',
+    'requests.view',
+    'requests.create',
+    'ministries.view',
+  ],
+  followup: [
+    'citizens.view',
+    'citizens.review',
+    'citizens.view_id_cards',
+    'requests.view',
+    'requests.create',
+    'requests.update',
+    'requests.assign',
+    'ministries.view',
+    'ministries.manage',
+    'archive.view',
+    'archive.upload',
+    'letters.design',
+    'reports.view',
+  ],
+  printing: ['requests.view', 'archive.view', 'printing.execute'],
+  member: ['requests.view', 'ministries.view'],
+};
+
+export function isValidRole(role: string): role is EmployeeRole {
+  return Object.prototype.hasOwnProperty.call(ROLE_HIERARCHY_LEVEL, role);
+}
+
+export function getRoleLevel(role: string): number {
+  return ROLE_HIERARCHY_LEVEL[role as EmployeeRole] ?? 0;
+}
+
+export function normalizePermissionsList(perms: unknown): string[] {
+  if (!Array.isArray(perms)) return [];
+
+  const valid = new Set(ALL_PERMISSION_KEYS);
+
+  return Array.from(
+    new Set(
+      perms
+        .map((p) => String(p || '').trim())
+        .filter((p) => valid.has(p))
+    )
+  );
+}
+
+export function hasPermission(
+  actor: { role: string; permissions: string[]; status?: string },
+  perm: string
+): boolean {
+  if (actor.status && actor.status !== 'active') return false;
+
+  if (actor.role === 'super_admin') return true;
+
+  if (Array.isArray(actor.permissions) && actor.permissions.includes(perm)) {
+    return true;
+  }
+
+  // Backward compatibility: requests.update implies requests.assign
+  if (perm === 'requests.assign' && actor.permissions?.includes('requests.update')) {
+    return true;
+  }
+
+  return false;
+}
+
+export interface ActorIdentity {
+  uid: string;
+  role: string;
+  permissions: string[];
+  secretariatId?: string | null;
+}
+
+export interface TargetEmployeeContext {
+  uid: string;
+  role: string;
+  secretariatId?: string | null;
+}
+
+export function assertCanManageTargetUser(params: {
+  actor: ActorIdentity;
+  existingTarget?: TargetEmployeeContext;
+  requestedRole: string;
+  requestedPermissions?: string[];
+  requestedStatus?: string;
+  requestedSecretariatId?: string | null;
+}): { ok: true } | { ok: false; status: number; error: string } {
+  const {
+    actor,
+    existingTarget,
+    requestedRole,
+    requestedPermissions,
+    requestedStatus,
+    requestedSecretariatId,
+  } = params;
+
+  if (!isValidRole(requestedRole)) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'الدور الوظيفي المحدد غير صالح.',
+    };
+  }
+
+  // Super admin checks
+  if (actor.role === 'super_admin') {
+    if (existingTarget && existingTarget.uid === actor.uid) {
+      if (requestedStatus === 'inactive' || requestedStatus === 'suspended') {
+        return {
+          ok: false,
+          status: 400,
+          error: 'لا يمكنك تعطيل أو إيقاف حسابك النشط.',
+        };
+      }
+
+      if (requestedRole !== 'super_admin') {
+        return {
+          ok: false,
+          status: 400,
+          error: 'لا يمكنك سحب صلاحية مدير النظام من حسابك مباشرة.',
+        };
+      }
+    }
+
+    return { ok: true };
+  }
+
+  // Non-super-admin actor checks
+  if (!hasPermission(
+    {
+      role: actor.role,
+      permissions: actor.permissions,
+    },
+    'employees.manage'
+  )) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'لا تملك صلاحية إدارة حسابات المستخدمين.',
+    };
+  }
+
+  const actorLevel = getRoleLevel(actor.role);
+  const requestedRoleLevel = getRoleLevel(requestedRole);
+
+  if (requestedRole === 'super_admin' || requestedRoleLevel >= actorLevel) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'غير مصرح لك بمنح هذا الدور الوظيفي أو الترقية لمستوى إداري مساوٍ أو أعلى من صلاحياتك.',
+    };
+  }
+
+  // Strict secretariat scope enforcement
+  if (actor.role === 'secretariat_leader') {
+    const actorSecretariatId = actor.secretariatId?.trim();
+
+    if (!actorSecretariatId) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'لا يمكن إدارة الموظفين قبل تحديد الأمانة التابعة لحسابك.',
+      };
+    }
+
+    const targetSecretariatId = existingTarget
+      ? (
+          requestedSecretariatId !== undefined
+            ? requestedSecretariatId?.trim() || null
+            : existingTarget.secretariatId?.trim() || null
+        )
+      : requestedSecretariatId?.trim() || actorSecretariatId;
+
+    if (targetSecretariatId !== actorSecretariatId) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'أمين الأمانة يملك صلاحية إدارة موظفي أمانته فقط، ولا يمكنه نقل الموظفين إلى أمانة أخرى.',
+      };
+    }
+  }
+
+  if (existingTarget) {
+    if (existingTarget.uid === actor.uid) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'لا يمكنك تعديل دورك أو صلاحياتك الخاصة.',
+      };
+    }
+
+    const existingLevel = getRoleLevel(existingTarget.role);
+
+    if (existingTarget.role === 'super_admin' || existingLevel >= actorLevel) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'غير مصرح لك بتعديل حساب مدير النظام أو مسؤول أعلى منك في الصلاحيات.',
+      };
+    }
+  }
+
+  if (Array.isArray(requestedPermissions)) {
+    const actorPermSet = new Set(actor.permissions);
+
+    const forbidden = requestedPermissions.filter(
+      (p) =>
+        !actorPermSet.has(p) ||
+        p === 'settings.manage' ||
+        p === 'backups.manage' ||
+        p === 'trash.restore'
+    );
+
+    if (forbidden.length > 0) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'غير مصرح لك بمنح صلاحيات إدارية لا تمتلكها.',
+      };
+    }
+  }
+
+  return { ok: true };
+}
