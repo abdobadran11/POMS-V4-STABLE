@@ -21,6 +21,7 @@ import { Ministry, RequestRecord } from '../../types/poms';
 import { exportRowsToExcel, toIsoDate } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
 import { StatusTag } from '../common/StatusTag';
+import { MinistryWhatsAppPanelButton } from '../whatsapp/MinistryWhatsAppPanel';
 
 interface MinistriesViewProps {
   ministries: Ministry[];
@@ -75,6 +76,7 @@ export function MinistriesView({
   }, [openCreateInitially]);
 
   const canManage = hasPermission('ministries.manage');
+  const canViewWhatsApp = hasPermission('whatsapp.view');
   const canDelete = hasPermission('ministries.manage') || hasPermission('employees.manage');
 
   const sectors = useMemo(() => {
@@ -416,6 +418,7 @@ export function MinistriesView({
                   <th className="py-3 px-4">مسؤول الاتصال</th>
                   <th className="py-3 px-4">الطلبات المرتبطة</th>
                   <th className="py-3 px-4">الحالة</th>
+                  {canViewWhatsApp && <th className="py-3 px-4">واتساب</th>}
                   {canManage && <th className="py-3 px-4">إجراءات</th>}
                 </tr>
               </thead>
@@ -447,6 +450,11 @@ export function MinistriesView({
                       <td className="py-3 px-4">
                         <StatusTag status={m.isActive ? 'نشط' : 'معطل'} />
                       </td>
+                      {canViewWhatsApp && (
+                        <td className="py-3 px-4">
+                          <MinistryWhatsAppPanelButton ministry={m} />
+                        </td>
+                      )}
                       {canManage && (
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-1.5">

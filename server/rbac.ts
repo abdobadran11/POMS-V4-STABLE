@@ -85,6 +85,12 @@ export const ALL_ENTERPRISE_PERMISSIONS: PermissionDef[] = [
   { key: 'trash.restore', label: 'استعادة السجلات من سلة المهملات', group: 'الإدارة', verb: 'restore' },
   { key: 'backups.manage', label: 'إدارة النسخ الاحتياطي المشفر والاستعادة', group: 'الإدارة', verb: 'manage' },
   { key: 'settings.manage', label: 'إعدادات النظام وسجل التدقيق', group: 'الإدارة', verb: 'manage' },
+  { key: 'whatsapp.view', label: 'مشاهدة مجموعات واتساب', group: 'واتساب', verb: 'view' },
+  { key: 'whatsapp.open', label: 'فتح مجموعات واتساب ونسخ المراسلات', group: 'واتساب', verb: 'view' },
+  { key: 'whatsapp.create', label: 'إضافة مجموعات واتساب', group: 'واتساب', verb: 'create' },
+  { key: 'whatsapp.edit', label: 'تعديل وتفعيل/تعطيل مجموعات واتساب', group: 'واتساب', verb: 'edit' },
+  { key: 'whatsapp.delete', label: 'حذف مجموعات واتساب', group: 'واتساب', verb: 'delete' },
+  { key: 'whatsapp.templates', label: 'إدارة قوالب رسائل واتساب', group: 'واتساب', verb: 'manage' },
 ];
 
 export const ALL_PERMISSION_KEYS = ALL_ENTERPRISE_PERMISSIONS.map((p) => p.key);
@@ -115,6 +121,11 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'secretariats.manage',
     'reports.view',
     'reports.export',
+    'whatsapp.view',
+    'whatsapp.open',
+    'whatsapp.create',
+    'whatsapp.edit',
+    'whatsapp.templates',
   ],
   secretariat_leader: [
     'citizens.view',
@@ -142,6 +153,8 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'ministries.view',
     'archive.view',
     'archive.upload',
+    'whatsapp.view',
+    'whatsapp.open',
   ],
   reception: [
     'citizens.view',
@@ -167,6 +180,10 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'archive.upload',
     'letters.design',
     'reports.view',
+    'whatsapp.view',
+    'whatsapp.open',
+    'whatsapp.create',
+    'whatsapp.edit',
   ],
   printing: ['requests.view', 'archive.view', 'printing.execute'],
   member: ['requests.view', 'ministries.view'],

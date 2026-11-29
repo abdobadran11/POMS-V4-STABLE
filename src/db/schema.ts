@@ -448,11 +448,18 @@ export const whatsappGroups = pgTable(
       onDelete: 'set null',
     }),
     purpose: text('purpose').notNull().default('general'),
+    // Request type the group is limited to ('' = every type); used to pick the right group automatically.
+    requestType: text('request_type').notNull().default(''),
+    description: text('description').notNull().default(''),
     inviteUrl: text('invite_url').notNull(),
     isActive: boolean('is_active').notNull().default(true),
+    // At most one default group per ministry / entity (enforced by the API).
+    isDefault: boolean('is_default').notNull().default(false),
     notes: text('notes').notNull().default(''),
     createdByUid: text('created_by_uid').notNull(),
+    createdByName: text('created_by_name').notNull().default(''),
     updatedByUid: text('updated_by_uid').notNull(),
+    updatedByName: text('updated_by_name').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -462,3 +469,18 @@ export const whatsappGroups = pgTable(
     index('whatsapp_groups_active_idx').on(table.isActive),
   ]
 );
+
+export const whatsappTemplates = pgTable('whatsapp_templates', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  templateType: text('template_type').notNull().default('custom'),
+  body: text('body').notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  isSystem: boolean('is_system').notNull().default(false),
+  createdByUid: text('created_by_uid').notNull().default(''),
+  createdByName: text('created_by_name').notNull().default(''),
+  updatedByUid: text('updated_by_uid').notNull().default(''),
+  updatedByName: text('updated_by_name').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});

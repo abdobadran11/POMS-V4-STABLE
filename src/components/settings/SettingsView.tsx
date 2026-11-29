@@ -27,7 +27,6 @@ import {
   RequestRecord,
   Secretariat,
   StorageStats,
-  WhatsAppGroup,
 } from '../../types/poms';
 import { formatBytesLabel, formatDateTimeDMY, toIsoDate } from '../../utils/formatters';
 import {
@@ -37,7 +36,6 @@ import {
   syncLocalPCFolder,
 } from '../../utils/localFolderSync';
 import { MultiDevicePanel } from '../common/MultiDevicePanel';
-import { WhatsAppGroupsManager } from '../whatsapp/WhatsAppGroupsManager';
 import { RecoveryKeyPanel } from '../auth/RecoveryKeyPanel';
 
 interface SettingsViewProps {
@@ -51,7 +49,6 @@ interface SettingsViewProps {
   employees: Employee[];
   secretariats: Secretariat[];
   backups: BackupRecord[];
-  whatsappGroups: WhatsAppGroup[];
   onRefresh: () => Promise<void>;
 }
 
@@ -66,7 +63,6 @@ export function SettingsView({
   employees,
   secretariats,
   backups,
-  whatsappGroups,
   onRefresh,
 }: SettingsViewProps) {
   const { employee: currentEmp, hasPermission } = useAuth();
@@ -467,9 +463,6 @@ export function SettingsView({
 
       {isSuperAdmin && <RecoveryKeyPanel />}
 
-      {isSuperAdmin && (
-        <WhatsAppGroupsManager groups={whatsappGroups} ministries={ministries} onRefresh={onRefresh} />
-      )}
 
       {/* Encrypted Backup & Disaster Recovery Panel */}
       {canManageBackups && (

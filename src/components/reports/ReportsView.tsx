@@ -18,6 +18,7 @@ import {
   toIsoDate,
 } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
+import { EntityWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
 
 interface ReportsViewProps {
   citizens: Citizen[];
@@ -45,6 +46,7 @@ export function ReportsView({
   const { showToast } = useToast();
 
   const [reportType, setReportType] = useState<ReportType>('requests');
+  const showEntityWhatsApp = reportType === 'ministries' && hasPermission('whatsapp.view');
   const canViewReports = hasPermission('reports.view');
   const canExportSensitive = hasPermission('reports.export') || hasPermission('citizens.export');
 
@@ -340,6 +342,7 @@ export function ReportsView({
                       {h}
                     </th>
                   ))}
+                  {showEntityWhatsApp && <th className="py-2.5 px-3">واتساب</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -350,6 +353,17 @@ export function ReportsView({
                         {String(row[h] ?? '—')}
                       </td>
                     ))}
+                    {/* Display only: not part of the exported report. Rows follow the ministries order. */}
+                    {showEntityWhatsApp && ministries[idx] && (
+                      <td className="py-2 px-3">
+                        <EntityWhatsAppButton
+                          ministryId={ministries[idx].id}
+                          ministryName={ministries[idx].name}
+                          context="تقرير الوزارات"
+                          label="واتساب"
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

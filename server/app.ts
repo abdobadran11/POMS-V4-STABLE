@@ -28,6 +28,7 @@ import {
   sessions,
   trashItems,
   whatsappGroups,
+  whatsappTemplates,
 } from '../src/db/schema.ts';
 import {
   ALL_PERMISSION_KEYS,
@@ -505,32 +506,93 @@ const CitizenCreateSchema = z.object({
   backIdDataUrl: z.string().optional(),
 });
 
-const WHATSAPP_LINK_HOSTS = new Set(['chat.whatsapp.com', 'wa.me', 'api.whatsapp.com']);
 const WHATSAPP_GROUP_REQUEST_TYPES = new Set<string>(REQUEST_TYPES);
+const WHATSAPP_GROUP_TYPES = [
+  'ministry',
+  'authority',
+  'governorate',
+  'directorate',
+  'deputies',
+  'internal',
+  'followup',
+  'custom',
+  'request_type',
+  'default',
+] as const;
+const WHATSAPP_TEMPLATE_TYPES = [
+  'follow_up',
+  'new_request',
+  'urgent',
+  'outgoing_letter',
+  'status_inquiry',
+  'citizen_reply',
+  'missing_docs',
+  'custom',
+] as const;
+
+/**
+ * Only official WhatsApp links are accepted: group invites (https://chat.whatsapp.com/<code>) and,
+ * for a ministry contact person, https://wa.me/<number>. No credentials, ports, or other hosts.
+ */
+function isOfficialWhatsAppLink(value: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(value);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+  const host = u.hostname.toLowerCase();
+  if (host === 'chat.whatsapp.com') return /^\/(invite\/)?[A-Za-z0-9]{10,40}\/?$/.test(u.pathname);
+  if (host === 'wa.me') return /^\/\d{8,15}\/?$/.test(u.pathname);
+  return false;
+}
 
 const WhatsAppGroupSchema = z.object({
-  name: z.string().trim().min(2, 'اسم الجروب مطلوب.').max(120),
-  groupType: z.enum(['ministry', 'request_type', 'default', 'entity']).default('ministry'),
+  name: z.string().trim().min(2, 'اسم المجموعة مطلوب.').max(120),
+  groupType: z.enum(WHATSAPP_GROUP_TYPES).default('ministry'),
   ministryId: z.string().trim().max(80).nullable().optional(),
   entityName: z.string().trim().max(160).optional().default(''),
-  purpose: z.string().trim().max(60).optional().default('general'),
+  purpose: z.string().trim().max(120).optional().default(''),
+  requestType: z.string().trim().max(60).optional().default(''),
+  description: z.string().trim().max(1000).optional().default(''),
   inviteUrl: z
     .string()
     .trim()
     .max(300)
-    .refine((v) => {
-      try {
-        const u = new URL(v);
-        return u.protocol === 'https:' && WHATSAPP_LINK_HOSTS.has(u.hostname.toLowerCase());
-      } catch {
-        return false;
-      }
-    }, 'رابط الجروب يجب أن يكون رابط واتساب صحيح يبدأ بـ https://chat.whatsapp.com/'),
+    .refine(isOfficialWhatsAppLink, 'رابط المجموعة غير صالح. استخدم رابط دعوة واتساب الرسمي مثل https://chat.whatsapp.com/XXXXXXXXXX'),
   isActive: z.boolean().optional().default(true),
+  isDefault: z.boolean().optional().default(false),
   notes: z.string().trim().max(1000).optional().default(''),
 });
 
-function mapWhatsAppGroupRow(row: typeof whatsappGroups.$inferSelect) {
+const WhatsAppTemplateSchema = z.object({
+  name: z.string().trim().min(2, 'اسم القالب مطلوب.').max(120),
+  templateType: z.enum(WHATSAPP_TEMPLATE_TYPES).default('custom'),
+  body: z.string().trim().min(5, 'نص القالب مطلوب.').max(4000),
+  isActive: z.boolean().optional().default(true),
+});
+
+const WhatsAppEventSchema = z.object({
+  action: z.enum(['open', 'copy']),
+  groupId: z.string().trim().max(80).optional(),
+  requestId: z.string().trim().max(80).optional(),
+  ministryId: z.string().trim().max(80).optional(),
+  templateId: z.string().trim().max(80).optional(),
+  context: z.string().trim().max(60).optional(),
+});
+
+function mapWhatsAppGroupRow(row: typeof whatsappGroups.$inferSelect, canOpen = true) {
+  return {
+    ...row,
+    // Invite links are only handed to staff allowed to open groups.
+    inviteUrl: canOpen ? row.inviteUrl : '',
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function mapWhatsAppTemplateRow(row: typeof whatsappTemplates.$inferSelect) {
   return { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
@@ -1493,6 +1555,13 @@ export function createPomsApp() {
       const emp = req.employee!;
       const canManageEmps = hasPermission(emp, 'employees.manage');
       const canViewAudit = emp.role === 'super_admin' || hasPermission(emp, 'settings.manage');
+      const canViewWa = hasPermission(emp, 'whatsapp.view');
+      const canOpenWa = canViewWa && hasPermission(emp, 'whatsapp.open');
+      const canManageWaGroups =
+        canViewWa &&
+        (hasPermission(emp, 'whatsapp.create') ||
+          hasPermission(emp, 'whatsapp.edit') ||
+          hasPermission(emp, 'whatsapp.delete'));
 
       const [
         citRows,
@@ -1511,6 +1580,7 @@ export function createPomsApp() {
         settingsRows,
         backupsList,
         waGroupRows,
+        waTemplateRows,
       ] = await Promise.all([
         hasPermission(emp, 'citizens.view') ? db.select().from(citizens).orderBy(desc(citizens.createdAt)) : [],
         hasPermission(emp, 'requests.view') ? db.select().from(requests).orderBy(desc(requests.createdAt)) : [],
@@ -1538,10 +1608,19 @@ export function createPomsApp() {
         canViewAudit ? db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(500) : [],
         db.select().from(officeSettings).where(eq(officeSettings.id, 'main')).limit(1),
         emp.role === 'super_admin' || hasPermission(emp, 'backups.manage') ? listBackupsPg() : [],
-        emp.role === 'super_admin'
+        canManageWaGroups
           ? db.select().from(whatsappGroups).orderBy(whatsappGroups.name)
-          : hasPermission(emp, 'requests.view')
+          : canViewWa
             ? db.select().from(whatsappGroups).where(eq(whatsappGroups.isActive, true)).orderBy(whatsappGroups.name)
+            : [],
+        hasPermission(emp, 'whatsapp.templates')
+          ? db.select().from(whatsappTemplates).orderBy(whatsappTemplates.createdAt)
+          : canViewWa
+            ? db
+                .select()
+                .from(whatsappTemplates)
+                .where(eq(whatsappTemplates.isActive, true))
+                .orderBy(whatsappTemplates.createdAt)
             : [],
       ]);
 
@@ -1587,7 +1666,8 @@ export function createPomsApp() {
           createdAt: n.createdAt.toISOString(),
         })),
         trashItems: trashRows.map((t) => ({ ...t, deletedAt: t.deletedAt.toISOString() })),
-        whatsappGroups: waGroupRows.map(mapWhatsAppGroupRow),
+        whatsappGroups: waGroupRows.map((g) => mapWhatsAppGroupRow(g, canOpenWa || canManageWaGroups)),
+        whatsappTemplates: waTemplateRows.map(mapWhatsAppTemplateRow),
         auditLogs: auditRows.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
         backups: backupsList,
         officeSettings: settings
@@ -3351,84 +3431,112 @@ export function createPomsApp() {
     })
   );
 
-  // --- Ministry / entity WhatsApp groups (managed by the super admin only) ---
+  // --- WhatsApp groups, message templates and usage log ---
+  // Groups only open official invite links; nothing is ever sent automatically (staff paste and send by hand).
   const resolveWhatsAppGroupInput = async (
     data: z.infer<typeof WhatsAppGroupSchema>,
     res: Response
-  ): Promise<{ ministryId: string | null; entityName: string; purpose: string } | null> => {
-    // purpose holds the request type a group is limited to ('general' = every type).
-    const purpose = data.purpose && data.purpose !== 'general' ? data.purpose : 'general';
-    if (purpose !== 'general' && !WHATSAPP_GROUP_REQUEST_TYPES.has(purpose)) {
+  ): Promise<{ ministryId: string | null; entityName: string; requestType: string } | null> => {
+    const requestType = data.requestType && data.requestType !== 'general' ? data.requestType : '';
+    if (requestType && !WHATSAPP_GROUP_REQUEST_TYPES.has(requestType)) {
       res.status(400).json({ error: 'نوع الطلب المختار غير صالح.' });
       return null;
     }
     if (data.groupType === 'default') {
-      return { ministryId: null, entityName: '', purpose: 'general' };
+      return { ministryId: null, entityName: '', requestType: '' };
     }
     if (data.groupType === 'request_type') {
-      if (purpose === 'general') {
-        res.status(400).json({ error: 'اختر نوع الطلب المرتبط بالجروب.' });
+      if (!requestType) {
+        res.status(400).json({ error: 'اختر نوع الطلب المرتبط بالمجموعة.' });
         return null;
       }
-      return { ministryId: null, entityName: '', purpose };
+      return { ministryId: null, entityName: '', requestType };
     }
-    if (data.groupType === 'ministry') {
-      if (!data.ministryId) {
-        res.status(400).json({ error: 'اختر الوزارة المرتبطة بالجروب.' });
-        return null;
-      }
+    if (data.ministryId) {
       const [min] = await db.select().from(ministries).where(eq(ministries.id, data.ministryId)).limit(1);
       if (!min) {
-        res.status(400).json({ error: 'الوزارة المختارة غير موجودة.' });
+        res.status(400).json({ error: 'الوزارة أو الجهة المختارة غير موجودة.' });
         return null;
       }
-      return { ministryId: min.id, entityName: min.name, purpose };
+      return { ministryId: min.id, entityName: min.name, requestType };
     }
-    if (!data.entityName) {
-      res.status(400).json({ error: 'اكتب اسم الجهة المرتبطة بالجروب.' });
+    if (data.groupType === 'ministry') {
+      res.status(400).json({ error: 'اختر الوزارة المرتبطة بالمجموعة.' });
       return null;
     }
-    return { ministryId: null, entityName: data.entityName, purpose: 'general' };
+    if (!data.entityName) {
+      res.status(400).json({ error: 'اختر جهة من القائمة أو اكتب اسم الجهة المرتبطة بالمجموعة.' });
+      return null;
+    }
+    return { ministryId: null, entityName: data.entityName, requestType };
   };
+
+  // Only one default group per ministry / entity: clear the flag on the others in the same transaction.
+  const clearOtherWhatsAppDefaults = async (
+    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+    keepId: string,
+    link: { ministryId: string | null; entityName: string }
+  ) => {
+    const sameTarget = link.ministryId
+      ? eq(whatsappGroups.ministryId, link.ministryId)
+      : and(sql`${whatsappGroups.ministryId} is null`, eq(whatsappGroups.entityName, link.entityName));
+    await tx
+      .update(whatsappGroups)
+      .set({ isDefault: false })
+      .where(and(sameTarget, sql`${whatsappGroups.id} <> ${keepId}`, eq(whatsappGroups.isDefault, true)));
+  };
+
+  const groupAuditDetails = (g: { name: string; entityName: string; groupType: string }) =>
+    `${g.name} · ${g.entityName || g.groupType}`;
 
   app.post(
     '/api/whatsapp-groups',
     requireAuth,
-    requireSuperAdmin,
+    requirePerm('whatsapp.create'),
     asyncHandler(async (req, res) => {
       const emp = req.employee!;
       const parsed = WhatsAppGroupSchema.safeParse(req.body);
       if (!parsed.success) {
-        res.status(400).json({ error: parsed.error.issues[0]?.message || 'بيانات الجروب غير صالحة.' });
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'بيانات المجموعة غير صالحة.' });
         return;
       }
       const link = await resolveWhatsAppGroupInput(parsed.data, res);
       if (!link) return;
-      const [inserted] = await db
-        .insert(whatsappGroups)
-        .values({
-          id: crypto.randomUUID(),
-          name: parsed.data.name,
-          groupType: parsed.data.groupType,
-          ministryId: link.ministryId,
-          entityName: link.entityName,
-          purpose: link.purpose,
-          inviteUrl: parsed.data.inviteUrl,
-          isActive: parsed.data.isActive,
-          notes: parsed.data.notes,
-          createdByUid: emp.uid,
-          updatedByUid: emp.uid,
-        })
-        .returning();
+      const id = crypto.randomUUID();
+      const inserted = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(whatsappGroups)
+          .values({
+            id,
+            name: parsed.data.name,
+            groupType: parsed.data.groupType,
+            ministryId: link.ministryId,
+            entityName: link.entityName,
+            purpose: parsed.data.purpose,
+            requestType: link.requestType,
+            description: parsed.data.description,
+            inviteUrl: parsed.data.inviteUrl,
+            isActive: parsed.data.isActive,
+            isDefault: parsed.data.isDefault,
+            notes: parsed.data.notes,
+            createdByUid: emp.uid,
+            createdByName: emp.fullName,
+            updatedByUid: emp.uid,
+            updatedByName: emp.fullName,
+          })
+          .returning();
+        if (row.isDefault) await clearOtherWhatsAppDefaults(tx, row.id, link);
+        return row;
+      });
       await appendAuditPg({
         actorUid: emp.uid,
         actorUsername: emp.username,
         actorName: emp.fullName,
-        action: 'إضافة جروب واتساب',
-        module: 'whatsapp_groups',
+        action: 'إضافة مجموعة واتساب',
+        module: 'whatsapp',
         targetType: 'whatsapp_group',
         targetId: inserted.id,
-        details: `${inserted.name} · ${inserted.entityName}`,
+        details: groupAuditDetails(inserted),
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
@@ -3439,45 +3547,66 @@ export function createPomsApp() {
   app.put(
     '/api/whatsapp-groups/:id',
     requireAuth,
-    requireSuperAdmin,
+    requirePerm('whatsapp.edit'),
     asyncHandler(async (req, res) => {
       const emp = req.employee!;
       const parsed = WhatsAppGroupSchema.safeParse(req.body);
       if (!parsed.success) {
-        res.status(400).json({ error: parsed.error.issues[0]?.message || 'بيانات الجروب غير صالحة.' });
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'بيانات المجموعة غير صالحة.' });
+        return;
+      }
+      const [existing] = await db
+        .select()
+        .from(whatsappGroups)
+        .where(eq(whatsappGroups.id, String(req.params.id)))
+        .limit(1);
+      if (!existing) {
+        res.status(404).json({ error: 'المجموعة غير موجودة.' });
         return;
       }
       const link = await resolveWhatsAppGroupInput(parsed.data, res);
       if (!link) return;
-      const [updated] = await db
-        .update(whatsappGroups)
-        .set({
-          name: parsed.data.name,
-          groupType: parsed.data.groupType,
-          ministryId: link.ministryId,
-          entityName: link.entityName,
-          purpose: link.purpose,
-          inviteUrl: parsed.data.inviteUrl,
-          isActive: parsed.data.isActive,
-          notes: parsed.data.notes,
-          updatedByUid: emp.uid,
-          updatedAt: new Date(),
-        })
-        .where(eq(whatsappGroups.id, String(req.params.id)))
-        .returning();
-      if (!updated) {
-        res.status(404).json({ error: 'الجروب غير موجود.' });
-        return;
-      }
+      const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(whatsappGroups)
+          .set({
+            name: parsed.data.name,
+            groupType: parsed.data.groupType,
+            ministryId: link.ministryId,
+            entityName: link.entityName,
+            purpose: parsed.data.purpose,
+            requestType: link.requestType,
+            description: parsed.data.description,
+            inviteUrl: parsed.data.inviteUrl,
+            isActive: parsed.data.isActive,
+            isDefault: parsed.data.isDefault,
+            notes: parsed.data.notes,
+            updatedByUid: emp.uid,
+            updatedByName: emp.fullName,
+            updatedAt: new Date(),
+          })
+          .where(eq(whatsappGroups.id, existing.id))
+          .returning();
+        if (row.isDefault) await clearOtherWhatsAppDefaults(tx, row.id, link);
+        return row;
+      });
+      const toggled = existing.isActive !== updated.isActive;
+      const madeDefault = !existing.isDefault && updated.isDefault;
       await appendAuditPg({
         actorUid: emp.uid,
         actorUsername: emp.username,
         actorName: emp.fullName,
-        action: 'تعديل جروب واتساب',
-        module: 'whatsapp_groups',
+        action: toggled
+          ? updated.isActive
+            ? 'تفعيل مجموعة واتساب'
+            : 'تعطيل مجموعة واتساب'
+          : madeDefault
+            ? 'تعيين مجموعة واتساب افتراضية'
+            : 'تعديل مجموعة واتساب',
+        module: 'whatsapp',
         targetType: 'whatsapp_group',
         targetId: updated.id,
-        details: `${updated.name} · ${updated.entityName}`,
+        details: groupAuditDetails(updated),
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
@@ -3488,7 +3617,7 @@ export function createPomsApp() {
   app.delete(
     '/api/whatsapp-groups/:id',
     requireAuth,
-    requireSuperAdmin,
+    requirePerm('whatsapp.delete'),
     asyncHandler(async (req, res) => {
       const emp = req.employee!;
       const [deleted] = await db
@@ -3496,18 +3625,182 @@ export function createPomsApp() {
         .where(eq(whatsappGroups.id, String(req.params.id)))
         .returning();
       if (!deleted) {
-        res.status(404).json({ error: 'الجروب غير موجود.' });
+        res.status(404).json({ error: 'المجموعة غير موجودة.' });
         return;
       }
       await appendAuditPg({
         actorUid: emp.uid,
         actorUsername: emp.username,
         actorName: emp.fullName,
-        action: 'حذف جروب واتساب',
-        module: 'whatsapp_groups',
+        action: 'حذف مجموعة واتساب',
+        module: 'whatsapp',
         targetType: 'whatsapp_group',
         targetId: deleted.id,
-        details: `${deleted.name} · ${deleted.entityName}`,
+        details: groupAuditDetails(deleted),
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.json({ ok: true });
+    })
+  );
+
+  app.post(
+    '/api/whatsapp-templates',
+    requireAuth,
+    requirePerm('whatsapp.templates'),
+    asyncHandler(async (req, res) => {
+      const emp = req.employee!;
+      const parsed = WhatsAppTemplateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'بيانات القالب غير صالحة.' });
+        return;
+      }
+      const [inserted] = await db
+        .insert(whatsappTemplates)
+        .values({
+          id: crypto.randomUUID(),
+          ...parsed.data,
+          isSystem: false,
+          createdByUid: emp.uid,
+          createdByName: emp.fullName,
+          updatedByUid: emp.uid,
+          updatedByName: emp.fullName,
+        })
+        .returning();
+      await appendAuditPg({
+        actorUid: emp.uid,
+        actorUsername: emp.username,
+        actorName: emp.fullName,
+        action: 'إضافة قالب رسالة واتساب',
+        module: 'whatsapp',
+        targetType: 'whatsapp_template',
+        targetId: inserted.id,
+        details: inserted.name,
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.json({ template: mapWhatsAppTemplateRow(inserted) });
+    })
+  );
+
+  app.put(
+    '/api/whatsapp-templates/:id',
+    requireAuth,
+    requirePerm('whatsapp.templates'),
+    asyncHandler(async (req, res) => {
+      const emp = req.employee!;
+      const parsed = WhatsAppTemplateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'بيانات القالب غير صالحة.' });
+        return;
+      }
+      const [updated] = await db
+        .update(whatsappTemplates)
+        .set({ ...parsed.data, updatedByUid: emp.uid, updatedByName: emp.fullName, updatedAt: new Date() })
+        .where(eq(whatsappTemplates.id, String(req.params.id)))
+        .returning();
+      if (!updated) {
+        res.status(404).json({ error: 'القالب غير موجود.' });
+        return;
+      }
+      await appendAuditPg({
+        actorUid: emp.uid,
+        actorUsername: emp.username,
+        actorName: emp.fullName,
+        action: 'تعديل قالب رسالة واتساب',
+        module: 'whatsapp',
+        targetType: 'whatsapp_template',
+        targetId: updated.id,
+        details: updated.name,
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.json({ template: mapWhatsAppTemplateRow(updated) });
+    })
+  );
+
+  app.delete(
+    '/api/whatsapp-templates/:id',
+    requireAuth,
+    requirePerm('whatsapp.templates'),
+    asyncHandler(async (req, res) => {
+      const emp = req.employee!;
+      const [target] = await db
+        .select()
+        .from(whatsappTemplates)
+        .where(eq(whatsappTemplates.id, String(req.params.id)))
+        .limit(1);
+      if (!target) {
+        res.status(404).json({ error: 'القالب غير موجود.' });
+        return;
+      }
+      if (target.isSystem) {
+        res.status(400).json({ error: 'لا يمكن حذف القوالب الأساسية، يمكنك تعديلها أو تعطيلها.' });
+        return;
+      }
+      await db.delete(whatsappTemplates).where(eq(whatsappTemplates.id, target.id));
+      await appendAuditPg({
+        actorUid: emp.uid,
+        actorUsername: emp.username,
+        actorName: emp.fullName,
+        action: 'حذف قالب رسالة واتساب',
+        module: 'whatsapp',
+        targetType: 'whatsapp_template',
+        targetId: target.id,
+        details: target.name,
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.json({ ok: true });
+    })
+  );
+
+  // Records that an employee opened a group or copied a message. This is NOT proof that anything was sent.
+  app.post(
+    '/api/whatsapp/events',
+    requireAuth,
+    requirePerm('whatsapp.open'),
+    asyncHandler(async (req, res) => {
+      const emp = req.employee!;
+      const parsed = WhatsAppEventSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'بيانات العملية غير صالحة.' });
+        return;
+      }
+      const { action, groupId, requestId, ministryId, context } = parsed.data;
+      const [group] = groupId
+        ? await db.select().from(whatsappGroups).where(eq(whatsappGroups.id, groupId)).limit(1)
+        : [];
+      if (action === 'open' && (!group || !group.isActive)) {
+        res.status(400).json({ error: 'المجموعة غير موجودة أو غير نشطة.' });
+        return;
+      }
+      const [reqRow] = requestId
+        ? await db
+            .select({ requestNumber: requests.requestNumber })
+            .from(requests)
+            .where(eq(requests.id, requestId))
+            .limit(1)
+        : [];
+      const [minRow] = ministryId
+        ? await db.select({ name: ministries.name }).from(ministries).where(eq(ministries.id, ministryId)).limit(1)
+        : [];
+      const parts = [
+        group ? `المجموعة: ${group.name}` : '',
+        minRow ? `الجهة: ${minRow.name}` : group?.entityName ? `الجهة: ${group.entityName}` : '',
+        reqRow ? `الطلب: ${reqRow.requestNumber}` : '',
+        context ? `من: ${context}` : '',
+        '(لا يعني ذلك أن الرسالة أُرسلت فعلياً)',
+      ].filter(Boolean);
+      await appendAuditPg({
+        actorUid: emp.uid,
+        actorUsername: emp.username,
+        actorName: emp.fullName,
+        action: action === 'open' ? 'فتح مجموعة واتساب' : 'نسخ نص مراسلة واتساب',
+        module: 'whatsapp',
+        targetType: requestId ? 'request' : 'whatsapp_group',
+        targetId: requestId || groupId || '',
+        details: parts.join(' · '),
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });

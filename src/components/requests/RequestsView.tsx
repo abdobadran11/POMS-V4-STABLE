@@ -22,7 +22,6 @@ import {
   Citizen,
   Employee,
   Ministry,
-  MinistryRequestLink,
   REQUEST_PRIORITIES,
   REQUEST_STATUSES,
   REQUEST_TYPES,
@@ -32,7 +31,6 @@ import {
   RequestRecord,
   RequestStatus,
   RequestType,
-  WhatsAppGroup,
 } from '../../types/poms';
 import { StatusTag } from '../common/StatusTag';
 import { MinistryWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
@@ -55,8 +53,6 @@ interface RequestsViewProps {
   history: RequestHistory[];
   citizens: Citizen[];
   ministries: Ministry[];
-  requestMinistries: MinistryRequestLink[];
-  whatsappGroups: WhatsAppGroup[];
   employees: Employee[];
   loading: boolean;
   openCreateInitially?: boolean;
@@ -70,8 +66,6 @@ export function RequestsView({
   history,
   citizens,
   ministries,
-  requestMinistries,
-  whatsappGroups,
   employees,
   loading,
   openCreateInitially,
@@ -673,13 +667,7 @@ export function RequestsView({
                               <span>واتساب</span>
                             </a>
                           )}
-                          <MinistryWhatsAppButton
-                            request={r}
-                            requestMinistries={requestMinistries}
-                            ministries={ministries}
-                            whatsappGroups={whatsappGroups}
-                            compact
-                          />
+                          <MinistryWhatsAppButton request={r} compact context="قائمة الطلبات" />
                         </div>
                       </td>
                     </tr>
@@ -904,7 +892,7 @@ export function RequestsView({
       {selectedRequest && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white border border-slate-200 rounded-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6 space-y-6">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+            <div className="flex flex-col-reverse sm:flex-row items-start justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
                 <div className="flex items-center gap-3 flex-wrap">
                   <h3 className="text-lg font-bold text-[#0F2C59]">
@@ -916,7 +904,7 @@ export function RequestsView({
                   المواطن: {selectedRequest.citizenName} ({selectedRequest.citizenNationalId || '—'}) · الاتجاه: {selectedRequest.direction} · التقديم: {formatDateDMY(selectedRequest.submissionDate)}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto justify-end">
                 <button
                   type="button"
                   onClick={() => handleExportSingleRequestPdf(selectedRequest)}
@@ -930,18 +918,13 @@ export function RequestsView({
                     href={getWhatsAppLink(selectedRequest)!}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>إرسال الحالة واتساب</span>
                   </a>
                 )}
-                <MinistryWhatsAppButton
-                  request={selectedRequest}
-                  requestMinistries={requestMinistries}
-                  ministries={ministries}
-                  whatsappGroups={whatsappGroups}
-                />
+                <MinistryWhatsAppButton request={selectedRequest} context="تفاصيل الطلب" />
                 <button
                   type="button"
                   onClick={() => setSelectedRequest(null)}

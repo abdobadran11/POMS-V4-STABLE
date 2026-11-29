@@ -21,6 +21,7 @@ import {
   StorageStats,
   TrashItem,
   WhatsAppGroup,
+  WhatsAppTemplate,
 } from '../types/poms';
 import { getLinkedFolderName, syncLocalPCFolder } from '../utils/localFolderSync';
 
@@ -38,6 +39,7 @@ interface ApiDataResponse {
   notifications: EmployeeNotification[];
   trashItems?: TrashItem[];
   whatsappGroups?: WhatsAppGroup[];
+  whatsappTemplates?: WhatsAppTemplate[];
   auditLogs: AuditLog[];
   backups?: BackupRecord[];
   officeSettings: OfficeSettings | null;
@@ -67,6 +69,7 @@ export interface PomsDataState {
   unreadNotificationsCount: number;
   trashItems: TrashItem[];
   whatsappGroups: WhatsAppGroup[];
+  whatsappTemplates: WhatsAppTemplate[];
   auditLogs: AuditLog[];
   backups: BackupRecord[];
   officeSettings: OfficeSettings | null;
@@ -96,6 +99,7 @@ export function usePomsData(): PomsDataState {
   const [notifications, setNotifications] = useState<EmployeeNotification[]>([]);
   const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
   const [whatsappGroups, setWhatsappGroups] = useState<WhatsAppGroup[]>([]);
+  const [whatsappTemplates, setWhatsappTemplates] = useState<WhatsAppTemplate[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [backups, setBackups] = useState<BackupRecord[]>([]);
   const [officeSettings, setOfficeSettings] = useState<OfficeSettings | null>(null);
@@ -122,6 +126,7 @@ export function usePomsData(): PomsDataState {
       setNotifications([]);
       setTrashItems([]);
       setWhatsappGroups([]);
+      setWhatsappTemplates([]);
       setAuditLogs([]);
       setBackups([]);
       setOfficeSettings(null);
@@ -186,6 +191,7 @@ export function usePomsData(): PomsDataState {
       setNotifications(nextNotifs);
       setTrashItems(dataRes.trashItems || []);
       setWhatsappGroups(dataRes.whatsappGroups || []);
+      setWhatsappTemplates(dataRes.whatsappTemplates || []);
       setAuditLogs(dataRes.auditLogs || []);
       setBackups(dataRes.backups || []);
       setOfficeSettings(dataRes.officeSettings || null);
@@ -273,6 +279,7 @@ export function usePomsData(): PomsDataState {
     unreadNotificationsCount,
     trashItems,
     whatsappGroups,
+    whatsappTemplates,
     auditLogs,
     backups,
     officeSettings,

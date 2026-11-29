@@ -21,6 +21,8 @@ import { EmployeesView } from './components/employees/EmployeesView';
 import { ReportsView } from './components/reports/ReportsView';
 import { TrashView } from './components/trash/TrashView';
 import { SettingsView } from './components/settings/SettingsView';
+import { WhatsAppProvider } from './components/whatsapp/WhatsAppContext';
+import { WhatsAppSettingsView } from './components/whatsapp/WhatsAppSettingsView';
 import { usePomsData } from './hooks/usePomsData';
 import { AppSection } from './types/poms';
 
@@ -34,6 +36,7 @@ const VALID_SECTIONS: AppSection[] = [
   'employees',
   'reports',
   'trash',
+  'whatsapp',
   'settings',
 ];
 
@@ -117,6 +120,13 @@ function PomsAppContent() {
   const pendingPrintCount = data.printedDocs.filter((p) => p.status === 'pending_print').length;
 
   return (
+    <WhatsAppProvider
+      groups={data.whatsappGroups}
+      templates={data.whatsappTemplates}
+      ministries={data.ministries}
+      requestMinistries={data.requestMinistries}
+      onRefresh={data.refresh}
+    >
     <ErpShell
       activeSection={activeSection}
       onSelectSection={(sec) => {
@@ -189,8 +199,6 @@ function PomsAppContent() {
           history={data.requestHistory}
           citizens={data.citizens}
           ministries={data.ministries}
-          requestMinistries={data.requestMinistries}
-          whatsappGroups={data.whatsappGroups}
           employees={data.employees}
           loading={data.loadingData}
           openCreateInitially={openCreateRequest}
@@ -283,11 +291,13 @@ function PomsAppContent() {
           employees={data.employees}
           secretariats={data.secretariats}
           backups={data.backups}
-          whatsappGroups={data.whatsappGroups}
           onRefresh={data.refresh}
         />
       )}
+
+      {activeSection === 'whatsapp' && <WhatsAppSettingsView />}
     </ErpShell>
+    </WhatsAppProvider>
   );
 }
 

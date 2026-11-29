@@ -11,6 +11,7 @@ import {
   Settings,
   KeyRound,
   LogOut,
+  MessageCircle,
   Menu,
   X,
   UserPlus,
@@ -156,6 +157,7 @@ export function ErpShell({
       superAdminOnly: true,
       badge: trashCount > 0 ? trashCount : undefined,
     },
+    { id: 'whatsapp', label: 'إعدادات واتساب', icon: MessageCircle, permission: 'whatsapp.view' },
     { id: 'settings', label: 'الإعدادات والتدقيق', icon: Settings, permission: 'settings.manage' },
   ];
 

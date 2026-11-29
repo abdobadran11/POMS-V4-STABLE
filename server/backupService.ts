@@ -21,6 +21,8 @@ import {
   requests,
   secretariats,
   trashItems,
+  whatsappGroups,
+  whatsappTemplates,
 } from '../src/db/schema.ts';
 import {
   AppError,
@@ -86,6 +88,9 @@ export interface BackupSnapshotPayload {
     notifications: unknown[];
     trashItems: unknown[];
     officeSettings: unknown[];
+    // Absent in backups made before the WhatsApp settings phase.
+    whatsappGroups?: unknown[];
+    whatsappTemplates?: unknown[];
   };
   files: Array<{ relPath: string; base64: string }>;
 }
@@ -157,6 +162,8 @@ export async function createEncryptedBackup(params: {
     notifRows,
     trashRows,
     settingsRows,
+    waGroupRows,
+    waTemplateRows,
   ] = await Promise.all([
     db.select().from(secretariats),
     db.select().from(employees),
@@ -172,6 +179,8 @@ export async function createEncryptedBackup(params: {
     db.select().from(notifications),
     db.select().from(trashItems),
     db.select().from(officeSettings),
+    db.select().from(whatsappGroups),
+    db.select().from(whatsappTemplates),
   ]);
 
   const files = collectOfficeFilesForBackup();
@@ -196,6 +205,8 @@ export async function createEncryptedBackup(params: {
       notifications: notifRows,
       trashItems: trashRows,
       officeSettings: settingsRows,
+      whatsappGroups: waGroupRows,
+      whatsappTemplates: waTemplateRows,
     },
     files,
   };
@@ -283,6 +294,8 @@ export async function verifyBackupIntegrity(backupId: string) {
       requestMinistries: (snapshot.tables.requestMinistries ?? []).length,
       ministries: snapshot.tables.ministries.length,
       archiveDocs: snapshot.tables.archiveDocs.length,
+      whatsappGroups: (snapshot.tables.whatsappGroups ?? []).length,
+      whatsappTemplates: (snapshot.tables.whatsappTemplates ?? []).length,
       files: snapshot.files.length,
     },
   };
@@ -316,6 +329,13 @@ export async function restoreFromEncryptedBackup(params: {
   const { snapshot } = decryptPayload(cipherBuffer);
 
   await db.transaction(async (tx) => {
+    // WhatsApp groups reference ministries, so they are removed first and re-inserted after the ministries.
+    // Backups made before WhatsApp settings existed don't contain them: keep the current rows in that case.
+    const groupsToRestore = (snapshot.tables.whatsappGroups ??
+      (await tx.select().from(whatsappGroups))) as Array<Record<string, unknown>>;
+    const templatesToRestore = snapshot.tables.whatsappTemplates as Array<Record<string, unknown>> | undefined;
+    await tx.delete(whatsappGroups);
+    if (templatesToRestore) await tx.delete(whatsappTemplates);
     await tx.delete(requestHistory);
     await tx.delete(citizenDocs);
     await tx.delete(requestMinistries);
@@ -499,6 +519,23 @@ export async function restoreFromEncryptedBackup(params: {
             },
           });
       }
+    }
+    if (groupsToRestore.length > 0) {
+      const restoredMinistryIds = new Set(
+        (snapshot.tables.ministries as Array<{ id?: string }>).map((m) => m.id).filter(Boolean)
+      );
+      const rows = reviveDates(groupsToRestore, ['createdAt', 'updatedAt']).map((g) => ({
+        ...g,
+        ministryId: g.ministryId && restoredMinistryIds.has(String(g.ministryId)) ? g.ministryId : null,
+      }));
+      await tx.insert(whatsappGroups).values(rows as Array<typeof whatsappGroups.$inferInsert>);
+    }
+    if (templatesToRestore && templatesToRestore.length > 0) {
+      await tx
+        .insert(whatsappTemplates)
+        .values(
+          reviveDates(templatesToRestore, ['createdAt', 'updatedAt']) as Array<typeof whatsappTemplates.$inferInsert>
+        );
     }
   });
 

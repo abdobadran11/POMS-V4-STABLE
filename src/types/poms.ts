@@ -55,6 +55,12 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
   { key: 'trash.restore', label: 'استعادة السجلات من سلة المهملات', group: 'الإدارة' },
   { key: 'backups.manage', label: 'إدارة النسخ الاحتياطي المشفر والاستعادة', group: 'الإدارة' },
   { key: 'settings.manage', label: 'إعدادات المكتب وسجل التدقيق', group: 'الإدارة' },
+  { key: 'whatsapp.view', label: 'مشاهدة مجموعات واتساب', group: 'واتساب' },
+  { key: 'whatsapp.open', label: 'فتح مجموعات واتساب ونسخ المراسلات', group: 'واتساب' },
+  { key: 'whatsapp.create', label: 'إضافة مجموعات واتساب', group: 'واتساب' },
+  { key: 'whatsapp.edit', label: 'تعديل وتفعيل/تعطيل مجموعات واتساب', group: 'واتساب' },
+  { key: 'whatsapp.delete', label: 'حذف مجموعات واتساب', group: 'واتساب' },
+  { key: 'whatsapp.templates', label: 'إدارة قوالب رسائل واتساب', group: 'واتساب' },
 ];
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
@@ -83,6 +89,11 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'secretariats.manage',
     'reports.view',
     'reports.export',
+    'whatsapp.view',
+    'whatsapp.open',
+    'whatsapp.create',
+    'whatsapp.edit',
+    'whatsapp.templates',
   ],
   secretariat_leader: [
     'citizens.view',
@@ -110,6 +121,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'ministries.view',
     'archive.view',
     'archive.upload',
+    'whatsapp.view',
+    'whatsapp.open',
   ],
   member: ['requests.view', 'ministries.view'],
   reception: [
@@ -136,6 +149,10 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'archive.upload',
     'letters.design',
     'reports.view',
+    'whatsapp.view',
+    'whatsapp.open',
+    'whatsapp.create',
+    'whatsapp.edit',
   ],
   printing: ['requests.view', 'archive.view', 'printing.execute'],
 };
@@ -334,7 +351,30 @@ export interface Ministry {
   updatedAt?: string | null;
 }
 
-export type WhatsAppGroupType = 'ministry' | 'request_type' | 'default' | 'entity';
+export type WhatsAppGroupType =
+  | 'ministry'
+  | 'authority'
+  | 'governorate'
+  | 'directorate'
+  | 'deputies'
+  | 'internal'
+  | 'followup'
+  | 'custom'
+  | 'request_type'
+  | 'default';
+
+export const WHATSAPP_GROUP_TYPE_LABELS: Record<WhatsAppGroupType, string> = {
+  ministry: 'مجموعة وزارة',
+  authority: 'مجموعة هيئة حكومية',
+  governorate: 'مجموعة محافظة',
+  directorate: 'مجموعة مديرية',
+  deputies: 'مجموعة نواب',
+  internal: 'مجموعة المكتب الداخلية',
+  followup: 'مجموعة متابعة',
+  custom: 'مجموعة مخصصة',
+  request_type: 'مجموعة نوع طلب (كل الوزارات)',
+  default: 'المجموعة الافتراضية العامة',
+};
 
 export interface WhatsAppGroup {
   id: string;
@@ -343,9 +383,50 @@ export interface WhatsAppGroup {
   ministryId?: string | null;
   entityName: string;
   purpose: string;
+  /** Request type the group is limited to ('' = every type). */
+  requestType: string;
+  description: string;
+  /** Empty when the viewer may see groups but not open them. */
   inviteUrl: string;
   isActive: boolean;
+  isDefault: boolean;
   notes?: string;
+  createdByUid?: string;
+  createdByName?: string;
+  updatedByName?: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export type WhatsAppTemplateType =
+  | 'follow_up'
+  | 'new_request'
+  | 'urgent'
+  | 'outgoing_letter'
+  | 'status_inquiry'
+  | 'citizen_reply'
+  | 'missing_docs'
+  | 'custom';
+
+export const WHATSAPP_TEMPLATE_TYPE_LABELS: Record<WhatsAppTemplateType, string> = {
+  follow_up: 'متابعة طلب',
+  new_request: 'إرسال طلب جديد',
+  urgent: 'استعجال الرد',
+  outgoing_letter: 'متابعة خطاب صادر',
+  status_inquiry: 'الاستفسار عن حالة الطلب',
+  citizen_reply: 'إبلاغ المواطن بوصول الرد',
+  missing_docs: 'طلب استكمال المستندات',
+  custom: 'رسالة مخصصة',
+};
+
+export interface WhatsAppTemplate {
+  id: string;
+  name: string;
+  templateType: WhatsAppTemplateType;
+  body: string;
+  isActive: boolean;
+  isSystem: boolean;
+  updatedByName?: string;
   createdAt?: string | null;
   updatedAt?: string | null;
 }
@@ -613,4 +694,5 @@ export type AppSection =
   | 'employees'
   | 'reports'
   | 'trash'
+  | 'whatsapp'
   | 'settings';

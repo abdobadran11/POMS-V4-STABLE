@@ -47,6 +47,7 @@ import {
   syncLegacyArchiveFileToPCFolder,
 } from '../../utils/localFolderSync';
 import { AttachmentPreviewModal, PreviewDocumentPayload } from '../common/AttachmentPreviewModal';
+import { EntityWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
 
 interface StagedLegacyFile {
   id: string;
@@ -1427,6 +1428,16 @@ export function ArchiveView({
                 <p className="text-xs text-slate-500 mt-1">
                   تحديث مستقل لهذه الوزارة دون تعديل الطلب الأصلي أو الوزارات الأخرى
                 </p>
+                <div className="mt-2">
+                  <EntityWhatsAppButton
+                    ministryId={selectedMinistryLink.ministryId}
+                    ministryName={selectedMinistryLink.ministryName}
+                    link={selectedMinistryLink}
+                    request={requests.find((r) => r.id === selectedMinistryLink.requestId) || null}
+                    context="متابعة الصادر والوارد"
+                    label="واتساب الوزارة"
+                  />
+                </div>
               </div>
               <button
                 type="button"

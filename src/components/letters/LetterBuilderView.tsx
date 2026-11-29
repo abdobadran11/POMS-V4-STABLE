@@ -22,6 +22,7 @@ import {
 import { StatusTag } from '../common/StatusTag';
 import { exportLetterToDocx, formatDateDMY, toIsoDate } from '../../utils/formatters';
 import { exportDocumentToArabicPdf, exportTableToArabicPdf } from '../../utils/pdfExport';
+import { MinistryWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
 
 interface LetterBuilderViewProps {
   requests: RequestRecord[];
@@ -290,6 +291,11 @@ export function LetterBuilderView({
                     </option>
                   ))}
                 </select>
+                {selectedRequest && (
+                  <div className="mt-2">
+                    <MinistryWhatsAppButton request={selectedRequest} compact context="الخطابات والتزكيات" />
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">اختيار قالب</label>
