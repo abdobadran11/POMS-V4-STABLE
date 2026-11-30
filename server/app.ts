@@ -1,5 +1,8 @@
 import { isIP } from 'node:net';
 import express from 'express';
+import type http from 'node:http';
+import { attachChatRealtime, registerChatRoutes, type ChatContext } from './chat.ts';
+import { registerDashboardRoutes } from './dashboard.ts';
 import type { Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -5496,6 +5499,29 @@ export function createPomsApp() {
   );
 
   // Centralized error handler (sanitizes unexpected errors; never exposes raw SQL)
+  // --- POMS Messenger + executive dashboard ---
+  // The chat module only reads a subset of the employee record, so the handlers are shared as-is.
+  const chatCtx: ChatContext = {
+    requireAuth: requireAuth as unknown as ChatContext['requireAuth'],
+    requirePerm: requirePerm as unknown as ChatContext['requirePerm'],
+    asyncHandler: asyncHandler as unknown as ChatContext['asyncHandler'],
+    getClientIp,
+    getUserAgent,
+    verifyToken: async (token: string) => {
+      if (!verifyAuthToken(token)) return null;
+      const session = await verifySessionAndLoadEmployeePg(token);
+      return session ? session.employee : null;
+    },
+    isAllowedOrigin: (incoming) => {
+      const origin = incoming.headers.origin;
+      // Browsers always send Origin on a WebSocket handshake; the token is still required either way.
+      return !origin || getAllowedCorsOrigins(incoming as unknown as Request).has(origin);
+    },
+  };
+  registerChatRoutes(app, chatCtx);
+  registerDashboardRoutes(app, chatCtx);
+  const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);
+
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (res.headersSent) return;
     if (err instanceof AppError) {
@@ -5511,5 +5537,5 @@ export function createPomsApp() {
     res.status(status >= 400 && status < 600 ? status : 400).json({ error: safeMsg });
   });
 
-  return { app, getLanAddresses };
+  return { app, getLanAddresses, attachRealtime };
 }

@@ -10,8 +10,9 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 
 async function startServer() {
-  const { app, getLanAddresses } = createPomsApp();
+  const { app, getLanAddresses, attachRealtime } = createPomsApp();
   const httpServer = http.createServer(app);
+  attachRealtime(httpServer);
 
   let shutdownStarted = false;
 

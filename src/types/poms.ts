@@ -61,6 +61,12 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
   { key: 'whatsapp.edit', label: 'تعديل وتفعيل/تعطيل مجموعات واتساب', group: 'واتساب' },
   { key: 'whatsapp.delete', label: 'حذف مجموعات واتساب', group: 'واتساب' },
   { key: 'whatsapp.templates', label: 'إدارة قوالب رسائل واتساب', group: 'واتساب' },
+  { key: 'chat.use', label: 'استخدام الدردشة الداخلية', group: 'الدردشة الداخلية' },
+  { key: 'chat.groups', label: 'إنشاء وإدارة مجموعات الدردشة', group: 'الدردشة الداخلية' },
+  { key: 'chat.announce', label: 'إرسال الإعلانات الإدارية', group: 'الدردشة الداخلية' },
+  { key: 'chat.review', label: 'مراجعة سجل المراسلات (إداري)', group: 'الدردشة الداخلية' },
+  { key: 'chat.export', label: 'تصدير سجل المراسلات', group: 'الدردشة الداخلية' },
+  { key: 'chat.settings', label: 'إعدادات الدردشة الداخلية', group: 'الدردشة الداخلية' },
 ];
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
@@ -94,6 +100,9 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'whatsapp.create',
     'whatsapp.edit',
     'whatsapp.templates',
+    'chat.use',
+    'chat.groups',
+    'chat.announce',
   ],
   secretariat_leader: [
     'citizens.view',
@@ -110,6 +119,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'archive.upload',
     'letters.design',
     'reports.view',
+    'chat.use',
   ],
   employee: [
     'citizens.view',
@@ -123,8 +133,9 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'archive.upload',
     'whatsapp.view',
     'whatsapp.open',
+    'chat.use',
   ],
-  member: ['requests.view', 'ministries.view'],
+  member: ['requests.view', 'ministries.view', 'chat.use'],
   reception: [
     'citizens.view',
     'citizens.create',
@@ -134,6 +145,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'requests.view',
     'requests.create',
     'ministries.view',
+    'chat.use',
   ],
   followup: [
     'citizens.view',
@@ -153,8 +165,9 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'whatsapp.open',
     'whatsapp.create',
     'whatsapp.edit',
+    'chat.use',
   ],
-  printing: ['requests.view', 'archive.view', 'printing.execute'],
+  printing: ['requests.view', 'archive.view', 'printing.execute', 'chat.use'],
 };
 
 export const CITIZEN_REVIEW_STATUSES = [
@@ -695,4 +708,6 @@ export type AppSection =
   | 'reports'
   | 'trash'
   | 'whatsapp'
+  | 'messenger'
+  | 'chat_review'
   | 'settings';

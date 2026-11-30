@@ -91,6 +91,12 @@ export const ALL_ENTERPRISE_PERMISSIONS: PermissionDef[] = [
   { key: 'whatsapp.edit', label: 'تعديل وتفعيل/تعطيل مجموعات واتساب', group: 'واتساب', verb: 'edit' },
   { key: 'whatsapp.delete', label: 'حذف مجموعات واتساب', group: 'واتساب', verb: 'delete' },
   { key: 'whatsapp.templates', label: 'إدارة قوالب رسائل واتساب', group: 'واتساب', verb: 'manage' },
+  { key: 'chat.use', label: 'استخدام الدردشة الداخلية', group: 'الدردشة الداخلية', verb: 'view' },
+  { key: 'chat.groups', label: 'إنشاء وإدارة مجموعات الدردشة', group: 'الدردشة الداخلية', verb: 'manage' },
+  { key: 'chat.announce', label: 'إرسال الإعلانات الإدارية', group: 'الدردشة الداخلية', verb: 'create' },
+  { key: 'chat.review', label: 'مراجعة سجل المراسلات (إداري)', group: 'الدردشة الداخلية', verb: 'view' },
+  { key: 'chat.export', label: 'تصدير سجل المراسلات', group: 'الدردشة الداخلية', verb: 'export' },
+  { key: 'chat.settings', label: 'إعدادات الدردشة الداخلية', group: 'الدردشة الداخلية', verb: 'manage' },
 ];
 
 export const ALL_PERMISSION_KEYS = ALL_ENTERPRISE_PERMISSIONS.map((p) => p.key);
@@ -126,6 +132,9 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'whatsapp.create',
     'whatsapp.edit',
     'whatsapp.templates',
+    'chat.use',
+    'chat.groups',
+    'chat.announce',
   ],
   secretariat_leader: [
     'citizens.view',
@@ -142,6 +151,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'archive.upload',
     'letters.design',
     'reports.view',
+    'chat.use',
   ],
   employee: [
     'citizens.view',
@@ -155,6 +165,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'archive.upload',
     'whatsapp.view',
     'whatsapp.open',
+    'chat.use',
   ],
   reception: [
     'citizens.view',
@@ -165,6 +176,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'requests.view',
     'requests.create',
     'ministries.view',
+    'chat.use',
   ],
   followup: [
     'citizens.view',
@@ -184,9 +196,10 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'whatsapp.open',
     'whatsapp.create',
     'whatsapp.edit',
+    'chat.use',
   ],
-  printing: ['requests.view', 'archive.view', 'printing.execute'],
-  member: ['requests.view', 'ministries.view'],
+  printing: ['requests.view', 'archive.view', 'printing.execute', 'chat.use'],
+  member: ['requests.view', 'ministries.view', 'chat.use'],
 };
 
 export function isValidRole(role: string): role is EmployeeRole {

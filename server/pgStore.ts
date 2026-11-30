@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -343,10 +344,21 @@ export async function appendAuditPg(params: {
       prevValues: params.prevValues ?? null,
       newValues: params.newValues ?? null,
     });
+    auditEvents.emit('appended', {
+      action: params.action,
+      module: params.module || 'system',
+      actorName: params.actorName,
+      details: params.details.slice(0, 200),
+      createdAt: new Date().toISOString(),
+    });
   } catch (err) {
     console.error('[POMS-PG] Audit append error:', err);
   }
 }
+
+/** Live feed of new audit entries (the executive dashboard listens through the realtime socket). */
+export const auditEvents = new EventEmitter();
+auditEvents.setMaxListeners(50);
 
 export async function createSessionPg(params: {
   employeeId: string;

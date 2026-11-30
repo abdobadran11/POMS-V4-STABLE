@@ -23,6 +23,11 @@ import { TrashView } from './components/trash/TrashView';
 import { SettingsView } from './components/settings/SettingsView';
 import { WhatsAppProvider } from './components/whatsapp/WhatsAppContext';
 import { WhatsAppSettingsView } from './components/whatsapp/WhatsAppSettingsView';
+import { ChatProvider } from './components/chat/ChatContext';
+import { ChatWindow } from './components/chat/ChatWindow';
+import { ChatReviewView } from './components/chat/ChatReviewView';
+import { QuickChatPanel } from './components/chat/QuickChat';
+import { ExecutiveDashboard } from './components/dashboards/ExecutiveDashboard';
 import { usePomsData } from './hooks/usePomsData';
 import { AppSection } from './types/poms';
 
@@ -37,6 +42,8 @@ const VALID_SECTIONS: AppSection[] = [
   'reports',
   'trash',
   'whatsapp',
+  'messenger',
+  'chat_review',
   'settings',
 ];
 
@@ -46,7 +53,7 @@ function getInitialSectionFromHash(): AppSection {
 }
 
 function PomsAppContent() {
-  const { employee, loading } = useAuth();
+  const { employee, loading, hasPermission } = useAuth();
   const data = usePomsData();
 
   const [isPublicPortal, setIsPublicPortal] = useState<boolean>(() =>
@@ -120,6 +127,7 @@ function PomsAppContent() {
   const pendingPrintCount = data.printedDocs.filter((p) => p.status === 'pending_print').length;
 
   return (
+    <ChatProvider>
     <WhatsAppProvider
       groups={data.whatsappGroups}
       templates={data.whatsappTemplates}
@@ -147,7 +155,55 @@ function PomsAppContent() {
       notifications={data.notifications}
       onRefreshNotifications={data.refreshNotifications}
     >
-      {activeSection === 'dashboard' && (
+      {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
+        <ExecutiveDashboard
+          requests={data.requests}
+          employees={data.employees}
+          ministries={data.ministries}
+          onNavigate={setActiveSection}
+          onQuickCreateCitizen={() => {
+            setOpenCreateCitizen(true);
+            setActiveSection('citizens');
+          }}
+          onQuickCreateRequest={() => {
+            setOpenCreateRequest(true);
+            setActiveSection('requests');
+          }}
+          fallback={
+          <RoleDashboard
+            citizens={data.citizens}
+            requests={data.requests}
+            ministries={data.ministries}
+            employees={data.employees}
+            printedDocs={data.printedDocs}
+            auditLogs={data.auditLogs}
+            onNavigate={setActiveSection}
+            onQuickCreateCitizen={() => {
+              setOpenCreateCitizen(true);
+              setActiveSection('citizens');
+            }}
+            onQuickCreateRequest={() => {
+              setOpenCreateRequest(true);
+              setActiveSection('requests');
+            }}
+            onQuickCreateMinistry={() => {
+              setOpenCreateMinistry(true);
+              setActiveSection('ministries');
+            }}
+            onQuickUploadArchive={() => {
+              setOpenUploadArchive(true);
+              setActiveSection('archive');
+            }}
+            onQuickCreateEmployee={() => {
+              setOpenCreateEmployee(true);
+              setActiveSection('employees');
+            }}
+          />
+          }
+        />
+      )}
+
+      {activeSection === 'dashboard' && !hasPermission('dashboard.manager') && (
         <RoleDashboard
           citizens={data.citizens}
           requests={data.requests}
@@ -296,8 +352,17 @@ function PomsAppContent() {
       )}
 
       {activeSection === 'whatsapp' && <WhatsAppSettingsView />}
+
+      {activeSection === 'messenger' && (
+        <ChatWindow employees={data.employees} requests={data.requests} archiveDocs={data.archiveDocs} secretariats={data.secretariats} />
+      )}
+
+      {activeSection === 'chat_review' && <ChatReviewView employees={data.employees} requests={data.requests} />}
+
+      <QuickChatPanel employees={data.employees} requests={data.requests} archiveDocs={data.archiveDocs} secretariats={data.secretariats} />
     </ErpShell>
     </WhatsAppProvider>
+    </ChatProvider>
   );
 }
 

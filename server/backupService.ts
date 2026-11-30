@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { db } from '../src/db/index.ts';
 import {
   archiveDocs,
@@ -23,6 +23,12 @@ import {
   trashItems,
   whatsappGroups,
   whatsappTemplates,
+  chatAnnouncementAcks,
+  chatConversations,
+  chatMembers,
+  chatMessageEdits,
+  chatMessages,
+  chatSettings,
 } from '../src/db/schema.ts';
 import {
   AppError,
@@ -91,6 +97,15 @@ export interface BackupSnapshotPayload {
     // Absent in backups made before the WhatsApp settings phase.
     whatsappGroups?: unknown[];
     whatsappTemplates?: unknown[];
+    // Absent in backups made before the internal messenger existed.
+    chat?: {
+      conversations: unknown[];
+      members: unknown[];
+      messages: unknown[];
+      edits: unknown[];
+      acks: unknown[];
+      settings: unknown[];
+    };
   };
   files: Array<{ relPath: string; base64: string }>;
 }
@@ -164,6 +179,12 @@ export async function createEncryptedBackup(params: {
     settingsRows,
     waGroupRows,
     waTemplateRows,
+    chatConvRows,
+    chatMemberRows,
+    chatMessageRows,
+    chatEditRows,
+    chatAckRows,
+    chatSettingRows,
   ] = await Promise.all([
     db.select().from(secretariats),
     db.select().from(employees),
@@ -181,6 +202,12 @@ export async function createEncryptedBackup(params: {
     db.select().from(officeSettings),
     db.select().from(whatsappGroups),
     db.select().from(whatsappTemplates),
+    db.select().from(chatConversations),
+    db.select().from(chatMembers),
+    db.select().from(chatMessages),
+    db.select().from(chatMessageEdits),
+    db.select().from(chatAnnouncementAcks),
+    db.select().from(chatSettings),
   ]);
 
   const files = collectOfficeFilesForBackup();
@@ -207,6 +234,14 @@ export async function createEncryptedBackup(params: {
       officeSettings: settingsRows,
       whatsappGroups: waGroupRows,
       whatsappTemplates: waTemplateRows,
+      chat: {
+        conversations: chatConvRows,
+        members: chatMemberRows,
+        messages: chatMessageRows,
+        edits: chatEditRows,
+        acks: chatAckRows,
+        settings: chatSettingRows,
+      },
     },
     files,
   };
@@ -296,6 +331,7 @@ export async function verifyBackupIntegrity(backupId: string) {
       archiveDocs: snapshot.tables.archiveDocs.length,
       whatsappGroups: (snapshot.tables.whatsappGroups ?? []).length,
       whatsappTemplates: (snapshot.tables.whatsappTemplates ?? []).length,
+      chatMessages: (snapshot.tables.chat?.messages ?? []).length,
       files: snapshot.files.length,
     },
   };
@@ -336,6 +372,21 @@ export async function restoreFromEncryptedBackup(params: {
     const templatesToRestore = snapshot.tables.whatsappTemplates as Array<Record<string, unknown>> | undefined;
     await tx.delete(whatsappGroups);
     if (templatesToRestore) await tx.delete(whatsappTemplates);
+    // Chat rows reference requests / ministries / employees: take them out first and put them back at the end.
+    // Older backups have no chat section, so the current conversations are kept in that case.
+    const chatToRestore = snapshot.tables.chat ?? {
+      conversations: await tx.select().from(chatConversations),
+      members: await tx.select().from(chatMembers),
+      messages: await tx.select().from(chatMessages),
+      edits: await tx.select().from(chatMessageEdits),
+      acks: await tx.select().from(chatAnnouncementAcks),
+      settings: await tx.select().from(chatSettings),
+    };
+    await tx.delete(chatAnnouncementAcks);
+    await tx.delete(chatMessageEdits);
+    await tx.delete(chatMessages);
+    await tx.delete(chatMembers);
+    await tx.delete(chatConversations);
     await tx.delete(requestHistory);
     await tx.delete(citizenDocs);
     await tx.delete(requestMinistries);
@@ -536,6 +587,37 @@ export async function restoreFromEncryptedBackup(params: {
         .values(
           reviveDates(templatesToRestore, ['createdAt', 'updatedAt']) as Array<typeof whatsappTemplates.$inferInsert>
         );
+    }
+    {
+      const restoredRequestIds = new Set((snapshot.tables.requests as Array<{ id?: string }>).map((r) => r.id));
+      const restoredMinistryIds = new Set((snapshot.tables.ministries as Array<{ id?: string }>).map((m) => m.id));
+      const employeeUids = new Set((await tx.select({ uid: employees.uid }).from(employees)).map((e) => e.uid));
+      const convs = reviveDates(chatToRestore.conversations as Array<Record<string, unknown>>, ['lastMessageAt', 'createdAt', 'updatedAt']).map((c): Record<string, unknown> => ({
+        ...c,
+        requestId: c.requestId && restoredRequestIds.has(String(c.requestId)) ? c.requestId : null,
+        ministryId: c.ministryId && restoredMinistryIds.has(String(c.ministryId)) ? c.ministryId : null,
+      }));
+      const convIds = new Set(convs.map((c) => String(c.id)));
+      const members = reviveDates(chatToRestore.members as Array<Record<string, unknown>>, ['joinedAt']).filter(
+        (m) => convIds.has(String(m.conversationId)) && employeeUids.has(String(m.employeeUid))
+      );
+      const msgs = reviveDates(chatToRestore.messages as Array<Record<string, unknown>>, ['editedAt', 'deletedAt', 'createdAt']).filter((m) =>
+        convIds.has(String(m.conversationId))
+      );
+      const msgIds = new Set(msgs.map((m) => String(m.id)));
+      const edits = reviveDates(chatToRestore.edits as Array<Record<string, unknown>>, ['createdAt']).filter((e) => msgIds.has(String(e.messageId)));
+      const acks = reviveDates(chatToRestore.acks as Array<Record<string, unknown>>, ['ackedAt']).filter((a) => msgIds.has(String(a.messageId)));
+      const chunks = <T,>(list: T[], size = 500) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+      for (const part of chunks(convs)) await tx.insert(chatConversations).values(part as Array<typeof chatConversations.$inferInsert>);
+      for (const part of chunks(members)) await tx.insert(chatMembers).values(part as Array<typeof chatMembers.$inferInsert>);
+      for (const part of chunks(msgs)) await tx.insert(chatMessages).values(part as Array<typeof chatMessages.$inferInsert>);
+      for (const part of chunks(edits)) await tx.insert(chatMessageEdits).values(part as Array<typeof chatMessageEdits.$inferInsert>);
+      for (const part of chunks(acks)) await tx.insert(chatAnnouncementAcks).values(part as Array<typeof chatAnnouncementAcks.$inferInsert>);
+      for (const st of reviveDates(chatToRestore.settings as Array<Record<string, unknown>>, ['updatedAt']) as Array<typeof chatSettings.$inferInsert>) {
+        await tx.insert(chatSettings).values(st).onConflictDoUpdate({ target: chatSettings.id, set: { settings: st.settings, updatedAt: new Date() } });
+      }
+      // Keep the message sequence ahead of the restored rows so new messages never collide.
+      await tx.execute(sql`select setval(pg_get_serial_sequence('chat_messages', 'seq'), greatest(coalesce((select max(seq) from chat_messages), 0), 1))`);
     }
   });
 

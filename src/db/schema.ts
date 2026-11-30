@@ -1,10 +1,13 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
+  bigserial,
   boolean,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -482,5 +485,128 @@ export const whatsappTemplates = pgTable('whatsapp_templates', {
   updatedByUid: text('updated_by_uid').notNull().default(''),
   updatedByName: text('updated_by_name').notNull().default(''),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// --- POMS Messenger (internal work chat; independent of WhatsApp) ---
+export const chatConversations = pgTable(
+  'chat_conversations',
+  {
+    id: text('id').primaryKey(),
+    // direct | group | department | announcement
+    type: text('type').notNull().default('direct'),
+    title: text('title').notNull().default(''),
+    description: text('description').notNull().default(''),
+    isPrivate: boolean('is_private').notNull().default(true),
+    secretariatId: text('secretariat_id'),
+    requestId: text('request_id').references(() => requests.id, { onDelete: 'set null' }),
+    ministryId: text('ministry_id').references(() => ministries.id, { onDelete: 'set null' }),
+    // Sorted "uidA|uidB" so a pair of employees has exactly one direct conversation.
+    directKey: text('direct_key').unique(),
+    createdByUid: text('created_by_uid').notNull(),
+    createdByName: text('created_by_name').notNull().default(''),
+    isArchived: boolean('is_archived').notNull().default(false),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('chat_conversations_last_msg_idx').on(table.lastMessageAt),
+    index('chat_conversations_request_idx').on(table.requestId),
+  ]
+);
+
+export const chatMembers = pgTable(
+  'chat_members',
+  {
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: 'cascade' }),
+    employeeUid: text('employee_uid')
+      .notNull()
+      .references(() => employees.uid, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('member'),
+    lastReadSeq: bigint('last_read_seq', { mode: 'number' }).notNull().default(0),
+    lastDeliveredSeq: bigint('last_delivered_seq', { mode: 'number' }).notNull().default(0),
+    isMuted: boolean('is_muted').notNull().default(false),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.employeeUid] }),
+    index('chat_members_employee_idx').on(table.employeeUid),
+  ]
+);
+
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    id: text('id').primaryKey(),
+    // Global ordering; clients resume after a reconnect with "messages after seq N".
+    seq: bigserial('seq', { mode: 'number' }).notNull().unique(),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: 'cascade' }),
+    senderUid: text('sender_uid').notNull(),
+    senderName: text('sender_name').notNull().default(''),
+    // text | image | file | audio | announcement | system
+    kind: text('kind').notNull().default('text'),
+    body: text('body').notNull().default(''),
+    attachments: jsonb('attachments').$type<unknown[]>().notNull().default([]),
+    replyToId: text('reply_to_id'),
+    forwardedFromId: text('forwarded_from_id'),
+    requestId: text('request_id'),
+    ministryId: text('ministry_id'),
+    archiveDocId: text('archive_doc_id'),
+    // Client-generated id: a resend after a dropped connection is stored once.
+    clientId: text('client_id'),
+    isPinned: boolean('is_pinned').notNull().default(false),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedByUid: text('deleted_by_uid'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('chat_messages_conv_seq_idx').on(table.conversationId, table.seq),
+    index('chat_messages_sender_idx').on(table.senderUid),
+    index('chat_messages_created_idx').on(table.createdAt),
+    index('chat_messages_request_idx').on(table.requestId),
+    uniqueIndex('chat_messages_client_idx').on(table.senderUid, table.clientId),
+  ]
+);
+
+// Full history of edits and deletions (kept for administrative review).
+export const chatMessageEdits = pgTable(
+  'chat_message_edits',
+  {
+    id: text('id').primaryKey(),
+    messageId: text('message_id')
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    previousBody: text('previous_body').notNull().default(''),
+    newBody: text('new_body').notNull().default(''),
+    actorUid: text('actor_uid').notNull(),
+    actorName: text('actor_name').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('chat_message_edits_msg_idx').on(table.messageId)]
+);
+
+export const chatAnnouncementAcks = pgTable(
+  'chat_announcement_acks',
+  {
+    messageId: text('message_id')
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: 'cascade' }),
+    employeeUid: text('employee_uid').notNull(),
+    ackedAt: timestamp('acked_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.messageId, table.employeeUid] })]
+);
+
+export const chatSettings = pgTable('chat_settings', {
+  id: text('id').primaryKey(),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  updatedByUid: text('updated_by_uid').notNull().default(''),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

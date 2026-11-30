@@ -12,6 +12,8 @@ import {
   KeyRound,
   LogOut,
   MessageCircle,
+  MessageSquare,
+  ShieldCheck,
   Menu,
   X,
   UserPlus,
@@ -41,6 +43,7 @@ import {
 } from '../../types/poms';
 import { formatDateTimeDMY } from '../../utils/formatters';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
+import { ChatTopbarButton } from '../chat/QuickChat';
 import {
   getLinkedFolderName,
   isFileSystemSyncSupported,
@@ -157,7 +160,9 @@ export function ErpShell({
       superAdminOnly: true,
       badge: trashCount > 0 ? trashCount : undefined,
     },
+    { id: 'messenger', label: 'الدردشة الداخلية', icon: MessageSquare, permission: 'chat.use' },
     { id: 'whatsapp', label: 'إعدادات واتساب', icon: MessageCircle, permission: 'whatsapp.view' },
+    { id: 'chat_review', label: 'سجل المراسلات', icon: ShieldCheck, permission: 'chat.review' },
     { id: 'settings', label: 'الإعدادات والتدقيق', icon: Settings, permission: 'settings.manage' },
   ];
 
@@ -557,6 +562,7 @@ export function ErpShell({
             </button>
 
             {/* Notifications Bell & Panel */}
+            <ChatTopbarButton />
             <div className="relative">
               <button
                 type="button"

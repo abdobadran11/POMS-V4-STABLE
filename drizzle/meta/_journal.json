@@ -36,6 +36,13 @@
       "when": 1795995402113,
       "tag": "0004_whatsapp_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795997044759,
+      "tag": "0005_messenger",
+      "breakpoints": true
     }
   ]
 }
