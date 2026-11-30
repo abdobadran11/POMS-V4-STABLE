@@ -115,7 +115,9 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
     setLoading(true);
     try {
       const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
-      const res = await apiRequest<DashboardData>(`/api/dashboard/executive${qs ? `?${qs}` : ''}`);
+      const res = await apiRequest<DashboardData | null>(`/api/dashboard/executive${qs ? `?${qs}` : ''}`);
+      // A server that hasn't been upgraded answers with the app page instead of JSON.
+      if (!res || !res.kpis) throw new Error('الخادم لا يدعم لوحة القيادة التنفيذية بعد.');
       setData(res);
       setLiveActivity([]);
       setError(null);
