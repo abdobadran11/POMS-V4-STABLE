@@ -24,7 +24,7 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'مكتب النائب محمد كليب | POMS V4',
+          name: 'نظام إدارة مكتب النائب محمد كليب — POMS V4 Enterprise',
           short_name: 'محمد كليب',
           description: 'نظام مؤسسي متكامل لإدارة مكتب النائب محمد كليب وشؤون المواطنين والطلبات والأرشيف.',
           theme_color: '#0F2C59',

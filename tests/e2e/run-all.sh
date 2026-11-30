@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Runs every automated end-to-end suite against throwaway databases (never the live one):
+# creates a temporary PostgreSQL cluster, starts test servers, runs the suites, restarts the chat server once
+# (persistence), runs the two-browser UI test, then tears everything down.
+# Usage: tests/e2e/run-all.sh [results-dir]      Needs: PostgreSQL server binaries, python3, node, google-chrome.
+set -uo pipefail
+
+APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+E2E="$APP/tests/e2e"
+OUT="${1:-$(mktemp -d)}"
+WORK="$(mktemp -d)"
+PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"
+PGPORT=55499
+LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+mkdir -p "$OUT/screenshots"
+PIDS=()
+
+cleanup() {
+  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
+  "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+openssl rand -hex 16 > "$WORK/su"
+APPPW="$(openssl rand -hex 12)"
+"$PGBIN/initdb" -D "$WORK/pgdata" -U postgres --pwfile="$WORK/su" -E UTF8 --locale=C -A scram-sha-256 >/dev/null
+"$PGBIN/pg_ctl" -D "$WORK/pgdata" -o "-p $PGPORT -k $WORK -c listen_addresses=127.0.0.1" -l "$WORK/pg.log" -w start >/dev/null
+export PGPASSWORD="$(cat "$WORK/su")"
+psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE ROLE poms_app LOGIN PASSWORD '$APPPW'" >/dev/null
+
+start_server() { # port db host extra-env...
+  local port=$1 db=$2 host=$3; shift 3
+  psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE DATABASE $db OWNER poms_app" >/dev/null 2>&1
+  (cd "$APP" && SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$db npx tsx scripts/migrate.ts >/dev/null 2>&1)
+  (cd "$APP" && exec env PORT=$port HOST=$host NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT \
+    SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$db OFFICE_STORAGE_DIR="$WORK/office-$db" POMS_DISABLE_AUTOMATED_BACKUP=true \
+    APP_URL=http://localhost:$port "$@" npx tsx server.ts >"$WORK/server-$port.log" 2>&1) &
+  PIDS+=($!)
+  for _ in $(seq 1 60); do curl -sf -o /dev/null "http://127.0.0.1:$port/api/health" && return 0; sleep 1; done
+  echo "server $port did not start"; tail -20 "$WORK/server-$port.log"; return 1
+}
+
+rc=0
+start_server 3227 poms_chat 0.0.0.0
+start_server 3228 poms_wa 127.0.0.1
+start_server 3229 poms_auth 0.0.0.0 POMS_SETUP_LOCAL_ONLY=true
+
+python3 -I "$E2E/test-whatsapp.py" http://127.0.0.1:3228 > "$OUT/whatsapp.txt" 2>&1 & W=$!
+python3 -I "$E2E/test-auth.py" http://127.0.0.1:3229 "${LAN_IP:+http://$LAN_IP:3229}" > "$OUT/auth.txt" 2>&1 & A=$!
+node "$E2E/test-chat.mjs" http://127.0.0.1:3227 "$WORK/chat-state.json" main "$WORK/office-poms_chat" > "$OUT/chat.txt" 2>&1 || rc=1
+wait $W || rc=1
+wait $A || rc=1
+
+# Restart the chat server: messages must survive, then restore a backup on this test database.
+kill "${PIDS[0]}" 2>/dev/null; sleep 2
+(cd "$APP" && exec env PORT=3227 HOST=0.0.0.0 NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT \
+  SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=poms_chat OFFICE_STORAGE_DIR="$WORK/office-poms_chat" POMS_DISABLE_AUTOMATED_BACKUP=true \
+  APP_URL=http://localhost:3227 npx tsx server.ts >"$WORK/server-3227b.log" 2>&1) &
+PIDS+=($!)
+for _ in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3227/api/health && break; sleep 1; done
+node "$E2E/test-chat.mjs" http://127.0.0.1:3227 "$WORK/chat-state.json" after-restart > "$OUT/chat-restart.txt" 2>&1 || rc=1
+if command -v google-chrome >/dev/null; then
+  node "$E2E/ui-test.mjs" http://localhost:3227 "$OUT/screenshots" "$WORK/chat-state.json" > "$OUT/ui.txt" 2>&1 || rc=1
+fi
+
+for f in whatsapp auth chat chat-restart ui; do
+  [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
+done
+echo "results: $OUT"
+exit $rc

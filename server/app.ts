@@ -772,6 +772,17 @@ export function createPomsApp() {
   app.post(
     '/api/auth/setup-admin',
     asyncHandler(async (req, res) => {
+      // Installed servers create the first administrator only from the server machine itself, so nobody on the
+      // network (or through the internet tunnel, which is refused until an admin exists) can claim the account first.
+      if (
+        process.env.POMS_SETUP_LOCAL_ONLY === 'true' &&
+        (!LOOPBACK_ADDRESSES.has(req.socket.remoteAddress || '') || req.headers['cf-connecting-ip'])
+      ) {
+        res.status(403).json({
+          error: 'لأمان النظام، يتم إنشاء حساب مدير النظام من جهاز الخادم نفسه عبر http://localhost:3000',
+        });
+        return;
+      }
       await ensurePgBootstrapDefaults();
       const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(employees);
       if (count > 0 || process.env.ADMIN_PASSCODE?.trim()) {
