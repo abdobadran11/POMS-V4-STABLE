@@ -66,6 +66,8 @@ try {
 
   // go back to the root of the imported tree, search the content
   await ev(`const e = Array.from(document.querySelectorAll('[aria-label="مسار التنقل"] button')).find((b) => b.textContent === 'مجلد المواطنين'); e.click(); return true;`); await sleep(800);
+  // the search index is rebuilt in the background after the restore done by the API suite: wait for the queue to drain
+  await wait(() => ev(`const r = await (await fetch('/api/dms/stats', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })).json(); const n = (s) => (r.queue || []).find((x) => x.status === s)?.n || 0; return n('queued') + n('running') === 0;`), 300000);
   await ev(`const i = document.querySelector('input[aria-label="بحث"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'تقرير الاداره'); i.dispatchEvent(new Event('input', { bubbles: true })); return true;`);
   check('content search finds Arabic text with variants', await wait(async () => (await items()).some((n) => n.includes('تقرير شهري')), 10000), await items());
   await shot('archive-search.png');

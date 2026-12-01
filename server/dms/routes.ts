@@ -392,7 +392,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     const skipped: { name: string; reason: string }[] = []; let extracted = 0; let total = 0;
     for (const entry of Object.values(zip.files)) {
       // JSZip already neutralises traversal names (keeping the raw one in unsafeOriginalName); we refuse such entries outright.
-      let parts: string[]; try { if ((entry as any).unsafeOriginalName) throw new Error('unsafe'); parts = safeParts(entry.name.replace(/\/$/, '')); } catch { skipped.push({ name: entry.name, reason: 'مسار غير آمن (Zip Slip)' }); continue; }
+      let parts: string[]; try { if (((entry as any).unsafeOriginalName ?? entry.name) !== entry.name) throw new Error('unsafe'); parts = safeParts(entry.name.replace(/\/$/, '')); } catch { skipped.push({ name: entry.name, reason: 'مسار غير آمن (Zip Slip)' }); continue; }
       if (!parts.length) continue;
       if (entry.dir) { let cur: any = base; for (const part of parts) cur = await createFolder(cur.id, part, emp(req).uid); continue; }
       const size = (entry as any)._data?.uncompressedSize ?? 0; total += size;

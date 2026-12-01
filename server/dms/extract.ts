@@ -43,7 +43,7 @@ const zipText = async (zip: JSZip, name: string) => { const f = zip.file(name); 
 export async function listZip(buf: Buffer) {
   const zip = await readZip(buf);
   return Object.values(zip.files).map((f) => ({ name: f.name, dir: f.dir, size: (f as any)._data?.uncompressedSize ?? 0,
-    unsafe: !!(f as any).unsafeOriginalName || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^[a-zA-Z]:/.test(f.name) }));
+    unsafe: ((f as any).unsafeOriginalName ?? f.name) !== f.name || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^[a-zA-Z]:/.test(f.name) }));
 }
 
 // ------------------------------------------------------------------------------------------------ PNG/BMP for TIFF
