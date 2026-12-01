@@ -111,7 +111,7 @@ export function GlobalSearch({ onOpen }: { onOpen: (ref: OpenRef) => void }) {
   return (
     <>
       <div className="gs-root hidden md:block">{field}{panelOpen && panel}{open && <div className="gs-backdrop" onMouseDown={() => setOpen(false)} />}</div>
-      <button type="button" className="gs-mobile-btn md:hidden" aria-label="بحث" onClick={() => { setMobile(true); setOpen(true); window.setTimeout(() => input.current?.focus(), 50); }}><Search size={16} /></button>
+      <button type="button" className="gs-mobile-btn md:hidden" aria-label="فتح البحث الشامل" onClick={() => { setMobile(true); setOpen(true); window.setTimeout(() => input.current?.focus(), 50); }}><Search size={16} /></button>
       {mobile && <div className={`gs-overlay ${dark ? 'gs-dark' : ''}`}><div className="gs-overlay-in">{field}<div className="gs-overlay-body">{panel}</div></div></div>}
     </>
   );

@@ -81,7 +81,7 @@ try {
   // phone + tablet
   for (const [label, w, h] of [['phone', 375, 812], ['tablet', 820, 1180]]) {
     const M = await mkCtx(browser, { viewport: { width: w, height: h }, isMobile: label === 'phone', hasTouch: label === 'phone' }); await login(M.page); await M.page.goto(BASE + '/#dashboard'); await M.page.reload(); await M.page.waitForTimeout(1500);
-    if (label === 'phone') { await M.page.getByRole('button', { name: 'بحث', exact: true }).first().click(); await M.page.locator('.gs-overlay input').fill('أحمد'); await M.page.waitForSelector('.gs-overlay .gs-sec', { timeout: 8000 }); check('phone: search opens as a full-screen overlay with results', await M.page.locator('.gs-overlay [data-testid=gs-hit]').count() >= 1); await shot(M.page, 'gs-phone.png'); }
+    if (label === 'phone') { await M.page.getByRole('button', { name: 'فتح البحث الشامل', exact: true }).first().click(); await M.page.locator('.gs-overlay input').fill('أحمد'); await M.page.waitForSelector('.gs-overlay .gs-sec', { timeout: 8000 }); check('phone: search opens as a full-screen overlay with results', await M.page.locator('.gs-overlay [data-testid=gs-hit]').count() >= 1); await shot(M.page, 'gs-phone.png'); }
     else { await bar(M.page).fill('أحمد'); await M.page.waitForSelector('.gs-sec', { timeout: 8000 }); await shot(M.page, 'gs-tablet.png'); check('tablet: suggestions render', await M.page.locator('[data-testid=gs-hit]').count() >= 1); }
     check(`${label}: no horizontal scroll, no blank screen, no JS errors`, await M.page.evaluate(() => { window.scrollTo(-9999, 0); const a = Math.abs(scrollX); window.scrollTo(9999, 0); return Math.max(a, Math.abs(scrollX)) === 0 && document.body.innerText.length > 100; }) && M.errors.length === 0, M.errors); await M.ctx.close();
   }
