@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Loader2, Mic, Moon, RotateCcw, Search, Square, Sun, X } from 'lucide-react';
 import { Filters, Hit, Interpretation, SearchResponse, searchApi } from './searchApi';
 import { Recorder, micSupport, toWav16k, type VoiceState } from './voice';
+import { useAuth } from '../../context/AuthContext';
 import './search.css';
 
 const AR: Record<string, string> = { 'ا': '[اأإآٱ]', 'ي': '[يى]', 'ه': '[هة]', 'و': '[وؤ]' };
@@ -17,11 +18,12 @@ export function GlobalSearch({ onOpen }: { onOpen: (ref: OpenRef) => void }) {
   const [text, setText] = useState(''); const [open, setOpen] = useState(false); const [mobile, setMobile] = useState(false);
   const [res, setRes] = useState<SearchResponse | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [intent, setIntent] = useState<Interpretation | null>(null); const [full, setFull] = useState(false); const [more, setMore] = useState<Record<string, Hit[]>>({});
-  const [dark, setDark] = useState(() => lsGet('dms_dark') === '1'); const [voice, setVoice] = useState<{ enabled: boolean; available: boolean; maxSeconds: number } | null>(null);
-  const [vs, setVs] = useState<VoiceState>('idle'); const [secs, setSecs] = useState(0); const [verr, setVerr] = useState(''); const [review, setReview] = useState(false);
+  const [dark, setDark] = useState(() => lsGet('dms_dark') === '1'); const [voice, setVoice] = useState<{ enabled: boolean; available: boolean; maxSeconds: number; reason?: string | null } | null>(null); const [fix, setFix] = useState(false); const { hasPermission } = useAuth();
+  const [vs, setVs] = useState<VoiceState>('idle'); const [secs, setSecs] = useState(0); const [verr, setVerr] = useState(''); const [review, setReview] = useState(false); const [notes, setNotes] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null); const abort = useRef<AbortController | null>(null); const rec = useRef(new Recorder()); const tick = useRef<number | null>(null); const lastQuery = useRef<{ q: string; sources?: string[]; filters?: Filters; browse?: boolean } | null>(null);
   const mic = useMemo(() => micSupport(), []); const submitting = useRef(false); // an Enter-submitted search must not be overwritten by a late live suggestion
-  useEffect(() => { void searchApi.voiceStatus().then(setVoice).catch(() => setVoice({ enabled: false, available: false, maxSeconds: 20 })); const r = rec.current; return () => r.cancel(); }, []);
+  const loadVoice = useCallback(() => searchApi.voiceStatus().then((v) => { setVoice(v); return v; }).catch(() => { const v = { enabled: false, available: false, maxSeconds: 20, reason: 'unreachable' }; setVoice(v); return v; }), []);
+  useEffect(() => { void loadVoice(); const r = rec.current; return () => r.cancel(); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(true); setMobile(window.innerWidth < 768); window.setTimeout(() => input.current?.focus(), 30); } if (e.key === 'Escape') { setOpen(false); setMobile(false); stopTimer(); rec.current.cancel(); setVs('idle'); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   const stopTimer = () => { if (tick.current) window.clearInterval(tick.current); tick.current = null; };
 
@@ -60,10 +62,18 @@ export function GlobalSearch({ onOpen }: { onOpen: (ref: OpenRef) => void }) {
   const cancelVoice = () => { stopTimer(); rec.current.cancel(); setVs('idle'); };
   const finishVoice = async () => {
     stopTimer(); setVs('processing');
-    try { const blob = await rec.current.stop(); const wav = await toWav16k(blob); const r = await searchApi.transcribe(wav); setText(r.text); setReview(true); setVerr(r.text ? '' : 'لم أسمع كلاماً واضحاً. أعد المحاولة أو اكتب بحثك.'); }
+    try { const blob = await rec.current.stop(); const wav = await toWav16k(blob); const r = await searchApi.transcribe(wav); setText(r.text); setNotes(r.changes ?? []); setReview(true); setVerr(r.text ? '' : 'لم أسمع كلاماً واضحاً. أعد المحاولة أو اكتب بحثك.'); }
     catch (e) { setVerr(e instanceof Error ? e.message : 'تعذر التعرف على الصوت'); } finally { setVs('idle'); window.setTimeout(() => input.current?.focus(), 30); }
   };
-  const voiceBlockedReason = !mic.ok ? mic.reason : !voice ? 'جارٍ التحقق من البحث الصوتي…' : !voice.enabled ? 'البحث الصوتي متوقف من الإدارة' : !voice.available ? 'محرك الصوت المحلي غير مثبت' : null;
+  const reasonText = (v: typeof voice, m = mic): string | null => !m.ok ? `${m.reason}. افتح البرنامج من رابط https:// (انظر الإعدادات ← الشبكة المحلية) أو من نفس الجهاز عبر localhost.` : !v ? 'جارٍ التحقق من البحث الصوتي…' : v.reason === 'unreachable' ? 'تعذر الاتصال بخدمة الصوت على الخادم. تأكد من الاتصال ثم أعد الفحص.' : !v.enabled ? 'البحث الصوتي متوقف من الإدارة.' : v.reason === 'engine-missing' || !v.available && v.reason !== 'model-missing' ? 'محرك التعرف على الصوت (whisper.cpp) غير مثبت على الخادم.' : v.reason === 'model-missing' ? 'لا يوجد نموذج صوتي في مجلد النماذج على الخادم.' : null;
+  const voiceBlockedReason = reasonText(voice); const canFix = hasPermission('settings.manage');
+  /** The microphone button is never dead: when voice cannot start it shows the exact Arabic reason (after re-checking the server) and where to fix it. */
+  const onMic = async () => {
+    if (vs === 'recording') return void finishVoice();
+    const v = voice?.enabled && voice.available ? voice : await loadVoice(); const why = reasonText(v);
+    if (why) { setReview(false); setOpen(true); setFix(true); setVerr(`${why}${canFix || !v || v.reason === 'unreachable' ? '' : ' اطلب من مسؤول النظام تفعيله.'}`); return; }
+    setFix(false); void startVoice();
+  };
   const sections = res ? Object.entries(res.sections) : [];
   const panelOpen = open && (text.trim().length > 0 || vs !== 'idle' || verr || review || intent);
   const toggleDark = () => { const n = !dark; setDark(n); try { window.localStorage.setItem('dms_dark', n ? '1' : '0'); } catch { /* ignore */ } };
@@ -74,8 +84,8 @@ export function GlobalSearch({ onOpen }: { onOpen: (ref: OpenRef) => void }) {
       {vs === 'recording' && <div className="gs-voice" role="status"><span className="gs-pulse" /> <b>جارٍ التسجيل… {secs} ث</b><span className="gs-muted"> (الحد {voice?.maxSeconds ?? 20} ث)</span>
         <button type="button" className="gs-btn gs-primary" onClick={() => void finishVoice()}><Square size={13} />إيقاف وتحويل لنص</button><button type="button" className="gs-btn" onClick={cancelVoice}>إلغاء</button></div>}
       {vs === 'processing' && <div className="gs-voice" role="status"><Loader2 className="gs-spin" size={16} /> جارٍ تحويل الصوت إلى نص على الخادم المحلي…</div>}
-      {review && vs === 'idle' && <div className="gs-voice">راجع النص وعدّله إن لزم ثم اضغط بحث: <button type="button" className="gs-btn gs-primary" onClick={() => { setReview(false); void submit(); }}><Check size={13} />بحث</button><button type="button" className="gs-btn" onClick={() => { setReview(false); void startVoice(); }}><RotateCcw size={13} />إعادة التسجيل</button></div>}
-      {verr && <div className="gs-err" role="alert">{verr}</div>}
+      {review && vs === 'idle' && <div className="gs-voice">راجع النص وعدّله إن لزم ثم اضغط بحث:{notes.length > 0 && <span className="gs-muted" data-testid="gs-notes" title={notes.join(' · ')}> (تم تعديل تلقائي: {notes.length} — مرّر للتفاصيل)</span>} <button type="button" className="gs-btn gs-primary" onClick={() => { setReview(false); void submit(); }}><Check size={13} />بحث</button><button type="button" className="gs-btn" onClick={() => { setReview(false); void startVoice(); }}><RotateCcw size={13} />إعادة التسجيل</button></div>}
+      {verr && <div className="gs-err" role="alert" data-testid="gs-verr">{verr}{fix && <span className="gs-fix">{canFix && <button type="button" className="gs-btn gs-primary" data-testid="gs-voice-settings" onClick={() => { setOpen(false); setVerr(''); setFix(false); onOpen({ section: 'settings' }); }}>الانتقال إلى إعدادات الصوت</button>}<button type="button" className="gs-btn" onClick={() => { setVerr(''); setFix(false); void loadVoice(); }}>إعادة الفحص</button></span>}</div>}
       {intent?.kind === 'refused' && <div className="gs-err" role="alert">{intent.refusal}</div>}
       {intent && intent.kind === 'search' && intent.explain.length > 0 && <div className="gs-intent">فهمت: {intent.label}</div>}
       {err && <div className="gs-err">{err}</div>}
@@ -104,8 +114,8 @@ export function GlobalSearch({ onOpen }: { onOpen: (ref: OpenRef) => void }) {
       <input ref={input} type="text" role="combobox" aria-label="بحث شامل" aria-expanded={!!panelOpen} value={text} placeholder="بحث شامل… اكتب أو قل «هات طلبات وزارة الصحة»  (Ctrl+K)" autoComplete="off" dir="auto"
         onFocus={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setFull(false); setOpen(true); setReview(false); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submit(); } }} />
       {text && <button type="button" className="gs-icon" aria-label="مسح" onClick={() => { setText(''); setRes(null); setFull(false); setIntent(null); input.current?.focus(); }}><X size={14} /></button>}
-      <button type="button" className={`gs-mic ${vs === 'recording' ? 'on' : ''}`} aria-label="بحث صوتي" title={voiceBlockedReason ?? 'بحث صوتي (يعمل محلياً)'} disabled={!!voiceBlockedReason || vs === 'processing'} data-testid="gs-mic"
-        onClick={() => (vs === 'recording' ? void finishVoice() : void startVoice())}>{vs === 'processing' ? <Loader2 className="gs-spin" size={16} /> : <Mic size={16} />}</button>
+      <button type="button" className={`gs-mic ${vs === 'recording' ? 'on' : ''} ${voiceBlockedReason ? 'gs-off' : ''}`} aria-label="بحث صوتي" title={voiceBlockedReason ?? 'بحث صوتي (يعمل محلياً)'} data-unavailable={voiceBlockedReason ? 'true' : undefined} disabled={vs === 'processing'} data-testid="gs-mic"
+        onClick={() => void onMic()}>{vs === 'processing' ? <Loader2 className="gs-spin" size={16} /> : <Mic size={16} />}</button>
     </div>
   );
   return (

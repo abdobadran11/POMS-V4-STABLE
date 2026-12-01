@@ -17,7 +17,10 @@ Chrome is the official and primary browser for POMS (UI tests: Playwright `chann
 - Reuse existing code and scripts; do not duplicate finished features. Fix failures instead of weakening tests.
 
 ## Global search + voice
-One search bar (Ctrl+K) → `/api/search` (providers in `server/search/engine.ts`, each enforces its own permissions); voice = local whisper.cpp (`server/voice`), text only, never stores audio; commands are search/navigate/filter only (`server/search/nlu.ts` refuses everything else). Microphone needs localhost or HTTPS (`tools/https/make-cert.sh`). Details: `docs/GLOBAL-SEARCH.md`.
+One search bar (Ctrl+K) → `/api/search` (providers in `server/search/engine.ts`, each enforces its own permissions); voice = local whisper.cpp (`server/voice`), text only, never stores audio; commands are search/navigate/filter only (`server/search/nlu.ts` refuses everything else). Microphone needs localhost or HTTPS (LAN mode creates the certificate itself). Recognised text is cleaned by `server/voice/post.ts` (numbers, ministries; never citizen names). Details: `docs/GLOBAL-SEARCH.md`.
+
+## LAN / phones
+Default isolated (127.0.0.1). Admin toggle in Settings → Network (or `tools/dev/lan.sh on|off`) opens private-IP listeners + HTTPS with a name-constrained local CA, no restart. `server/network/*`, details `docs/NETWORK.md`. Never bind 0.0.0.0 in new code.
 
 ## Token-saving workflow
 Read only task-related files (PROJECT-MAP first). Use `tools/dev/test.sh quick` (type-check) while developing, the matching suite before commit, `full` only before merging. Keep reports short. Use sub-agents only for independent heavy work.

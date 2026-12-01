@@ -1,0 +1,26 @@
+// Unit tests of the recognised-text clean-up (server/voice/post.ts): numbers, ministries, names are never rewritten, hallucinations, prompt echo.
+import { postProcess, parseSpoken } from '../../server/voice/post.ts';
+let fail = 0; const eq = (n: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${n}${ok ? '' : `  got=${JSON.stringify(got)} want=${JSON.stringify(want)}`}`); };
+const M = ['وزارة الصحة والسكان', 'وزارة التربية والتعليم', 'وزارة التضامن الاجتماعي', 'وزارة الكهرباء والطاقة المتجددة', 'الهيئة العامة للتأمين الصحي'];
+const p = (t: string, ministries = M) => postProcess(t, { ministries }).text;
+eq('digit-by-digit after marker', p('هات الطلب رقم واحد اتنين تلاتة'), 'هات الطلب رقم 123');
+eq('compound: مية وخمسة وعشرين', p('طلب رقم مية وخمسة وعشرين'), 'طلب رقم 125');
+eq('thousands', p('الصادر رقم الفين وتلتمية وخمسين'), 'الصادر رقم 2350');
+eq('thousand with units', p('ملف رقم تلات الاف ومية'), 'ملف رقم 3100');
+eq('single word after marker', p('وريني طلب رقم خمسة'), 'وريني طلب رقم 5');
+eq('Arabic-Indic digits', p('الطلب رقم ٤٥٦'), 'الطلب رقم 456');
+eq('a quantity without marker stays words', p('تلات طلبات جديدة'), 'تلات طلبات جديدة');
+eq('three+ spoken digits anywhere (phone)', p('رقم التليفون صفر واحد صفر'), 'رقم التليفون 010');
+eq('ministry typo is snapped', p('طلبات وزارة الصحه والسكن'), 'طلبات وزارة الصحة والسكان');
+eq('ministry already right is untouched', p('طلبات وزارة الصحة والسكان'), 'طلبات وزارة الصحة والسكان');
+eq('different ministry not merged', p('طلبات وزارة الداخلية'), 'طلبات وزارة الداخلية');
+eq('citizen names are never rewritten', p('هات المواطن احمد الصحه والسكان'), 'هات المواطن احمد الصحه والسكان');
+eq('name after a marker that looks like a ministry stays', p('المواطن وزارة الصحه'), 'المواطن وزارة الصحه');
+eq('names without markers untouched', p('طلبات محمد التضامن علي'), 'طلبات محمد التضامن علي');
+eq('hallucination dropped', p('اشتركوا في القناة'), ''); eq('subtitle credit dropped', p('ترجمة نانسي قنقر'), '');
+eq('prompt echo dropped', postProcess('افتح الأرشيف. دور على خطاب وزارة التعليم.', { prompt: 'هات طلبات وزارة الصحة. وريني الشكاوى. افتح الأرشيف. دور على خطاب وزارة التعليم. الصادر والوارد.' }).text, '');
+eq('a real command that overlaps the prompt is kept', postProcess('افتح الأرشيف', { prompt: 'افتح الأرشيف. الصادر والوارد.' }).text, 'افتح الأرشيف');
+eq('office word', p('هات السادر'), 'هات الصادر');
+eq('raw is kept for the UI', postProcess('طلب رقم واحد اتنين').raw, 'طلب رقم واحد اتنين');
+eq('parseSpoken rejects garbage', parseSpoken(['كتاب']), null);
+console.log(`\n${fail ? 'FAILED' : 'all passed'}: ${fail} failing`); process.exit(fail ? 1 : 0);

@@ -1,0 +1,21 @@
+# POMS — current status (for a new session; keep short, update when you merge)
+Last update: 2026-12-01 · branch `feature/lan-voice-hardening` → `develop`. `main` and the live system (:3000, DB :5432, app-payload) are untouched. No EXE built.
+
+## Done and merged into develop
+- Dev environment (worktrees, dev DB :55433, gate `tools/dev/check.sh`), Smart Archive (DMS), scanner bridge, plugin `poms`, auto-runner, global + voice search.
+- **LAN mode** (default isolated): admin toggle in Settings → Network or `tools/dev/lan.sh on|off`; private-IP listeners only, IP re-detected every 5 s, HTTPS with a name-constrained local CA, QR codes, devices/sessions list. `server/network/*`, `drizzle/0008`, `docs/NETWORK.md`.
+- **Mic button** never dead: clickable, shows the exact Arabic reason (admin off / engine or model missing / not HTTPS / unreachable) + button to the voice settings.
+- **Voice text clean-up** `server/voice/post.ts`: spoken numbers → digits, ministry snapping after وزارة/هيئة…, hallucination/prompt-echo dropped, citizen names never rewritten; context prompt from the office's own top ministries. User always edits the text before searching.
+- **Auto Mode**: POMS-only rules live in `~/POMS-Dev/claude-project-settings.json` (outside Git, backup in `~/POMS-Dev/settings-backup/`), copied to `.claude/settings.local.json` of each worktree and by `new-feature.sh` for new ones. `$defaults` kept; global settings untouched. Pre-push hook blocks pushing it.
+
+## Tests (all green before merge)
+whatsapp 45 · auth 28 · chat 62+5 · ui 20 · archive 143 · ui-archive 25 · completion 33 · pw-archive 34 · nlu 33 · search 63 · pw-search 32 · post 20 · network 38 · pw-network 17. Run: `tests/e2e/run-all.sh`, or one suite (`run-search.sh`, `run-network.sh`, `run-archive.sh`).
+
+## Voice models (this VM: 8 cores, no AVX)
+Egyptian dialect, 3 long clips (25–29 s), prompt on: base WER 0.84 (noisy 1.00), 0.8× real time, 180 MB · small WER 0.70 (noisy 0.90), 3.6× real time, 370 MB. Short commands (6 s): base ≈5 s, small ≈19 s. **Default stays base**; choose small in Settings on stronger CPUs. No recordings of real office commands exist yet: record with `tools/voice/record-set.html` and run `tools/voice/bench.mts`.
+
+## Not tested / limits
+Real phone (CA install, phone microphone), real microphone, Windows (openssl for the certificate, whisper-cli.exe in installer), AVX machines, other Wi-Fi/VPN setups. Voice accuracy on hard dialect is low (WER 0.7–0.8). CA is installed per device by hand. `HOST=0.0.0.0` deployments bypass LAN mode.
+
+## Next (not started; needs the user's go-ahead)
+Admin dashboard · record office commands and re-benchmark · Windows packaging of the voice engine/openssl · release (needs backup + approval).

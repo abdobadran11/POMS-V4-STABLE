@@ -6,6 +6,8 @@ import { registerDashboardRoutes } from './dashboard.ts';
 import { registerDmsRoutes } from './dms/routes.ts';
 import { registerSearchRoutes } from './search/routes.ts';
 import { registerVoiceRoutes } from './voice/routes.ts';
+import { registerNetworkRoutes } from './network/routes.ts';
+import { getLanController, tlsDirPath, httpsPortNum } from './network/lan.ts';
 import { archiveGenerated, letterToDocx } from './dms/auto.ts';
 import type { Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
@@ -5493,7 +5495,7 @@ export function createPomsApp() {
       hostname: os.hostname(),
       port: PORT,
       localUrl: `http://localhost:${PORT}`,
-      lanUrls: getLanAddresses(),
+      lanUrls: getLanController() ? getLanController()!.activeUrls() : getLanAddresses(),
     });
   });
 
@@ -5547,6 +5549,7 @@ export function createPomsApp() {
   registerDmsRoutes(app, chatCtx);
   registerSearchRoutes(app, chatCtx);
   registerVoiceRoutes(app, chatCtx);
+  registerNetworkRoutes(app, chatCtx, { tlsDir: tlsDirPath(), port: PORT, httpsPort: httpsPortNum() });
   const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

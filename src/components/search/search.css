@@ -8,7 +8,9 @@
 .gs-ico { color: var(--g-mut); }
 .gs-icon, .gs-mic { background:transparent; border:0; color:var(--g-mut); cursor:pointer; padding:6px; border-radius:8px; display:inline-flex; align-items:center; }
 .gs-icon:hover, .gs-mic:hover:not(:disabled) { background: var(--g-hov); color: var(--g-fg); }
-.gs-mic:disabled { opacity:.4; cursor:not-allowed; }
+.gs-mic:disabled { opacity:.4; cursor:wait; }
+.gs-mic.gs-off { opacity:.55; } /* voice unavailable: still clickable, it explains why */
+.gs-fix { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
 .gs-mic.on { color:#fff; background:#dc2626; animation: gs-p 1s infinite; }
 .gs-panel { position:absolute; top:calc(100% + 6px); inset-inline:0; z-index:60; max-height:min(70vh,560px); overflow:auto; background:var(--g-bg); color:var(--g-fg); border:1px solid var(--g-bd); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.25); padding:6px; font-size:12px; }
 .gs-head { display:flex; gap:6px; align-items:center; justify-content:flex-end; padding:2px 4px; }

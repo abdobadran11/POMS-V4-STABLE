@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createPomsApp } from './server/app.ts';
 import { pool } from './src/db/index.ts';
 import { startAutomatedBackupScheduler } from './server/backupService.ts';
+import { createLanController, httpsPortNum, tlsDirPath } from './server/network/lan.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -158,7 +159,10 @@ export class ErrorOverlay extends HTMLElement {}
 
   startAutomatedBackupScheduler();
 
+  // Opt-in LAN mode (admin toggle, default OFF): private-address listeners are opened/closed at runtime without a restart. See server/network/lan.ts.
+  const lan = createLanController({ app, attach: attachRealtime, port: PORT, bindHost: HOST, httpsPort: httpsPortNum(), tlsDir: tlsDirPath(), dbPort: Number(process.env.SQL_PORT) || 5432 });
   httpServer.listen(PORT, HOST, () => {
+    lan.start();
     console.log(`POMS V4 Enterprise running on http://localhost:${PORT}`);
     console.log(`POMS V4 bind address: ${HOST}`);
     if (HOST === '0.0.0.0') {
