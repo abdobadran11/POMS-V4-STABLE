@@ -7,7 +7,7 @@ import { analyze } from './classify.ts';
 import { extractText, kindOf, stopOcr } from './extract.ts';
 import {
   blobPath, createDocument, createFolder, ensureChain, extOf, getFolder, getSettings, hashFile, mimeOf, normalizeArabic, putBlob, q, safeParts, sanitizeName,
-  storageRoot, tmpDir, type Emp,
+  previewDir, storageRoot, tmpDir, type Emp,
 } from './store.ts';
 
 // ------------------------------------------------------------------------------------------------ indexing queue
@@ -24,13 +24,15 @@ export async function processDocument(docId: string) {
   const file = blobPath(doc.sha256);
   try {
     if (!fs.existsSync(file)) throw new Error('الملف الفعلي مفقود من التخزين');
-    const res = await withTimeout(extractText(file, doc.ext, { ocr: settings.ocr_enabled }), JOB_TIMEOUT_MS);
+    const res = await withTimeout(extractText(file, doc.ext, { ocr: settings.ocr_enabled, pauseMs: settings.index_pause_ms }), doc.ext === 'pdf' ? JOB_TIMEOUT_MS * 20 : JOB_TIMEOUT_MS);
     await q('DELETE FROM dms_pages WHERE document_id = $1', [docId]);
     let n = 0;
     for (const p of res.pages) {
       if (!p.text.trim()) continue;
-      await q(`INSERT INTO dms_pages (document_id, page_no, label, text, norm, source) VALUES ($1,$2,$3,$4,$5,$6)`, [docId, ++n, p.label, p.text.slice(0, 2_000_000), normalizeArabic(p.text.slice(0, 2_000_000)), res.method]);
+      n++; // PDFs keep their real page numbers (blank pages leave gaps) so results can point at the right page
+      await q(`INSERT INTO dms_pages (document_id, page_no, label, text, norm, source) VALUES ($1,$2,$3,$4,$5,$6)`, [docId, p.no ?? n, p.label, p.text.slice(0, 2_000_000), normalizeArabic(p.text.slice(0, 2_000_000)), p.source ?? res.method]);
     }
+    if (res.searchablePdf) fs.writeFileSync(path.join(previewDir(), `${doc.sha256}.searchable.pdf`), res.searchablePdf);
     const full = res.pages.map((p) => p.text).join('\n');
     await q(`UPDATE dms_documents SET index_status = $2, index_error = $3, updated_at = now() WHERE id = $1`, [docId, n || res.pages.length ? 'done' : 'empty', res.note ?? '']);
     if (full.trim().length > 20) {

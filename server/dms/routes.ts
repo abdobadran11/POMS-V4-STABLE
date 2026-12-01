@@ -10,6 +10,7 @@ import type { ChatContext } from '../chat.ts';
 import { MAX_ENTRY_BYTES, buildPreview, kindOf, readZip } from './extract.ts';
 import { checkIntegrity, enqueueReindex, importFromDisk, kickQueue, migrateStorage } from './jobs.ts';
 import { registerScannerRoutes } from './scanner.ts';
+import { listSearchSources, searchAll, searchDocuments } from './searchEngine.ts';
 import { streamZip } from './zipStream.ts';
 import {
   CONFIDENTIALITY, blobPath, createDocument, createFolder, docAllowed, docScopeSql, extOf, folderAllowed, folderWritable, getFolder, getSettings, hashFile, mimeOf,
@@ -182,7 +183,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     const st = await getSettings(); const folder = await getFolder(x.d.folder_id);
     res.json({ document: { ...x.d, favorite: fav.length > 0, confidentialityLabel: CONFIDENTIALITY[x.d.confidentiality] }, versions, links, classification: cls[0] ?? null,
       folderName: folder?.name ?? 'الجذر', watermark: x.d.confidentiality >= st.watermark_min_level ? `${emp(req).fullName} — ${new Date().toLocaleString('ar-EG')}` : null,
-      previewKind: kindOf(x.d.ext) });
+      previewKind: kindOf(x.d.ext), hasSearchable: fs.existsSync(path.join(storageRoot(), 'previews', `${x.d.sha256}.searchable.pdf`)) });
   }));
   app.patch('/api/dms/documents/:id', ...perm('archive.edit'), ah(async (req, res) => {
     const x = await docFor(req, res, req.params.id, { write: true }); if (!x) return;
@@ -303,6 +304,15 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     audit(req, 'view', 'document', x.d.id, `${x.d.archive_no} preview`);
     res.json({ preview: pv });
   }));
+  // Searchable copy (invisible OCR text layer) of a scanned PDF. The original file stays untouched and is what normal downloads return.
+  app.get('/api/dms/documents/:id/searchable', ...perm('archive.download'), ah(async (req, res) => {
+    const x = await docFor(req, res, req.params.id); if (!x) return;
+    const f = path.join(storageRoot(), 'previews', `${x.d.sha256}.searchable.pdf`);
+    if (!fs.existsSync(f)) return fail(res, 404, 'لا توجد نسخة قابلة للبحث لهذا المستند.');
+    audit(req, 'download', 'document', x.d.id, `${x.d.archive_no} searchable`);
+    res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(x.d.name.replace(/\.pdf$/i, '') + ' (قابل للبحث).pdf')}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'private, no-store'); fs.createReadStream(f).pipe(res);
+  }));
   app.get('/api/dms/documents/:id/pages', ...perm('archive.view'), ah(async (req, res) => {
     const x = await docFor(req, res, req.params.id); if (!x) return;
     res.json({ pages: await q('SELECT page_no, label, text, source FROM dms_pages WHERE document_id = $1 ORDER BY page_no', [x.d.id]), indexStatus: x.d.index_status, indexError: x.d.index_error });
@@ -407,29 +417,14 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   }));
 
   // ------------------------------------------------------------------------------------ search
-  const AR_CLASSES: Record<string, string> = { 'ا': '[اأإآٱ]', 'ي': '[يى]', 'ه': '[هة]', 'و': '[وؤ]' };
-  const loose = (tok: string) => [...tok].map((c) => (AR_CLASSES[c] ?? c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) + '[\\u064B-\\u065F\\u0670\\u0640]*').join('');
-  const snippet = (text: string, tokens: string[]) => {
-    for (const t of tokens) { const m = new RegExp(loose(t), 'u').exec(text); if (m) { const a = Math.max(0, m.index - 70); return (a ? '…' : '') + text.slice(a, m.index + m[0].length + 110).replace(/\s+/g, ' ') + '…'; } }
-    return text.slice(0, 160);
-  };
   app.get('/api/dms/search', ...perm('archive.view'), ah(async (req, res) => {
     const raw = String(req.query.q || '').trim(); if (raw.length < 2) return res.json({ results: [], total: 0 });
-    const tokens = normalizeArabic(raw).split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 8);
-    const s = await scopeFor(emp(req)); const p: unknown[] = []; let where = docScopeSql(s, p);
-    if (req.query.folder && req.query.scope === 'folder') { const f = await folderFor(req, res, String(req.query.folder)); if (!f) return; p.push(`${f.f.path}%`); where += ` AND d.folder_path LIKE $${p.length}`; }
-    if (req.query.type) { p.push(String(req.query.type).split(',')); where += ` AND d.ext = ANY($${p.length}::text[])`; }
-    if (req.query.category) { p.push(String(req.query.category)); where += ` AND d.category = $${p.length}`; }
-    const likes = tokens.map((t) => `%${t.replace(/[%_\\]/g, '\\$&')}%`);
-    p.push(likes); const li = p.length;
-    const tsq = tokens.map((t) => `${t.replace(/[^\p{L}\p{N}]/gu, '')}:*`).join(' & ');
-    p.push(tsq); const ti = p.length;
-    const metaNorm = `regexp_replace(translate(lower(coalesce(d.name,'') || ' ' || coalesce(d.title,'') || ' ' || coalesce(d.description,'') || ' ' || d.archive_no || ' ' || d.issue_no || ' ' || array_to_string(d.keywords, ' ')), 'أإآٱىةؤئ', 'اااايهوي'), '[\u064B-\u065F\u0670\u0640]', '', 'g')`;
-    const rows = await q<any>(`SELECT ${DOC_COLS}, (${metaNorm} ILIKE ALL($${li})) AS meta_hit,
-        (SELECT jsonb_build_object('page_no', pg.page_no, 'label', pg.label, 'text', pg.text) FROM dms_pages pg WHERE pg.document_id = d.id AND (pg.norm ILIKE ALL($${li}) OR to_tsvector('simple', pg.norm) @@ to_tsquery('simple', $${ti})) ORDER BY pg.page_no LIMIT 1) AS hit
-      FROM dms_documents d WHERE ${where} AND ((${metaNorm} ILIKE ALL($${li})) OR EXISTS (SELECT 1 FROM dms_pages pg WHERE pg.document_id = d.id AND (pg.norm ILIKE ALL($${li}) OR to_tsvector('simple', pg.norm) @@ to_tsquery('simple', $${ti}))))
-      ORDER BY (${metaNorm} ILIKE ALL($${li})) DESC, d.created_at DESC LIMIT 200`, p);
-    res.json({ total: rows.length, results: rows.map(({ hit, meta_hit, ...d }) => ({ ...d, nameMatch: meta_hit, snippet: hit ? snippet(hit.text, tokens) : '', where: hit ? { page: hit.page_no, label: hit.label } : null })) });
+    if (req.query.folder && req.query.scope === 'folder') { const f = await folderFor(req, res, String(req.query.folder)); if (!f) return; }
+    const results = await searchDocuments(emp(req), { q: raw, folderPath: req.query.folder && req.query.scope === 'folder' ? (await getFolder(String(req.query.folder)))?.path : undefined,
+      types: req.query.type ? String(req.query.type).split(',') : undefined, category: req.query.category ? String(req.query.category) : undefined,
+      ministryId: req.query.ministry ? String(req.query.ministry) : undefined, from: req.query.from ? String(req.query.from) : undefined, to: req.query.to ? String(req.query.to) : undefined,
+      maxConf: req.query.maxConf !== undefined ? Number(req.query.maxConf) : undefined, limit: Number(req.query.limit) || 200 });
+    res.json({ total: results.length, results });
   }));
 
   // ------------------------------------------------------------------------------------ resumable folder import
@@ -607,7 +602,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     res.json({ settings: await getSettings(true) });
   }));
   app.get('/api/dms/queue', ...perm('archive.view'), ah(async (_req, res) => {
-    res.json({ jobs: await q(`SELECT status, count(*)::int AS n FROM dms_jobs GROUP BY status`), failed: await q(`SELECT d.id, d.name, d.archive_no, d.index_error FROM dms_documents d WHERE d.index_status = 'failed' AND d.deleted_at IS NULL ORDER BY d.updated_at DESC LIMIT 50`) });
+    res.json({ rssMb: Math.round(process.memoryUsage().rss / 1048576), jobs: await q(`SELECT status, count(*)::int AS n FROM dms_jobs GROUP BY status`), failed: await q(`SELECT d.id, d.name, d.archive_no, d.index_error FROM dms_documents d WHERE d.index_status = 'failed' AND d.deleted_at IS NULL ORDER BY d.updated_at DESC LIMIT 50`) });
   }));
   app.post('/api/dms/reindex', ...perm('archive.admin'), ah(async (req, res) => {
     const mode = req.body?.mode; const n = mode === 'failed' ? await enqueueReindex(`d.deleted_at IS NULL AND d.index_status = 'failed'`)
@@ -667,6 +662,13 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     try { fs.mkdirSync(storageRoot(), { recursive: true }); const st = fs.statfsSync(storageRoot()); const total = st.blocks * st.bsize; const free = st.bavail * st.bsize; const pct = total ? Math.round(((total - free) / total) * 100) : 0; disk = { total, free, usedPct: pct, alert: pct >= 90 ? 'critical' : pct >= 80 ? 'warning' : null }; } catch { /* statfs unsupported */ }
     const qs = await q<any>(`SELECT status, count(*)::int AS n FROM dms_jobs GROUP BY status`);
     res.json({ totals: { files: tot.files, bytes: tot.bytes, folders: folders.n }, byType, byCategory: byCat, duplicates: dup, indexing: status, queue: qs, scanned: scanned.n, recent, growth: growth.reverse(), staff, disk, integrity: lastIntegrity, canManage: s.admin });
+  }));
+
+  app.get('/api/search/sources', requireAuth, ah(async (req, res) => { res.json({ sources: listSearchSources(emp(req)) }); }));
+  app.get('/api/search', requireAuth, ah(async (req, res) => {
+    const raw = String(req.query.q || '').trim(); if (raw.length < 2) return fail(res, 400, 'اكتب كلمتين على الأقل للبحث');
+    res.json(await searchAll(emp(req), { q: raw, sources: req.query.sources ? String(req.query.sources).split(',') : undefined, types: req.query.type ? String(req.query.type).split(',') : undefined,
+      category: req.query.category ? String(req.query.category) : undefined, ministryId: req.query.ministry ? String(req.query.ministry) : undefined, from: req.query.from ? String(req.query.from) : undefined, to: req.query.to ? String(req.query.to) : undefined, limit: Number(req.query.limit) || 50 }));
   }));
 
   registerScannerRoutes(app, ctx, { emp, audit, fail, folderFor, saveUpload });

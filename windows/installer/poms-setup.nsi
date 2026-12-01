@@ -256,14 +256,47 @@ Function OptionsPageLeave
 FunctionEnd
 
 ; ------------------------------------------------------------------ launching
-; The program opens in its own Edge window (--app) so it has its own window and taskbar icon; Edge ships with
-; Windows 10 / 11. Without Edge it falls back to the default browser.
+; Google Chrome is the official browser of POMS: the program opens in its own Chrome window (--app) with its own icon.
+; If Chrome is missing a clear message is shown (never blocking the installation) and the default browser is used; anyone can still open
+; http://localhost:3000 by hand in another browser.
+Var ChromePath
+Var ChromeWarned
+Function FindChrome
+  StrCpy $ChromePath ""
+  SetRegView 64
+  ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" ""
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" ""
+  ${EndIf}
+  SetRegView 32
+  ${If} $0 == ""
+    ${If} ${FileExists} "$PROGRAMFILES64\Google\Chrome\Application\chrome.exe"
+      StrCpy $0 "$PROGRAMFILES64\Google\Chrome\Application\chrome.exe"
+    ${ElseIf} ${FileExists} "$PROGRAMFILES32\Google\Chrome\Application\chrome.exe"
+      StrCpy $0 "$PROGRAMFILES32\Google\Chrome\Application\chrome.exe"
+    ${ElseIf} ${FileExists} "$LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+      StrCpy $0 "$LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+    ${EndIf}
+  ${EndIf}
+  ${If} $0 != ""
+  ${AndIf} ${FileExists} $0
+    StrCpy $ChromePath $0
+  ${EndIf}
+FunctionEnd
+Function WarnNoChrome
+  ${If} $ChromeWarned != "1"
+    StrCpy $ChromeWarned "1"
+    ${IfNot} ${Silent}
+      MessageBox MB_OK|MB_ICONINFORMATION "متصفح Google Chrome غير مثبت على هذا الجهاز.$\r$\nيُنصح بتثبيته لأنه المتصفح المعتمد لنظام POMS. سيعمل البرنامج الآن بالمتصفح الافتراضي، ويمكنك أيضاً فتح العنوان يدوياً في أي متصفح آخر."
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
 !macro AppShortcut LINK URL
-  ${If} ${FileExists} "$PROGRAMFILES32\Microsoft\Edge\Application\msedge.exe"
-    CreateShortCut "${LINK}" "$PROGRAMFILES32\Microsoft\Edge\Application\msedge.exe" '--app=${URL}' "$INSTDIR\poms.ico" 0
-  ${ElseIf} ${FileExists} "$PROGRAMFILES64\Microsoft\Edge\Application\msedge.exe"
-    CreateShortCut "${LINK}" "$PROGRAMFILES64\Microsoft\Edge\Application\msedge.exe" '--app=${URL}' "$INSTDIR\poms.ico" 0
+  Call FindChrome
+  ${If} $ChromePath != ""
+    CreateShortCut "${LINK}" "$ChromePath" '--app=${URL}' "$INSTDIR\poms.ico" 0
   ${Else}
+    Call WarnNoChrome
     CreateShortCut "${LINK}" "$WINDIR\explorer.exe" '"${URL}"' "$INSTDIR\poms.ico" 0
   ${EndIf}
 !macroend
@@ -279,9 +312,11 @@ FunctionEnd
 Function OpenPoms
   Call AppUrl
   Pop $0
-  ${If} ${FileExists} "$PROGRAMFILES32\Microsoft\Edge\Application\msedge.exe"
-    Exec '"$PROGRAMFILES32\Microsoft\Edge\Application\msedge.exe" --app=$0'
+  Call FindChrome
+  ${If} $ChromePath != ""
+    Exec '"$ChromePath" --app=$0'
   ${Else}
+    Call WarnNoChrome
     ExecShell "open" "$0"
   ${EndIf}
 FunctionEnd

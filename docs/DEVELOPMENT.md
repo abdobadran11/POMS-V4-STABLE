@@ -45,3 +45,33 @@ tools/dev/release.sh 4.2.0 --push      # يرفع main والـtag إلى GitHub
 
 ## ما لا يغطيه هذا الإعداد
 - حماية الفروع على GitHub (Branch protection) تحتاج خطة مدفوعة للمستودعات الخاصة، لذلك الحماية هنا بالسكريبتات والـhook فقط.
+
+## المتصفح المعتمد: Google Chrome
+Chrome هو المتصفح الرسمي لـPOMS: اختبارات الواجهة بـPlaywright (`channel: "chrome"`) في `tests/e2e/pw-archive.mjs`، ومعاينة التطوير تُفتح بـChrome (`tools/dev/preview.sh`)، واختصارات مثبّت ويندوز المستقبلية تستخدم `chrome.exe --app=` (تعديل `windows/installer/poms-setup.nsi` جاهز، **لم يُبنَ المثبّت**). عند غياب Chrome تظهر رسالة واضحة ويعمل المتصفح الافتراضي، ولا يُمنع أي متصفح آخر يدوياً. لا يُفتح Edge تلقائياً.
+
+## أدوات المطوّر (Claude / Codex)
+| الأداة | الوظيفة |
+|---|---|
+| `tools/dev/status.sh` | حالة الفروع والمنافذ وقاعدة التطوير وآخر فحص |
+| `tools/dev/test.sh quick\|archive\|completion\|bundle\|full` | الاختبارات المناسبة للمرحلة |
+| `tools/dev/sync.sh "رسالة"` | commit + push للفرع الحالي (ليس main، بدون force) |
+| `tools/dev/preview.sh [port]` | معاينة التطوير في Chrome |
+| `tools/dev/psql-ro.sh "select ..."` | قراءة فقط من قاعدة **التطوير** (دور `poms_ro`) |
+| `node tools/dev/gen-map.mjs` | يحدّث `docs/PROJECT-MAP.md` |
+| `tools/claude-plugin/poms` | إضافة Claude المحلية: `/poms:status develop test fix security preview review optimize sync release auto` |
+| `tools/auto/auto.sh` | مدير المهام التلقائي (انظر أدناه) |
+
+تثبيت إضافة POMS في Claude Code: `claude --plugin-dir tools/claude-plugin/poms` (جلسة واحدة)، أو دائماً: `/plugin marketplace add ~/POMS-Dev/develop/tools/claude-plugin` ثم `/plugin install poms@poms-local`.
+لا يوجد خادم MCP لـPostgreSQL لأن الخادم الرسمي مؤرشف وغير مدعوم؛ استخدم `psql-ro.sh`.
+
+## التطوير التلقائي (tools/auto)
+`tools/auto/tasks.json` قائمة المهام المعتمدة (`approved: true` فقط تُنفَّذ). لكل مهمة فرع وworktree مستقلان، محاولات محدودة، مهلة، وميزانية (عدد استدعاءات الوكيل، توكن إن أبلغ المنفّذ `TOKENS_USED=n`، وقت كلي). بعد النجاح: فحص ثم commit ثم `merge-feature.sh` (يدمج في develop فقط). الفحص كامل دائماً إلا لتغييرات `docs/` و`*.md` فقط.
+```bash
+tools/auto/auto.sh start      # تشغيل في الخلفية
+tools/auto/auto.sh status     # الحالة والميزانية
+tools/auto/auto.sh pause      # إيقاف مؤقت (resume للاستئناف)
+tools/auto/auto.sh stop       # إيقاف (أو: touch ~/POMS-Dev/auto/STOP)
+tools/auto/auto.sh resume     # استكمال من آخر نقطة بعد انقطاع الجلسة
+tools/auto/auto.sh report <id>
+```
+المنفّذ للمهام النصية يُضبط في `executor.cmd` (مثلاً `claude -p ... ` أو `codex exec`)؛ المهام ذات `steps` تُنفّذ أوامر shell محددة. الإيقاف التلقائي: ملف STOP، تجاوز الميزانية، فشلان متتاليان، نص يشبه سراً، ملفات محظورة أو خارج نطاق المهمة، حذف كثير. لا يلمس `main` ولا النظام الحي ولا يبني إصداراً. التنسيق بين الوكلاء: `tools/auto/claims.mjs claim|list|release` (سجل `~/POMS-Dev/claims.json`) إضافة إلى `COORDINATION.md`.

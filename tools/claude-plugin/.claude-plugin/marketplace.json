@@ -1,0 +1,7 @@
+{
+  "name": "poms-local",
+  "owner": { "name": "POMS" },
+  "plugins": [
+    { "name": "poms", "source": "./poms", "description": "POMS Developer Toolkit (local)" }
+  ]
+}

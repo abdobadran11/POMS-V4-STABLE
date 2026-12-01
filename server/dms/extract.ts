@@ -8,8 +8,8 @@ import JSZip from 'jszip';
 import { normalizeArabic, previewDir, storageRoot } from './store.ts';
 
 const require = createRequire(import.meta.url);
-export interface TextPage { label: string; text: string }
-export interface Extracted { pages: TextPage[]; method: string; note?: string }
+export interface TextPage { label: string; text: string; no?: number; source?: string }
+export interface Extracted { pages: TextPage[]; method: string; note?: string; searchablePdf?: Buffer }
 export const MAX_ENTRY_BYTES = 80 * 1024 * 1024;
 export const MAX_ZIP_ENTRIES = 20000;
 
@@ -18,7 +18,7 @@ const TEXT_EXT = new Set(['txt', 'md', 'csv', 'rtf', 'json']);
 export const kindOf = (ext: string): string =>
   ext === 'pdf' ? 'pdf' : IMAGE_EXT.has(ext) ? 'image' : ['tif', 'tiff'].includes(ext) ? 'tiff' : ['docx'].includes(ext) ? 'docx' : ext === 'doc' ? 'doc'
   : ['xls', 'xlsx', 'ods', 'csv'].includes(ext) ? 'sheet' : ['pptx', 'odp'].includes(ext) ? 'slides' : ext === 'odt' ? 'odt' : TEXT_EXT.has(ext) ? 'text'
-  : ext === 'eml' ? 'eml' : ext === 'msg' ? 'msg' : ext === 'zip' ? 'zip' : ['mp3', 'wav', 'm4a'].includes(ext) ? 'audio' : ['mp4', 'avi', 'mkv'].includes(ext) ? 'video' : 'other';
+  : ext === 'eml' ? 'eml' : ext === 'msg' ? 'msg' : ext === 'zip' ? 'zip' : ['mp3', 'wav', 'm4a'].includes(ext) ? 'audio' : ['mp4', 'avi', 'mkv', 'webm'].includes(ext) ? 'video' : 'other';
 
 // ------------------------------------------------------------------------------------------------ helpers
 function decodeText(buf: Buffer): string {
@@ -83,24 +83,33 @@ export async function ocrImage(png: Buffer): Promise<string> {
   const { data } = await worker.recognize(png);
   return String(data.text || '');
 }
+/** OCR with word boxes (pixel coordinates of the given image), used to build the invisible text layer of a searchable PDF. */
+export async function ocrPage(png: Buffer): Promise<{ text: string; words: { text: string; x0: number; y0: number; x1: number; y1: number }[] }> {
+  const { createWorker } = require('tesseract.js');
+  ocrWorker ??= createWorker(['ara', 'eng'], 1, { langPath: ocrLangPath(), gzip: true, cacheMethod: 'none' });
+  const worker = await ocrWorker;
+  const { data } = await worker.recognize(png, {}, { blocks: true });
+  const words: { text: string; x0: number; y0: number; x1: number; y1: number }[] = [];
+  for (const b of data.blocks ?? []) for (const p of b.paragraphs ?? []) for (const l of p.lines ?? []) for (const w of l.words ?? []) words.push({ text: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 });
+  return { text: String(data.text || ''), words };
+}
 export async function stopOcr() { if (ocrWorker) { const w = await ocrWorker; ocrWorker = null; await w.terminate(); } }
 
 // ------------------------------------------------------------------------------------------------ extraction
-export async function extractText(file: string, ext: string, opts: { ocr: boolean }): Promise<Extracted> {
+export async function extractText(file: string, ext: string, opts: { ocr: boolean; pauseMs?: number }): Promise<Extracted> {
   const kind = kindOf(ext);
   const buf = fs.readFileSync(file);
   switch (kind) {
     case 'pdf': {
-      const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-      const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), useSystemFonts: true, disableFontFace: true, verbosity: 0 }).promise;
-      const pages: TextPage[] = [];
-      for (let i = 1; i <= doc.numPages; i++) {
-        const tc = await (await doc.getPage(i)).getTextContent();
-        pages.push({ label: `صفحة ${i}`, text: tc.items.map((it: any) => it.str ?? '').join(' ').replace(/\s+/g, ' ').trim() });
-      }
-      await (doc as any).destroy?.();
-      const chars = pages.reduce((n, p) => n + p.text.length, 0);
-      return { pages, method: 'pdf.js', note: chars < 20 * Math.max(1, pages.length) ? 'لا توجد طبقة نصية في الملف (مسح ضوئي). OCR لصفحات PDF الممسوحة غير مفعل.' : undefined };
+      const { readPdfPages, makeSearchablePdf } = await import('./pdfocr.ts');
+      const r = await readPdfPages(buf, { ocr: opts.ocr, pauseMs: opts.pauseMs });
+      const pages: TextPage[] = r.pages.map((p) => ({ label: `صفحة ${p.pageNo}`, text: p.text, no: p.pageNo, source: p.ocr ? 'tesseract' : 'pdf.js' }));
+      const out: Extracted = { pages, method: r.ocrPages ? 'pdf.js+tesseract' : 'pdf.js' };
+      if (r.scannedPages && !opts.ocr) out.note = 'يحتوي صفحات ممسوحة ضوئياً بلا نص. OCR معطل في الإعدادات.';
+      else if (r.truncated) out.note = `تمت معالجة أول ${r.ocrPages} صفحة ممسوحة فقط (حد الأمان).`;
+      else if (r.ocrPages) out.note = `تم التعرف على نص ${r.ocrPages} صفحة ممسوحة بالـ OCR.`;
+      if (r.ocrPages) out.searchablePdf = await makeSearchablePdf(buf, r.pages);
+      return out;
     }
     case 'docx': { const m = require('mammoth'); return { pages: [{ label: 'المستند', text: (await m.extractRawText({ buffer: buf })).value }], method: 'mammoth' }; }
     case 'doc': { const WE = require('word-extractor'); const d = await new WE().extract(file); return { pages: [{ label: 'المستند', text: d.getBody() }], method: 'word-extractor' }; }
@@ -149,7 +158,7 @@ export async function extractText(file: string, ext: string, opts: { ocr: boolea
 
 // ------------------------------------------------------------------------------------------------ previews (kept apart from originals)
 export type Preview =
-  | { kind: 'raw'; mime: string; as: 'pdf' | 'image' | 'audio' | 'video' }
+  | { kind: 'raw'; mime: string; as: 'pdf' | 'image' | 'audio' | 'video' | 'pptx' }
   | { kind: 'html'; html: string } | { kind: 'text'; text: string } | { kind: 'png'; cache: string }
   | { kind: 'sheets'; sheets: { name: string; rows: string[][]; truncated: boolean }[] } | { kind: 'slides'; slides: TextPage[] }
   | { kind: 'zip'; entries: { name: string; size: number; dir: boolean; unsafe: boolean }[] } | { kind: 'none'; reason: string };
@@ -157,9 +166,10 @@ const SAFE_HTML = (h: string) => h.replace(/<(script|style|iframe|object|embed|l
 export async function buildPreview(file: string, ext: string, sha: string, mime: string): Promise<Preview> {
   const kind = kindOf(ext);
   if (kind === 'pdf') return { kind: 'raw', mime, as: 'pdf' };
+  if (ext === 'pptx') return { kind: 'raw', mime, as: 'pptx' }; // rendered in the browser from the original file (design, images, layout); text fallback if that fails
   if (kind === 'image') return { kind: 'raw', mime, as: 'image' };
   if (kind === 'audio') return { kind: 'raw', mime, as: 'audio' };
-  if (kind === 'video') return ['mp4'].includes(ext) ? { kind: 'raw', mime, as: 'video' } : { kind: 'none', reason: 'المتصفح لا يشغّل هذه الصيغة مباشرة. نزّل الملف لتشغيله.' };
+  if (kind === 'video') return ['mp4', 'webm', 'mkv'].includes(ext) ? { kind: 'raw', mime: ext === 'mkv' ? 'video/x-matroska' : mime, as: 'video' } : { kind: 'none', reason: 'المتصفح لا يشغّل هذه الصيغة مباشرة. نزّل الملف لتشغيله.' };
   const cache = path.join(previewDir(), `${sha}.${kind === 'tiff' ? 'png' : 'json'}`);
   if (fs.existsSync(cache)) return kind === 'tiff' ? { kind: 'png', cache } : JSON.parse(fs.readFileSync(cache, 'utf8'));
   const buf = fs.readFileSync(file);

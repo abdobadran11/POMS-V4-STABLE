@@ -1,0 +1,17 @@
+{
+  "_readme": "Only tasks with approved:true run. executor.cmd (optional) is the agent command for prompt-based tasks, e.g. \"claude -p \\\"$(cat {promptFile})\\\" --permission-mode acceptEdits\" or \"codex exec - < {promptFile}\"; steps[] are plain shell steps run inside the task worktree. Budgets live in limits.",
+  "limits": { "maxTasks": 5, "maxAttemptsPerTask": 3, "taskTimeoutMin": 45, "totalTimeoutMin": 240, "maxAgentCalls": 12, "maxTokens": 400000, "maxChangedFiles": 60, "maxDeletedFiles": 5, "maxConsecutiveFailures": 2 },
+  "executor": { "cmd": null },
+  "tasks": [
+    {
+      "id": "demo-docs-log",
+      "title": "Demo: append a line to docs/AUTO-RUNNER-LOG.md",
+      "approved": true,
+      "priority": 1,
+      "files": ["docs/AUTO-RUNNER-LOG.md"],
+      "steps": ["printf -- '- demo task ran at %s\\n' \"$(date -u +%FT%TZ)\" >> docs/AUTO-RUNNER-LOG.md"],
+      "check": "quick",
+      "merge": true
+    }
+  ]
+}

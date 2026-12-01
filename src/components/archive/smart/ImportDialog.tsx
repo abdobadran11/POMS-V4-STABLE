@@ -53,7 +53,7 @@ export function ImportDialog({ targetFolderId, targetName, dropped, onClose }: {
     setStep('scanning'); const out: Scan = { dirs: [], files: [], skipped: 0 };
     try {
       for (const d of list) { if (d.entry) await scanEntry(d.entry, '', out); else if (d.handle) await scanHandle(d.handle, '', out); else if (d.file) out.files.push({ path: d.path ?? d.file.name, size: d.file.size, mtime: d.file.lastModified, file: d.file }); }
-      finishScan(out, list.length === 1 && list[0].entry?.isDirectory ? list[0].entry.name : 'ملفات مرفوعة');
+      finishScan(out, list.length === 1 ? (list[0].entry?.isDirectory ? list[0].entry.name : list[0].handle?.name ?? 'ملفات مرفوعة') : 'ملفات مرفوعة');
     } catch (e) { setErr(e instanceof Error ? e.message : 'تعذرت قراءة المجلد'); setStep('choose'); }
   }, []);
   useEffect(() => { if (dropped?.length) void fromDropped(dropped); }, [dropped, fromDropped]);

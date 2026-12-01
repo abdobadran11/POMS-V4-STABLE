@@ -1,0 +1,7 @@
+{
+  "name": "poms",
+  "version": "1.0.0",
+  "description": "POMS Developer Toolkit: safe worktree/branch workflow, targeted tests, Chrome preview, security and release gates, autonomous approved-task runner. Thin wrappers over tools/dev/* and tools/auto/*.",
+  "author": { "name": "POMS" },
+  "keywords": ["poms", "worktree", "playwright", "chrome", "release"]
+}

@@ -20,6 +20,8 @@ start() {
   q() { psql -qw -h 127.0.0.1 -p "$DEV_PGPORT" -U postgres "$@"; }
   q -tc "SELECT 1 FROM pg_roles WHERE rolname='$DEV_USER'" | grep -q 1 || q -c "CREATE ROLE $DEV_USER LOGIN PASSWORD '$DEV_APP_PASSWORD'"
   q -tc "SELECT 1 FROM pg_database WHERE datname='$DEV_DB'" | grep -q 1 || q -c "CREATE DATABASE $DEV_DB OWNER $DEV_USER"
+  q -tc "SELECT 1 FROM pg_roles WHERE rolname='poms_ro'" | grep -q 1 || q -c "CREATE ROLE poms_ro LOGIN PASSWORD '$DEV_APP_PASSWORD' IN ROLE pg_read_all_data"
+  q -c "ALTER ROLE poms_ro SET default_transaction_read_only = on" >/dev/null
   (cd "$APP" && SQL_HOST=127.0.0.1 SQL_PORT=$DEV_PGPORT SQL_USER=$DEV_USER SQL_PASSWORD=$DEV_APP_PASSWORD SQL_DB_NAME=$DEV_DB npx tsx scripts/migrate.ts >/dev/null)
   echo "dev database ready: 127.0.0.1:$DEV_PGPORT/$DEV_DB (migrations applied)"
 }
