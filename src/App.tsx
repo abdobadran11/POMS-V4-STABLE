@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { OpenRef } from './components/search/GlobalSearch';
 import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -65,6 +66,7 @@ function PomsAppContent() {
   const [openCreateMinistry, setOpenCreateMinistry] = useState(false);
   const [openUploadArchive, setOpenUploadArchive] = useState(false);
   const [openCreateEmployee, setOpenCreateEmployee] = useState(false);
+  const [openTarget, setOpenTarget] = useState<{ section: AppSection; requestId?: string; documentId?: string; folderId?: string; nonce: number } | null>(null);
   const [searchCarryOver, setSearchCarryOver] = useState<{ section: AppSection; query: string } | null>(null);
 
   useEffect(() => {
@@ -97,6 +99,15 @@ function PomsAppContent() {
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
+  };
+
+  // Opens a global-search hit in place: the request detail, the archive document / folder, a chat conversation, or the section filtered by the hit's text.
+  const handleOpenSearchResult = (ref: OpenRef) => {
+    const section = (ref.section as AppSection) || 'dashboard'; const query = typeof ref.query === 'string' ? ref.query : '';
+    setSearchCarryOver(query && !ref.openRequestId && !ref.documentId ? { section, query } : null);
+    setOpenTarget({ section, requestId: typeof ref.openRequestId === 'string' ? ref.openRequestId : undefined, documentId: typeof ref.documentId === 'string' ? ref.documentId : undefined, folderId: typeof ref.folderId === 'string' ? ref.folderId : undefined, nonce: Date.now() });
+    setActiveSection(section);
+    if (typeof ref.conversationId === 'string') window.setTimeout(() => window.dispatchEvent(new CustomEvent('poms:open-conversation', { detail: ref.conversationId })), 250);
   };
 
   const handleJumpToSearchResult = (section: AppSection, query: string) => {
@@ -142,6 +153,7 @@ function PomsAppContent() {
         setActiveSection(sec);
       }}
       onJumpToSearchResult={handleJumpToSearchResult}
+      onOpenSearchResult={handleOpenSearchResult}
       onOpenCitizenPortal={() => navigatePortal(true)}
       pendingReviewCount={pendingReviewCount}
       pendingPrintCount={pendingPrintCount}
@@ -260,6 +272,8 @@ function PomsAppContent() {
           openCreateInitially={openCreateRequest}
           onConsumeOpenCreate={() => setOpenCreateRequest(false)}
           initialSearchQuery={searchCarryOver?.section === 'requests' ? searchCarryOver.query : undefined}
+          openRequestId={openTarget?.section === 'requests' ? openTarget.requestId : undefined}
+          openNonce={openTarget?.nonce}
           onRefresh={data.refresh}
         />
       )}
@@ -278,6 +292,9 @@ function PomsAppContent() {
 
       {activeSection === 'archive' && (
         <ArchiveHub
+          openDocumentId={openTarget?.section === 'archive' ? openTarget.documentId : undefined}
+          openFolderId={openTarget?.section === 'archive' ? openTarget.folderId : undefined}
+          openNonce={openTarget?.nonce}
           archiveDocs={data.archiveDocs}
           requests={data.requests}
           requestMinistries={data.requestMinistries}

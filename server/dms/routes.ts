@@ -10,7 +10,7 @@ import type { ChatContext } from '../chat.ts';
 import { MAX_ENTRY_BYTES, buildPreview, kindOf, readZip } from './extract.ts';
 import { checkIntegrity, enqueueReindex, importFromDisk, kickQueue, migrateStorage } from './jobs.ts';
 import { registerScannerRoutes } from './scanner.ts';
-import { listSearchSources, searchAll, searchDocuments } from './searchEngine.ts';
+import { searchDocuments } from './searchEngine.ts';
 import { streamZip } from './zipStream.ts';
 import {
   CONFIDENTIALITY, blobPath, createDocument, createFolder, docAllowed, docScopeSql, extOf, folderAllowed, folderWritable, getFolder, getSettings, hashFile, mimeOf,
@@ -662,13 +662,6 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     try { fs.mkdirSync(storageRoot(), { recursive: true }); const st = fs.statfsSync(storageRoot()); const total = st.blocks * st.bsize; const free = st.bavail * st.bsize; const pct = total ? Math.round(((total - free) / total) * 100) : 0; disk = { total, free, usedPct: pct, alert: pct >= 90 ? 'critical' : pct >= 80 ? 'warning' : null }; } catch { /* statfs unsupported */ }
     const qs = await q<any>(`SELECT status, count(*)::int AS n FROM dms_jobs GROUP BY status`);
     res.json({ totals: { files: tot.files, bytes: tot.bytes, folders: folders.n }, byType, byCategory: byCat, duplicates: dup, indexing: status, queue: qs, scanned: scanned.n, recent, growth: growth.reverse(), staff, disk, integrity: lastIntegrity, canManage: s.admin });
-  }));
-
-  app.get('/api/search/sources', requireAuth, ah(async (req, res) => { res.json({ sources: listSearchSources(emp(req)) }); }));
-  app.get('/api/search', requireAuth, ah(async (req, res) => {
-    const raw = String(req.query.q || '').trim(); if (raw.length < 2) return fail(res, 400, 'اكتب كلمتين على الأقل للبحث');
-    res.json(await searchAll(emp(req), { q: raw, sources: req.query.sources ? String(req.query.sources).split(',') : undefined, types: req.query.type ? String(req.query.type).split(',') : undefined,
-      category: req.query.category ? String(req.query.category) : undefined, ministryId: req.query.ministry ? String(req.query.ministry) : undefined, from: req.query.from ? String(req.query.from) : undefined, to: req.query.to ? String(req.query.to) : undefined, limit: Number(req.query.limit) || 50 }));
   }));
 
   registerScannerRoutes(app, ctx, { emp, audit, fail, folderFor, saveUpload });

@@ -16,12 +16,16 @@ mkdir -p "$OUT/screenshots"
 PIDS=()
 
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
+# test servers are killed by process tree AND by listening port (only processes started from this worktree), so none can outlive a run
+kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3233 3234 3443; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
 cleanup() {
+  kill_ports
   for p in "${PIDS[@]}"; do killtree "$p"; done
   "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1
   rm -rf "$WORK"
 }
 trap cleanup EXIT
+kill_ports
 
 openssl rand -hex 16 > "$WORK/su"
 APPPW="$(openssl rand -hex 12)"
@@ -49,12 +53,21 @@ start_server 3228 poms_wa 127.0.0.1
 start_server 3229 poms_auth 0.0.0.0 POMS_SETUP_LOCAL_ONLY=true
 start_server 3230 poms_dms 127.0.0.1
 start_server 3231 poms_pw 127.0.0.1
+start_server 3233 poms_search 127.0.0.1
+TLS="$WORK/tls"; "$APP/tools/https/make-cert.sh" "$TLS" >/dev/null 2>&1
+SPKI="$(openssl x509 -in "$TLS/server.crt" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
+LAN_IP="${LAN_IP:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
+start_server 3234 poms_search 0.0.0.0 POMS_HTTPS_PORT=3443 POMS_TLS_CERT="$TLS/server.crt" POMS_TLS_KEY="$TLS/server.key"
+export HTTPS_BASE="https://$LAN_IP:3443" HTTP_LAN_BASE="http://$LAN_IP:3234" TLS_SPKI="$SPKI" TLS_CA="$TLS/ca.crt"
 
 python3 -I "$E2E/test-whatsapp.py" http://127.0.0.1:3228 > "$OUT/whatsapp.txt" 2>&1 & W=$!
 python3 -I "$E2E/test-auth.py" http://127.0.0.1:3229 "${LAN_IP:+http://$LAN_IP:3229}" > "$OUT/auth.txt" 2>&1 & A=$!
 node "$E2E/test-chat.mjs" http://127.0.0.1:3227 "$WORK/chat-state.json" main "$WORK/office-poms_chat" > "$OUT/chat.txt" 2>&1 || rc=1
 node "$E2E/test-completion.mjs" http://127.0.0.1:3231 "$WORK/completion" "$WORK/completion-state.json" > "$OUT/completion.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null; then node "$E2E/pw-archive.mjs" http://127.0.0.1:3231 "$OUT/screenshots" "$WORK/completion-state.json" "$WORK/completion" > "$OUT/pw-archive.txt" 2>&1 || rc=1; fi
+npx tsx "$E2E/test-nlu.mts" > "$OUT/nlu.txt" 2>&1 || rc=1
+node "$E2E/test-search.mjs" http://127.0.0.1:3233 "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_search" > "$OUT/search.txt" 2>&1 || rc=1
+if command -v google-chrome >/dev/null && [[ -f "$E2E/pw-search.mjs" ]]; then node "$E2E/pw-search.mjs" http://127.0.0.1:3233 "$OUT/screenshots" "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" > "$OUT/pw-search.txt" 2>&1 || rc=1; fi
 node "$E2E/test-archive.mjs" http://127.0.0.1:3230 "$WORK/office-poms_dms" "$WORK/archive-fixtures" "$WORK/archive-state.json" > "$OUT/archive.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null && [[ -f "$WORK/archive-state.json" ]]; then node "$E2E/ui-archive.mjs" http://localhost:3230 "$OUT/screenshots" "$WORK/archive-state.json" > "$OUT/ui-archive.txt" 2>&1 || rc=1; fi
 wait $W || rc=1
@@ -72,7 +85,7 @@ if command -v google-chrome >/dev/null; then
   node "$E2E/ui-test.mjs" http://localhost:3227 "$OUT/screenshots" "$WORK/chat-state.json" > "$OUT/ui.txt" 2>&1 || rc=1
 fi
 
-for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive; do
+for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu search pw-search; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "results: $OUT"

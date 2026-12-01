@@ -494,6 +494,11 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [loadMessages, markRead]
   );
 
+  useEffect(() => { // lets the global search open a conversation found by a message search
+    const h = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (typeof id === 'string') openConversation(id); };
+    window.addEventListener('poms:open-conversation', h); return () => window.removeEventListener('poms:open-conversation', h);
+  }, [openConversation]);
+
   const openDirectWith = useCallback(
     async (uid: string, opts?: { quick?: boolean }) => {
       try {

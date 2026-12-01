@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './dms.css';
 import { useAuth } from '../../../context/AuthContext';
 import { ArchiveView } from '../ArchiveView';
@@ -12,12 +12,13 @@ type Tab = 'explorer' | 'dashboard' | 'scanner' | 'classify' | 'admin' | 'classi
 const lsGet = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
 
 /** Smart Archive hub: the new explorer + dashboard + scanner + classification + admin, with the previous archive screen kept as a tab. */
-export function ArchiveHub(props: React.ComponentProps<typeof ArchiveView>) {
+export function ArchiveHub({ openDocumentId, openFolderId, openNonce, ...props }: React.ComponentProps<typeof ArchiveView> & { openDocumentId?: string; openFolderId?: string; openNonce?: number }) {
   const { hasPermission: can } = useAuth();
   const [tab, setTab] = useState<Tab>('explorer');
   const [dark, setDark] = useState(() => { const v = lsGet('dms_dark'); return v ? v === '1' : false; });
   const [filter, setFilter] = useState<ExplorerFilter | undefined>();
   const [bump, setBump] = useState(0);
+  useEffect(() => { if (openDocumentId || openFolderId) { setTab('explorer'); setFilter({ folderId: openFolderId ?? null, openDocId: openDocumentId, nonce: openNonce ?? Date.now() }); } }, [openDocumentId, openFolderId, openNonce]);
   const toggle = () => setDark((d) => { try { window.localStorage.setItem('dms_dark', d ? '0' : '1'); } catch { /* ignore */ } return !d; });
   const tabs: [Tab, string, boolean][] = [['explorer', 'المستكشف', true], ['dashboard', 'لوحة الأرشيف', true], ['scanner', 'الاسكنر', can('archive.scan')], ['classify', 'التصنيف الذكي', can('archive.edit')], ['admin', 'الإدارة', can('archive.admin')], ['classic', 'الأرشيف التقليدي', true]];
   return (

@@ -1,3 +1,4 @@
+import { GlobalSearch, type OpenRef } from '../search/GlobalSearch';
 import React, { useMemo, useState } from 'react';
 import {
   LayoutDashboard,
@@ -57,6 +58,7 @@ interface ErpShellProps {
   activeSection: AppSection;
   onSelectSection: (section: AppSection) => void;
   onJumpToSearchResult: (section: AppSection, query: string) => void;
+  onOpenSearchResult: (ref: OpenRef) => void;
   onOpenCitizenPortal: () => void;
   pendingReviewCount: number;
   pendingPrintCount: number;
@@ -93,6 +95,7 @@ export function ErpShell({
   activeSection,
   onSelectSection,
   onJumpToSearchResult,
+  onOpenSearchResult,
   onOpenCitizenPortal,
   pendingReviewCount,
   pendingPrintCount,
@@ -491,62 +494,8 @@ export function ErpShell({
             </div>
           </div>
 
-          {/* Global Omni-Search across ALL system sections */}
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={omniQuery}
-              onFocus={() => setOmniOpen(true)}
-              onBlur={() => window.setTimeout(() => setOmniOpen(false), 180)}
-              onChange={(e) => {
-                setOmniQuery(e.target.value);
-                setOmniOpen(true);
-              }}
-              placeholder="بحث شامل في النظام (مواطن، طلب، رقم قومي، وزارة، أرشيف، موظف)..."
-              className="w-full rounded-lg border border-slate-300 bg-[#F5F7FA] focus:bg-white pr-9 pl-8 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-            />
-            {omniQuery && (
-              <button
-                type="button"
-                onClick={() => setOmniQuery('')}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {omniOpen && omniQuery.trim().length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-lg max-h-96 overflow-y-auto divide-y divide-slate-100">
-                {globalResults.length === 0 ? (
-                  <div className="p-4 text-center text-xs text-slate-500">
-                    لا توجد نتائج مطابقة في أي قسم من أقسام النظام.
-                  </div>
-                ) : (
-                  globalResults.map((res) => (
-                    <button
-                      key={res.key}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        onJumpToSearchResult(res.section, res.queryValue);
-                        setOmniOpen(false);
-                      }}
-                      className="w-full text-right px-4 py-2.5 hover:bg-slate-50 flex items-center justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#0F2C59] truncate">{res.title}</p>
-                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{res.subtitle}</p>
-                      </div>
-                      <span className="px-2 py-0.5 rounded bg-[#0F2C59]/10 text-[#0F2C59] text-[10px] font-bold shrink-0">
-                        {res.category}
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
+          {/* Global search: server engine (all sections), voice, Ctrl+K */}
+          <GlobalSearch onOpen={onOpenSearchResult} />
 
           <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton compact />

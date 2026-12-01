@@ -14,7 +14,7 @@ type Mode = 'grid' | 'list' | 'details';
 type View = 'folder' | 'favorites' | 'recent' | 'trash' | 'search';
 type Item = { kind: 'f'; key: string; f: DmsFolderItem } | { kind: 'd'; key: string; d: DmsDoc };
 interface Clip { mode: 'copy' | 'cut'; docs: string[]; folders: string[] }
-export interface ExplorerFilter { type?: string; category?: string; folderId?: string | null; q?: string; nonce?: number }
+export interface ExplorerFilter { type?: string; category?: string; folderId?: string | null; q?: string; nonce?: number; openDocId?: string }
 
 const lsGet = (k: string, d: string) => { try { return window.localStorage.getItem(k) ?? d; } catch { return d; } };
 const lsSet = (k: string, v: string) => { try { window.localStorage.setItem(k, v); } catch { /* ignore */ } };
@@ -70,6 +70,7 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
     if (!filter) return;
     setTypeFilter(filter.type ?? ''); if (filter.folderId !== undefined) setFolderId(filter.folderId);
     if (filter.q) { setQ(filter.q); setView('search'); } else setView('folder');
+    if (filter.openDocId) setPreviewId(filter.openDocId);
   }, [filter]);
   useEffect(() => { const close = () => setMenu(null); window.addEventListener('click', close); window.addEventListener('scroll', close, true); return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); }; }, []);
   const refresh = useCallback(async () => { await Promise.all([load(), loadTree()]); }, [load, loadTree]);

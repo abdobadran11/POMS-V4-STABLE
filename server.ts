@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import { startDmsWorker } from './server/dms/jobs.ts';
 import express from 'express';
+import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { createPomsApp } from './server/app.ts';
 import { pool } from './src/db/index.ts';
@@ -14,6 +16,15 @@ async function startServer() {
   const { app, getLanAddresses, attachRealtime } = createPomsApp();
   const httpServer = http.createServer(app);
   attachRealtime(httpServer);
+  // Optional HTTPS for the office LAN (browsers only allow the microphone on https:// or localhost). Certificate made by tools/https/make-cert.sh;
+  // set POMS_HTTPS_PORT (e.g. 3443), POMS_TLS_CERT and POMS_TLS_KEY. The plain HTTP port keeps working.
+  if (process.env.POMS_HTTPS_PORT && process.env.POMS_TLS_CERT && process.env.POMS_TLS_KEY) {
+    try {
+      const httpsServer = https.createServer({ cert: fs.readFileSync(process.env.POMS_TLS_CERT), key: fs.readFileSync(process.env.POMS_TLS_KEY), minVersion: 'TLSv1.2' }, app);
+      attachRealtime(httpsServer);
+      httpsServer.listen(Number(process.env.POMS_HTTPS_PORT), HOST, () => console.log(`POMS HTTPS listening on ${HOST}:${process.env.POMS_HTTPS_PORT}`));
+    } catch (err) { console.warn('HTTPS not started:', (err as Error).message); }
+  }
   // Smart Archive indexing queue; tolerates a database that has not been upgraded yet (migration 0006).
   startDmsWorker().catch((err) => console.warn('Smart Archive worker not started:', err?.message ?? err));
 

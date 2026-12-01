@@ -59,6 +59,8 @@ interface RequestsViewProps {
   openCreateInitially?: boolean;
   onConsumeOpenCreate?: () => void;
   initialSearchQuery?: string;
+  openRequestId?: string;
+  openNonce?: number;
   onRefresh: () => Promise<void>;
 }
 
@@ -72,6 +74,8 @@ export function RequestsView({
   openCreateInitially,
   onConsumeOpenCreate,
   initialSearchQuery,
+  openRequestId,
+  openNonce,
   onRefresh,
 }: RequestsViewProps) {
   const { hasPermission } = useAuth();
@@ -84,6 +88,10 @@ export function RequestsView({
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<RequestRecord | null>(null);
+  useEffect(() => { // a global-search hit opens its request directly
+    if (!openRequestId) return; const r = requests.find((x) => x.id === openRequestId); if (r) setSelectedRequest(r);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequestId, openNonce, requests.length]);
 
   // Create form state
   const [direction, setDirection] = useState<'وارد' | 'صادر'>('وارد');

@@ -16,12 +16,16 @@ mkdir -p "$OUT/screenshots"
 PIDS=()
 
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
+# test servers are killed by process tree AND by listening port (only processes started from this worktree), so none can outlive a run
+kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3233 3234 3443; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
 cleanup() {
+  kill_ports
   for p in "${PIDS[@]}"; do killtree "$p"; done
   "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1
   rm -rf "$WORK"
 }
 trap cleanup EXIT
+kill_ports
 
 openssl rand -hex 16 > "$WORK/su"
 APPPW="$(openssl rand -hex 12)"
