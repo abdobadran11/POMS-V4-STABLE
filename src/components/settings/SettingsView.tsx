@@ -1,3 +1,4 @@
+import { SearchSettings } from '../search/SearchSettings';
 import React, { useEffect, useState } from 'react';
 import {
   Settings,
@@ -697,6 +698,8 @@ export function SettingsView({
             </button>
           </div>
         </form>
+
+        {hasPermission('settings.manage') && <SearchSettings />}
 
         {/* Security Audit Logs */}
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col">

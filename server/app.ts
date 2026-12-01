@@ -4,6 +4,8 @@ import type http from 'node:http';
 import { attachChatRealtime, registerChatRoutes, type ChatContext } from './chat.ts';
 import { registerDashboardRoutes } from './dashboard.ts';
 import { registerDmsRoutes } from './dms/routes.ts';
+import { registerSearchRoutes } from './search/routes.ts';
+import { registerVoiceRoutes } from './voice/routes.ts';
 import { archiveGenerated, letterToDocx } from './dms/auto.ts';
 import type { Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
@@ -641,7 +643,7 @@ export function createPomsApp() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=()');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self)');
     if (isHttpsRequest(req)) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
@@ -5543,6 +5545,8 @@ export function createPomsApp() {
   registerChatRoutes(app, chatCtx);
   registerDashboardRoutes(app, chatCtx);
   registerDmsRoutes(app, chatCtx);
+  registerSearchRoutes(app, chatCtx);
+  registerVoiceRoutes(app, chatCtx);
   const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

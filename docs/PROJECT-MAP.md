@@ -4,7 +4,7 @@
 - `server.ts` entry · `server/app.ts` main API · `server/chat.ts` messenger · `server/dashboard.ts` · `server/backupService.ts` · `server/rbac.ts` permissions · `server/storage.ts` office files
 - `server/dms/`: auto.ts backup.ts classify.ts extract.ts jobs.ts pdfocr.ts routes.ts scanner.ts searchEngine.ts sql.ts store.ts zipStream.ts (Smart Archive)
 - `src/App.tsx` router · `src/components/*` screens · `src/components/archive/smart/`: AdminPanel.tsx ArchiveHub.tsx ClassifyReview.tsx DmsDashboard.tsx ImportDialog.tsx LinkedArchiveDocs.tsx PreviewPane.tsx ScannerCenter.tsx SmartArchive.tsx dialogs.tsx
-- `src/db/schema.ts` (drizzle) · `drizzle/*.sql` migrations: 0000_orange_owl.sql, 0001_sync_current_schema.sql, 0002_add_whatsapp_groups.sql, 0003_add_account_recovery_keys.sql, 0004_whatsapp_settings.sql, 0005_messenger.sql, 0006_smart_archive.sql · Smart Archive tables are raw SQL (no drizzle schema)
+- `src/db/schema.ts` (drizzle) · `drizzle/*.sql` migrations: 0000_orange_owl.sql, 0001_sync_current_schema.sql, 0002_add_whatsapp_groups.sql, 0003_add_account_recovery_keys.sql, 0004_whatsapp_settings.sql, 0005_messenger.sql, 0006_smart_archive.sql, 0007_global_search.sql · Smart Archive tables are raw SQL (no drizzle schema)
 - `tools/dev/` dev scripts · `tools/auto/` autonomous task runner · `tools/scan-bridge/` scanner bridge · `tools/claude-plugin/poms/` Claude toolkit · `windows/` installer build · `tests/e2e/` suites
 
 ## API (grouped)
@@ -32,11 +32,10 @@
 - `/api/local-storage`: GET /tree, POST /sync, GET /export-zip, GET /download, GET /excel/:kind
 - `/api/system`: GET /network-info, GET /download-project-zip
 - `/api/dms`: GET /tree, GET /browse, POST /folders, PATCH /folders/:id, POST /folders/:id/move, POST /folders/:id/copy, DELETE /folders/:id, POST /folders/:id/restore, GET /documents/:id, PATCH /documents/:id, POST /documents/:id/move, POST /documents/:id/copy, DELETE /documents/:id, POST /documents/:id/restore
-- `/api/search`: GET /sources, GET 
 - `/api/chat`: GET /bootstrap, POST /conversations/direct, POST /conversations, PUT /conversations/:id, GET /conversations/:id/messages, POST /conversations/:id/messages, PUT /messages/:id, DELETE /messages/:id, POST /messages/:id/pin, POST /messages/:id/ack, GET /messages/:id/acks, POST /conversations/:id/read, GET /search, GET /attachments/:messageId/:attId
 
 ## Tables
-archive_docs (0000), audit_logs (0000), backup_records (0000), citizen_docs (0000), citizens (0000), employees (0000), letter_templates (0000), ministries (0000), notifications (0000), office_settings (0000), printed_docs (0000), request_history (0000), requests (0000), secretariats (0000), sessions (0000), trash_items (0000), request_ministries (0001), whatsapp_groups (0002), account_recovery_keys (0003), whatsapp_templates (0004), chat_announcement_acks (0005), chat_conversations (0005), chat_members (0005), chat_message_edits (0005), chat_messages (0005), chat_settings (0005), dms_blobs (0006), dms_folders (0006), dms_documents (0006), dms_versions (0006), dms_pages (0006), dms_favorites (0006), dms_recent (0006), dms_acl (0006), dms_links (0006), dms_jobs (0006), dms_import_sessions (0006), dms_import_items (0006), dms_classifications (0006), dms_settings (0006)
+archive_docs (0000), audit_logs (0000), backup_records (0000), citizen_docs (0000), citizens (0000), employees (0000), letter_templates (0000), ministries (0000), notifications (0000), office_settings (0000), printed_docs (0000), request_history (0000), requests (0000), secretariats (0000), sessions (0000), trash_items (0000), request_ministries (0001), whatsapp_groups (0002), account_recovery_keys (0003), whatsapp_templates (0004), chat_announcement_acks (0005), chat_conversations (0005), chat_members (0005), chat_message_edits (0005), chat_messages (0005), chat_settings (0005), dms_blobs (0006), dms_folders (0006), dms_documents (0006), dms_versions (0006), dms_pages (0006), dms_favorites (0006), dms_recent (0006), dms_acl (0006), dms_links (0006), dms_jobs (0006), dms_import_sessions (0006), dms_import_items (0006), dms_classifications (0006), dms_settings (0006), search_settings (0007)
 
 ## Permissions
 - dashboard: manager
