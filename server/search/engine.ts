@@ -7,7 +7,7 @@ import { searchDocuments, tokensOf } from '../dms/searchEngine.ts';
 import { docScopeSql, folderAllowed, pool, scopeFor, type Emp } from '../dms/store.ts';
 import { FUZZY_HAY, HAY, norm, toKey } from './hay.ts';
 
-export interface SearchFilters { status?: string[]; type?: string[]; direction?: string; ministry?: string; from?: string; to?: string; noReply?: boolean; today?: boolean }
+export interface SearchFilters { category?: string; status?: string[]; type?: string[]; direction?: string; ministry?: string; from?: string; to?: string; noReply?: boolean; today?: boolean }
 export interface SearchRequest extends SearchFilters { q: string; sources?: string[]; limit?: number; offset?: number; browse?: boolean }
 export interface Hit { source: string; id: string; title: string; subtitle?: string; snippet?: string; where?: { page: number; label: string } | null; score: number; fuzzy?: boolean; date?: string; ref: Record<string, unknown> }
 export interface SectionResult { label: string; section: string; total: number; capped: boolean; hits: Hit[]; error?: string }
@@ -96,7 +96,7 @@ T({ name: 'archive_legacy', label: 'الأرشيف التقليدي', section: '
 
 // Archive documents (full text + OCR, scope/ACL/confidentiality aware) reuse the existing DMS index: no second index is built.
 registerProvider({ name: 'documents', label: 'مستندات الأرشيف', section: 'archive', allowed: (e) => hasPermission(e, 'archive.view'), async search(e, r) {
-  const rows = await searchDocuments(e, { q: r.q, types: r.type, ministryId: undefined, from: r.from, to: r.to, limit: Math.min((r.limit ?? 8) + (r.offset ?? 0), 100) });
+  const rows = await searchDocuments(e, { q: r.q, types: r.type, category: r.category, ministryId: undefined, from: r.from, to: r.to, limit: Math.min((r.limit ?? 8) + (r.offset ?? 0), 100) });
   const sl = rows.slice(r.offset ?? 0, (r.offset ?? 0) + (r.limit ?? 8));
   return { total: rows.length, capped: rows.length >= 100, hits: sl.map((d: any) => ({ source: 'documents', id: d.id, title: d.title || d.name, subtitle: `${d.archive_no}${d.confidentiality ? ' · سري' : ''}`, snippet: d.snippet || undefined, where: d.where, score: d.nameMatch ? 2 : 1, date: d.created_at, ref: { section: 'archive', documentId: d.id, folderId: d.folder_id } })) };
 } });

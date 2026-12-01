@@ -27,7 +27,7 @@ export function registerSearchRoutes(app: Express, ctx: ChatContext) {
   const { requireAuth, requirePerm } = ctx;
   const ah = (fn: (req: any, res: Response) => Promise<unknown>) => ctx.asyncHandler(async (req, res) => { await fn(req, res); });
   const emp = (r: Request) => (r as Request & { employee: Emp }).employee;
-  const parse = (req: Request): SearchRequest => ({ q: String(req.query.q ?? '').slice(0, 200).trim(), sources: csv(req.query.sources), status: csv(req.query.status), type: csv(req.query.type), direction: req.query.direction ? String(req.query.direction) : undefined,
+  const parse = (req: Request): SearchRequest => ({ q: String(req.query.q ?? '').slice(0, 200).trim(), sources: csv(req.query.sources), status: csv(req.query.status), type: csv(req.query.type), direction: req.query.direction ? String(req.query.direction) : undefined, category: req.query.category ? String(req.query.category).slice(0, 120) : undefined,
     ministry: req.query.ministry ? String(req.query.ministry).slice(0, 80) : undefined, from: iso(req.query.from), to: iso(req.query.to), noReply: req.query.noReply === '1', today: req.query.today === '1', browse: req.query.browse === '1',
     limit: Math.min(Math.max(Number(req.query.limit) || 8, 1), 50), offset: Math.min(Math.max(Number(req.query.offset) || 0, 0), 500) });
   const run = async (req: Request, res: Response, r: SearchRequest) => {
