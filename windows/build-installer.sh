@@ -6,7 +6,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$(cd "$ROOT/.." && pwd)"
-PKG="$ROOT/offline-packages"
+PKG="${POMS_PKG:-$ROOT/offline-packages}"
 ST="$ROOT/staging"
 VERSION="${1:-4.0.$(date +%Y%m%d)}"
 
