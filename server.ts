@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { startDmsWorker } from './server/dms/jobs.ts';
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
@@ -13,6 +14,8 @@ async function startServer() {
   const { app, getLanAddresses, attachRealtime } = createPomsApp();
   const httpServer = http.createServer(app);
   attachRealtime(httpServer);
+  // Smart Archive indexing queue; tolerates a database that has not been upgraded yet (migration 0006).
+  startDmsWorker().catch((err) => console.warn('Smart Archive worker not started:', err?.message ?? err));
 
   let shutdownStarted = false;
 

@@ -15,7 +15,7 @@ import { RoleDashboard } from './components/dashboards/RoleDashboard';
 import { CitizensView } from './components/citizens/CitizensView';
 import { RequestsView } from './components/requests/RequestsView';
 import { MinistriesView } from './components/ministries/MinistriesView';
-import { ArchiveView } from './components/archive/ArchiveView';
+import { ArchiveHub } from './components/archive/smart/ArchiveHub';
 import { LetterBuilderView } from './components/letters/LetterBuilderView';
 import { EmployeesView } from './components/employees/EmployeesView';
 import { ReportsView } from './components/reports/ReportsView';
@@ -277,7 +277,7 @@ function PomsAppContent() {
       )}
 
       {activeSection === 'archive' && (
-        <ArchiveView
+        <ArchiveHub
           archiveDocs={data.archiveDocs}
           requests={data.requests}
           requestMinistries={data.requestMinistries}

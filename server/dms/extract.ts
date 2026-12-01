@@ -1,0 +1,185 @@
+// Text extraction, previews and OCR for the Smart Archive. Everything runs locally and offline; documents are only
+// parsed (never executed): no macros, no scripts, no external converters are required.
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
+import JSZip from 'jszip';
+import { normalizeArabic, previewDir, storageRoot } from './store.ts';
+
+const require = createRequire(import.meta.url);
+export interface TextPage { label: string; text: string }
+export interface Extracted { pages: TextPage[]; method: string; note?: string }
+export const MAX_ENTRY_BYTES = 80 * 1024 * 1024;
+export const MAX_ZIP_ENTRIES = 20000;
+
+const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']);
+const TEXT_EXT = new Set(['txt', 'md', 'csv', 'rtf', 'json']);
+export const kindOf = (ext: string): string =>
+  ext === 'pdf' ? 'pdf' : IMAGE_EXT.has(ext) ? 'image' : ['tif', 'tiff'].includes(ext) ? 'tiff' : ['docx'].includes(ext) ? 'docx' : ext === 'doc' ? 'doc'
+  : ['xls', 'xlsx', 'ods', 'csv'].includes(ext) ? 'sheet' : ['pptx', 'odp'].includes(ext) ? 'slides' : ext === 'odt' ? 'odt' : TEXT_EXT.has(ext) ? 'text'
+  : ext === 'eml' ? 'eml' : ext === 'msg' ? 'msg' : ext === 'zip' ? 'zip' : ['mp3', 'wav', 'm4a'].includes(ext) ? 'audio' : ['mp4', 'avi', 'mkv'].includes(ext) ? 'video' : 'other';
+
+// ------------------------------------------------------------------------------------------------ helpers
+function decodeText(buf: Buffer): string {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString('utf16le');
+  if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return buf.subarray(3).toString('utf8');
+  const s = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+  return s.includes('�') ? new TextDecoder('windows-1256').decode(buf) : s;
+}
+const stripXml = (x: string) => x.replace(/<\/(w:p|text:p|text:h|a:p)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+export async function readZip(buf: Buffer): Promise<JSZip> {
+  const zip = await JSZip.loadAsync(buf);
+  const names = Object.keys(zip.files);
+  if (names.length > MAX_ZIP_ENTRIES) throw new Error('الأرشيف المضغوط يحتوي عدد ملفات غير معتاد');
+  let total = 0;
+  for (const n of names) { const sz = (zip.files[n] as any)._data?.uncompressedSize ?? 0; if (sz > MAX_ENTRY_BYTES) throw new Error('ملف داخل الأرشيف كبير جداً'); total += sz; }
+  if (total > 1.5 * 1024 * 1024 * 1024) throw new Error('حجم المحتوى بعد الفك كبير جداً (حماية Zip Bomb)');
+  return zip;
+}
+const zipText = async (zip: JSZip, name: string) => { const f = zip.file(name); if (!f) return ''; const sz = (f as any)._data?.uncompressedSize ?? 0; if (sz > MAX_ENTRY_BYTES) return ''; return f.async('string'); };
+
+/** Safe listing of a ZIP: names are validated (no traversal / absolute paths) and sizes come from the central directory only. */
+export async function listZip(buf: Buffer) {
+  const zip = await readZip(buf);
+  return Object.values(zip.files).map((f) => ({ name: f.name, dir: f.dir, size: (f as any)._data?.uncompressedSize ?? 0,
+    unsafe: !!(f as any).unsafeOriginalName || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^[a-zA-Z]:/.test(f.name) }));
+}
+
+// ------------------------------------------------------------------------------------------------ PNG/BMP for TIFF
+export function encodePng(rgba: Uint8Array, w: number, h: number): Buffer {
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) { raw[y * (w * 4 + 1)] = 0; Buffer.from(rgba.buffer, rgba.byteOffset + y * w * 4, w * 4).copy(raw, y * (w * 4 + 1) + 1); }
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0);
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+export function tiffToPng(buf: Buffer): Buffer {
+  const UTIF = require('utif');
+  const ifds = UTIF.decode(buf);
+  if (!ifds.length) throw new Error('TIFF غير صالح');
+  UTIF.decodeImage(buf, ifds[0]);
+  return encodePng(new Uint8Array(UTIF.toRGBA8(ifds[0])), ifds[0].width, ifds[0].height);
+}
+
+// ------------------------------------------------------------------------------------------------ OCR
+let ocrWorker: Promise<any> | null = null;
+function ocrLangPath(): string {
+  const dir = path.join(storageRoot(), 'ocr-lang'); fs.mkdirSync(dir, { recursive: true });
+  for (const l of ['ara', 'eng']) {
+    const dest = path.join(dir, `${l}.traineddata.gz`);
+    if (!fs.existsSync(dest)) fs.copyFileSync(path.join(path.dirname(require.resolve(`@tesseract.js-data/${l}/package.json`)), '4.0.0_best_int', `${l}.traineddata.gz`), dest);
+  }
+  return dir;
+}
+export async function ocrImage(png: Buffer): Promise<string> {
+  const { createWorker } = require('tesseract.js');
+  ocrWorker ??= createWorker(['ara', 'eng'], 1, { langPath: ocrLangPath(), gzip: true, cacheMethod: 'none' });
+  const worker = await ocrWorker;
+  const { data } = await worker.recognize(png);
+  return String(data.text || '');
+}
+export async function stopOcr() { if (ocrWorker) { const w = await ocrWorker; ocrWorker = null; await w.terminate(); } }
+
+// ------------------------------------------------------------------------------------------------ extraction
+export async function extractText(file: string, ext: string, opts: { ocr: boolean }): Promise<Extracted> {
+  const kind = kindOf(ext);
+  const buf = fs.readFileSync(file);
+  switch (kind) {
+    case 'pdf': {
+      const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), useSystemFonts: true, disableFontFace: true, verbosity: 0 }).promise;
+      const pages: TextPage[] = [];
+      for (let i = 1; i <= doc.numPages; i++) {
+        const tc = await (await doc.getPage(i)).getTextContent();
+        pages.push({ label: `صفحة ${i}`, text: tc.items.map((it: any) => it.str ?? '').join(' ').replace(/\s+/g, ' ').trim() });
+      }
+      await (doc as any).destroy?.();
+      const chars = pages.reduce((n, p) => n + p.text.length, 0);
+      return { pages, method: 'pdf.js', note: chars < 20 * Math.max(1, pages.length) ? 'لا توجد طبقة نصية في الملف (مسح ضوئي). OCR لصفحات PDF الممسوحة غير مفعل.' : undefined };
+    }
+    case 'docx': { const m = require('mammoth'); return { pages: [{ label: 'المستند', text: (await m.extractRawText({ buffer: buf })).value }], method: 'mammoth' }; }
+    case 'doc': { const WE = require('word-extractor'); const d = await new WE().extract(file); return { pages: [{ label: 'المستند', text: d.getBody() }], method: 'word-extractor' }; }
+    case 'sheet': {
+      const XLSX = require('xlsx');
+      const wb = XLSX.read(buf, { type: 'buffer', cellFormula: false, bookVBA: false, cellHTML: false, sheetRows: 20000 });
+      return { pages: wb.SheetNames.map((n: string) => ({ label: `ورقة: ${n}`, text: XLSX.utils.sheet_to_csv(wb.Sheets[n], { FS: ' | ' }) })), method: 'sheetjs' };
+    }
+    case 'slides': {
+      const zip = await readZip(buf);
+      if (ext === 'odp') return { pages: (await zipText(zip, 'content.xml')).split(/<draw:page /).slice(1).map((s, i) => ({ label: `شريحة ${i + 1}`, text: stripXml(s) })), method: 'odf' };
+      const slides = Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
+      const pages: TextPage[] = [];
+      for (const [i, n] of slides.entries()) pages.push({ label: `شريحة ${i + 1}`, text: stripXml((await zipText(zip, n)).replace(/<\/a:t>/g, '</a:t> ')) });
+      return { pages, method: 'pptx-xml' };
+    }
+    case 'odt': return { pages: [{ label: 'المستند', text: stripXml(await zipText(await readZip(buf), 'content.xml')) }], method: 'odf' };
+    case 'text': {
+      let t = decodeText(buf);
+      if (ext === 'rtf') t = t.replace(/\\par[d]?/g, '\n').replace(/\\'([0-9a-f]{2})/gi, (_, h) => new TextDecoder('windows-1256').decode(Uint8Array.from([parseInt(h, 16)]))).replace(/\\u(-?\d+)\??/g, (_, n) => String.fromCharCode(Number(n) < 0 ? Number(n) + 65536 : Number(n))).replace(/\\[a-z]+-?\d* ?|[{}]/gi, '');
+      return { pages: [{ label: 'النص', text: t }], method: 'text' };
+    }
+    case 'eml': {
+      const { simpleParser } = require('mailparser');
+      const m = await simpleParser(buf, { skipImageLinks: true });
+      const head = `الموضوع: ${m.subject ?? ''}\nمن: ${m.from?.text ?? ''}\nإلى: ${m.to?.text ?? ''}\nالتاريخ: ${m.date?.toISOString() ?? ''}\nمرفقات: ${(m.attachments ?? []).map((a: any) => a.filename).join(', ')}`;
+      return { pages: [{ label: 'الرسالة', text: `${head}\n\n${m.text ?? ''}` }], method: 'mailparser' };
+    }
+    case 'msg': {
+      const MsgReader = require('@kenjiuno/msgreader').default;
+      const r = new MsgReader(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)).getFileData();
+      return { pages: [{ label: 'الرسالة', text: `الموضوع: ${r.subject ?? ''}\nمن: ${r.senderName ?? ''}\n\n${r.body ?? ''}` }], method: 'msgreader' };
+    }
+    case 'zip': {
+      const list = await listZip(buf);
+      return { pages: [{ label: 'محتويات الأرشيف', text: list.filter((e) => !e.dir).map((e) => e.name).join('\n') }], method: 'zip-list', note: 'تم فهرسة أسماء الملفات داخل الأرشيف فقط.' };
+    }
+    case 'image': case 'tiff': {
+      if (!opts.ocr) return { pages: [], method: 'none', note: 'OCR معطل في الإعدادات' };
+      const png = kind === 'tiff' ? tiffToPng(buf) : buf;
+      return { pages: [{ label: 'نص الصورة (OCR)', text: await ocrImage(png) }], method: 'tesseract' };
+    }
+    default: throw Object.assign(new Error('unsupported'), { unsupported: true });
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ previews (kept apart from originals)
+export type Preview =
+  | { kind: 'raw'; mime: string; as: 'pdf' | 'image' | 'audio' | 'video' }
+  | { kind: 'html'; html: string } | { kind: 'text'; text: string } | { kind: 'png'; cache: string }
+  | { kind: 'sheets'; sheets: { name: string; rows: string[][]; truncated: boolean }[] } | { kind: 'slides'; slides: TextPage[] }
+  | { kind: 'zip'; entries: { name: string; size: number; dir: boolean; unsafe: boolean }[] } | { kind: 'none'; reason: string };
+const SAFE_HTML = (h: string) => h.replace(/<(script|style|iframe|object|embed|link|meta)[\s\S]*?(<\/\1>|\/?>)/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/(href|src)\s*=\s*("|')\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+export async function buildPreview(file: string, ext: string, sha: string, mime: string): Promise<Preview> {
+  const kind = kindOf(ext);
+  if (kind === 'pdf') return { kind: 'raw', mime, as: 'pdf' };
+  if (kind === 'image') return { kind: 'raw', mime, as: 'image' };
+  if (kind === 'audio') return { kind: 'raw', mime, as: 'audio' };
+  if (kind === 'video') return ['mp4'].includes(ext) ? { kind: 'raw', mime, as: 'video' } : { kind: 'none', reason: 'المتصفح لا يشغّل هذه الصيغة مباشرة. نزّل الملف لتشغيله.' };
+  const cache = path.join(previewDir(), `${sha}.${kind === 'tiff' ? 'png' : 'json'}`);
+  if (fs.existsSync(cache)) return kind === 'tiff' ? { kind: 'png', cache } : JSON.parse(fs.readFileSync(cache, 'utf8'));
+  const buf = fs.readFileSync(file);
+  let out: Preview;
+  if (kind === 'tiff') { fs.writeFileSync(cache, tiffToPng(buf)); return { kind: 'png', cache }; }
+  if (kind === 'docx') {
+    const m = require('mammoth');
+    out = { kind: 'html', html: SAFE_HTML((await m.convertToHtml({ buffer: buf })).value) };
+  } else if (kind === 'sheet') {
+    const XLSX = require('xlsx');
+    const wb = XLSX.read(buf, { type: 'buffer', cellFormula: false, bookVBA: false, sheetRows: 301 });
+    out = { kind: 'sheets', sheets: wb.SheetNames.map((n: string) => { const rows: string[][] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }); return { name: n, rows: rows.slice(0, 300).map((r) => r.slice(0, 40).map(String)), truncated: rows.length > 300 }; }) };
+  } else if (kind === 'slides') {
+    out = { kind: 'slides', slides: (await extractText(file, ext, { ocr: false })).pages };
+  } else if (kind === 'zip') {
+    out = { kind: 'zip', entries: await listZip(buf) };
+  } else if (['doc', 'odt', 'text', 'eml', 'msg'].includes(kind)) {
+    out = { kind: 'text', text: (await extractText(file, ext, { ocr: false })).pages.map((p) => p.text).join('\n\n').slice(0, 400_000) };
+  } else out = { kind: 'none', reason: 'المعاينة غير متاحة لهذه الصيغة. الملف محفوظ ويمكن تنزيله.' };
+  fs.writeFileSync(cache, JSON.stringify(out));
+  return out;
+}
+export { normalizeArabic };

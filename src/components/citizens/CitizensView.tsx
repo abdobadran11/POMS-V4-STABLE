@@ -1,3 +1,4 @@
+import { LinkedArchiveDocs } from '../archive/smart/LinkedArchiveDocs';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
@@ -649,6 +650,7 @@ export function CitizensView({
                 <X className="w-5 h-5" />
               </button>
             </div>
+            {editingCitizen && <LinkedArchiveDocs type="citizen" id={editingCitizen.id} />}
 
             <form onSubmit={handleSaveCitizen} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

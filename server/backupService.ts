@@ -37,6 +37,7 @@ import {
   isDbActive,
   syncLocalOfficeMirrorFromPg,
 } from './pgStore.ts';
+import { snapshotDms, verifyMirror, restoreDms, type DmsSnapshot } from './dms/backup.ts';
 import { OFFICE_BASE_DIR, resolveInsideOffice } from './storage.ts';
 
 const BACKUP_DIR_REL = path.join('.system_db', 'encrypted_backups');
@@ -98,6 +99,8 @@ export interface BackupSnapshotPayload {
     whatsappGroups?: unknown[];
     whatsappTemplates?: unknown[];
     // Absent in backups made before the internal messenger existed.
+    // Smart Archive metadata; absent in backups made before it existed (the current archive is then left untouched).
+    dms?: DmsSnapshot;
     chat?: {
       conversations: unknown[];
       members: unknown[];
@@ -210,6 +213,7 @@ export async function createEncryptedBackup(params: {
     db.select().from(chatSettings),
   ]);
 
+  const dmsSnapshot = await snapshotDms().catch((err) => { console.warn('[POMS-Backup] Smart Archive not included:', err?.message ?? err); return undefined; });
   const files = collectOfficeFilesForBackup();
   const nowIso = new Date().toISOString();
   const payload: BackupSnapshotPayload = {
@@ -242,6 +246,7 @@ export async function createEncryptedBackup(params: {
         acks: chatAckRows,
         settings: chatSettingRows,
       },
+      dms: dmsSnapshot,
     },
     files,
   };
@@ -317,6 +322,8 @@ export async function verifyBackupIntegrity(backupId: string) {
     throw new AppError('فشل التحقق من البصمة الرقمية (SHA-256) — الملف قد يكون معدلاً أو تالفاً.', 422);
   }
   const { snapshot } = decryptPayload(cipherBuffer);
+  const dms = snapshot.tables.dms ? await verifyMirror(snapshot.tables.dms, false) : null;
+  if (dms && (dms.missing.length || dms.corrupt.length)) throw new AppError(`ملفات الأرشيف الذكي ناقصة أو تالفة في مرآة النسخ الاحتياطي (${dms.missing.length} مفقود، ${dms.corrupt.length} تالف).`, 422);
   return {
     verified: true,
     backupId: record.id,
@@ -333,6 +340,9 @@ export async function verifyBackupIntegrity(backupId: string) {
       whatsappTemplates: (snapshot.tables.whatsappTemplates ?? []).length,
       chatMessages: (snapshot.tables.chat?.messages ?? []).length,
       files: snapshot.files.length,
+      dmsDocuments: (snapshot.tables.dms?.tables.dms_documents ?? []).length,
+      dmsFolders: (snapshot.tables.dms?.tables.dms_folders ?? []).length,
+      dmsFilesInMirror: dms?.listed ?? 0,
     },
   };
 }
@@ -628,6 +638,9 @@ export async function restoreFromEncryptedBackup(params: {
     fs.writeFileSync(absTarget, Buffer.from(file.base64, 'base64'));
   }
 
+  // Smart Archive: metadata back in one transaction, original files verified and returned from the mirror, indexes rebuilt in the background.
+  const dmsReport = snapshot.tables.dms ? await restoreDms(snapshot.tables.dms) : null;
+
   await appendAuditPg({
     actorUid: params.actorUid,
     actorName: params.actorName,
@@ -635,11 +648,11 @@ export async function restoreFromEncryptedBackup(params: {
     module: 'backup',
     targetType: 'backup',
     targetId: record.id,
-    details: `${record.fileName} (${verification.counts.citizens} مواطن، ${verification.counts.requests} طلب)`,
+    details: `${record.fileName} (${verification.counts.citizens} مواطن، ${verification.counts.requests} طلب${dmsReport ? `، ${dmsReport.documents} مستند أرشيف` : ''})`,
   });
 
   await syncLocalOfficeMirrorFromPg();
-  return verification;
+  return { ...verification, dms: dmsReport };
 }
 
 export function getBackupAbsolutePath(relFilePath: string): string {

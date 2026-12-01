@@ -1,3 +1,4 @@
+import { LinkedArchiveDocs } from '../archive/smart/LinkedArchiveDocs';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   FileText,
@@ -1048,6 +1049,8 @@ export function RequestsView({
                 </div>
               )}
             </div>
+
+            <LinkedArchiveDocs type="request" id={selectedRequest.id} />
 
             {/* Official Ministry Reply Text & Scanned Documents */}
             {(selectedRequest.officialResponse || (selectedRequest.ministryReplyAttachments || []).length > 0) && (
