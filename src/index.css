@@ -13,6 +13,8 @@
     direction: rtl;
     background-color: #F5F7FA;
     color: #0F172A;
+    /* the off-canvas sidebar (translate-x-full) must never create a horizontal scroll bar on tablets */
+    overflow-x: clip;
   }
 
   .tabular-nums {

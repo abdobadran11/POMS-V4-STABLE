@@ -45,9 +45,12 @@ echo "==> Bundling the server (no node_modules needed at runtime)"
 rm -rf build-win
 for entry in server.ts scripts/migrate.ts scripts/reset-admin-password.ts scripts/lan-info.ts; do
   npx esbuild "$entry" --bundle --platform=node --target=node22 --format=esm \
-    --external:pg-native --external:vite --outdir=build-win/server --log-level=warning \
+    --external:pg-native --external:vite --external:pdfjs-dist/legacy/build/pdf.mjs --outdir=build-win/server --log-level=warning \
     --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);"
 done
+echo "==> Runtime packages (OCR / PDF / Office readers) and fonts next to the server bundle"
+"$ROOT/prepare-runtime.sh" build-win/server --win
+mkdir -p build-win/server/fonts && cp server/dms/fonts/* build-win/server/fonts/
 
 echo "==> Assembling staging/"
 rm -rf "$ST"

@@ -27,6 +27,36 @@ async function transform(url: string, op: { rotate?: number; crop?: { x: number;
   return toBlob(c);
 }
 
+/** Scanner plugged into THIS computer, through the local POMS Scan Bridge (see tools/scan-bridge). The user pairs once with a code and confirms every scan. */
+function BridgePanel({ busy, onImage }: { busy: boolean; onImage: (b: Blob) => Promise<void> }) {
+  const { showToast } = useToast();
+  const [url, setUrl] = useState(() => { try { return window.localStorage.getItem('poms_bridge_url') || 'http://127.0.0.1:8765'; } catch { return 'http://127.0.0.1:8765'; } });
+  const [token, setToken] = useState<string | null>(null); const [code, setCode] = useState(''); const [devices, setDevices] = useState<Device[]>([]);
+  const [o, setO] = useState({ device: '', dpi: 200, mode: 'gray', source: 'flatbed' }); const [state, setState] = useState<'idle' | 'busy'>('idle'); const [err, setErr] = useState('');
+  const call = async (p: string, init: RequestInit = {}) => { const r = await fetch(`${url}${p}`, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } }); if (!r.ok) throw new Error((await r.json().catch(() => ({ error: `HTTP ${r.status}` }))).error); return r; };
+  const pair = async () => { setErr(''); try { const r = await (await call('/pair', { method: 'POST', body: JSON.stringify({ code }) })).json(); setToken(r.token); try { window.localStorage.setItem('poms_bridge_url', url); } catch { /* ignore */ } const d = await (await fetch(`${url}/devices`, { headers: { Authorization: `Bearer ${r.token}` } })).json(); setDevices(d.devices ?? []); if (d.devices?.[0]) setO((x) => ({ ...x, device: d.devices[0].id })); if (!d.devices?.length) setErr(d.error || 'لا يوجد اسكنر متصل بهذا الجهاز'); } catch (e) { setErr(e instanceof Error && e.message !== 'Failed to fetch' ? e.message : 'تعذر الاتصال بالجسر. تأكد أنه يعمل على هذا الجهاز وأن عنوان الخادم مسموح له.'); } };
+  const scan = async () => {
+    if (!window.confirm('هل تسمح ببدء المسح الآن بالاسكنر المتصل بهذا الجهاز؟')) return; // explicit user consent for every scan
+    setState('busy'); setErr('');
+    try { const c = await (await call('/consent', { method: 'POST', body: '{}' })).json(); const r = await call('/scan', { method: 'POST', body: JSON.stringify({ ...o, consent: c.consent }) }); await onImage(await r.blob()); } catch (e) { setErr(e instanceof Error ? e.message : 'فشل المسح'); showToast('فشل المسح من هذا الجهاز', 'error'); } finally { setState('idle'); }
+  };
+  return (
+    <div className="dms-panel p-3" aria-label="اسكنر هذا الجهاز">
+      <b>اسكنر هذا الجهاز (عبر POMS Scan Bridge)</b>
+      <div className="text-[12px] dms-muted mt-1">شغّل الجسر على هذا الكمبيوتر ثم أدخل رمز الاقتران الظاهر فيه. الجسر لا يقبل أوامر من أي موقع آخر، وكل عملية مسح تحتاج موافقتك.</div>
+      {!token ? (
+        <div className="flex flex-wrap gap-2 mt-2"><input className="dms-input" style={{ maxWidth: 230 }} dir="ltr" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="عنوان الجسر" /><input className="dms-input" style={{ maxWidth: 140 }} dir="ltr" inputMode="numeric" maxLength={6} placeholder="رمز الاقتران" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} aria-label="رمز الاقتران" /><button className="dms-btn" disabled={code.length !== 6} onClick={() => void pair()}>اقتران</button></div>
+      ) : (
+        <div className="flex flex-wrap gap-2 mt-2 items-end">
+          <select className="dms-input" style={{ maxWidth: 220 }} value={o.device} onChange={(e) => setO({ ...o, device: e.target.value })} aria-label="اسكنر الجهاز">{devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+          <select className="dms-input" style={{ maxWidth: 110 }} value={o.dpi} onChange={(e) => setO({ ...o, dpi: Number(e.target.value) })}>{[100, 150, 200, 300, 400, 600].map((d) => <option key={d} value={d}>{d} DPI</option>)}</select>
+          <select className="dms-input" style={{ maxWidth: 110 }} value={o.mode} onChange={(e) => setO({ ...o, mode: e.target.value })}><option value="color">ملوّن</option><option value="gray">رمادي</option><option value="bw">أبيض وأسود</option></select>
+          <button className="dms-btn dms-btn-primary" disabled={!o.device || busy || state === 'busy'} onClick={() => void scan()}><ScanLine size={15} />مسح من هذا الجهاز</button></div>)}
+      {err && <div className="text-[12px] mt-2" style={{ color: 'var(--d-danger)' }}>{err}</div>}
+    </div>
+  );
+}
+
 export function ScannerCenter({ onSaved }: { onSaved: () => void }) {
   const { showToast } = useToast();
   const [dev, setDev] = useState<Devices | null>(null);
@@ -50,6 +80,7 @@ export function ScannerCenter({ onSaved }: { onSaved: () => void }) {
 
   const scan = () => guard('جارٍ المسح…', async () => { const s = await ensure(); const r = await dms.post<{ pages: number }>(`scanner/sessions/${s}/scan`, opt); await refreshThumbs(s, r.pages); });
   const addFiles = (files: FileList | null) => guard('جارٍ الإضافة…', async () => { if (!files?.length) return; const s = await ensure(); let n = thumbs.length; for (const f of Array.from(files)) { const r = await sendRaw<{ pages?: number; error?: string }>('POST', `scanner/sessions/${s}/pages`, f); if (r.status !== 200) throw new Error(r.data?.error ?? 'ملف غير مدعوم'); n = r.data.pages ?? n; } await refreshThumbs(s, n); });
+  const addBlobPage = async (b: Blob) => { const s2 = await ensure(); const r = await sendRaw<{ pages?: number; error?: string }>('POST', `scanner/sessions/${s2}/pages`, b); if (r.status !== 200) throw new Error(r.data?.error ?? 'صفحة غير صالحة'); await refreshThumbs(s2, r.data.pages ?? thumbs.length + 1); };
   const del = (i: number) => guard('', async () => { const r = await dms.del<{ pages: number }>(`scanner/sessions/${sid}/pages/${i}`); await refreshThumbs(sid!, r.pages); });
   const move = (i: number, to: number) => guard('', async () => { if (to < 0 || to >= thumbs.length) return; const order = thumbs.map((_, k) => k); [order[i], order[to]] = [order[to], order[i]]; await dms.post(`scanner/sessions/${sid}/reorder`, { order }); await refreshThumbs(sid!, thumbs.length); });
   const putPage = async (i: number, blob: Blob) => { const r = await sendRaw('PUT', `scanner/sessions/${sid}/pages/${i}`, blob); if (r.status !== 200) throw new Error('تعذر حفظ التعديل'); };
@@ -78,6 +109,8 @@ export function ScannerCenter({ onSaved }: { onSaved: () => void }) {
         </div>
         <div className="text-[11px] dms-muted mt-2">اسكنر متصل بجهاز آخر؟ امسح بالبرنامج المرفق مع الاسكنر ثم أضف الصور هنا، أو اضبط «مجلد مراقبة» من الإدارة لاستيراد المسح تلقائياً.</div>
       </div>
+
+      <BridgePanel busy={!!busy} onImage={addBlobPage} />
 
       {thumbs.length > 0 && <div className="dms-panel p-3">
         <div className="flex flex-wrap gap-2 mb-3"><b className="flex-1">{thumbs.length} صفحة</b><button className="dms-btn" onClick={() => void deskewAll()} disabled={!!busy}><Wand2 size={14} />تصحيح الميل</button><button className="dms-btn" onClick={() => void removeBlank()} disabled={!!busy}><Sparkles size={14} />حذف الصفحات الفارغة</button><button className="dms-btn dms-btn-danger" onClick={discard}>تجاهل الكل</button></div>

@@ -5,14 +5,44 @@ import { useToast } from '../../../context/ToastContext';
 import { CONF_LABELS, DmsDoc, INDEX_LABELS, dms, fetchBlob, fmtBytes, fmtDateTime, saveBlob, sendRaw } from './dmsApi';
 
 type Preview =
-  | { kind: 'raw'; as: 'pdf' | 'image' | 'audio' | 'video' } | { kind: 'html'; html: string } | { kind: 'text'; text: string }
+  | { kind: 'raw'; as: 'pdf' | 'image' | 'audio' | 'video' | 'pptx' } | { kind: 'html'; html: string } | { kind: 'text'; text: string }
   | { kind: 'sheets'; sheets: { name: string; rows: string[][]; truncated: boolean }[] } | { kind: 'slides'; slides: { label: string; text: string }[] }
   | { kind: 'zip'; entries: { name: string; size: number; dir: boolean; unsafe: boolean }[] } | { kind: 'none'; reason: string };
 interface Detail {
   document: DmsDoc & { confidentialityLabel: string }; versions: { version: number; size: number; name: string; note: string; created_by_name: string; created_at: string }[];
-  links: { id: string; target_type: string; target_id: string; label: string }[]; classification: { suggestion: any; confidence: number; status: string } | null; folderName: string; watermark: string | null; previewKind: string;
+  links: { id: string; target_type: string; target_id: string; label: string }[]; classification: { suggestion: any; confidence: number; status: string } | null; folderName: string; watermark: string | null; previewKind: string; hasSearchable?: boolean;
 }
 const LINK_LABELS: Record<string, string> = { citizen: 'مواطن', request: 'طلب', ministry: 'جهة', letter: 'خطاب', outgoing: 'صادر', incoming: 'وارد', recommendation: 'تزكية', report: 'تقرير', employee: 'موظف', chat: 'محادثة' };
+
+/** PowerPoint rendered locally in the browser (layout, images, shapes). Only the XML of the file is read: no macros or scripts run. Falls back to slide text. */
+function PptxView({ id, blobUrl }: { id: string; blobUrl: string }) {
+  const box = useRef<HTMLDivElement>(null); const [state, setState] = useState<'loading' | 'ok' | 'fallback'>('loading'); const [slides, setSlides] = useState<{ label: string; text: string }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const { init } = await import('pptx-preview'); const buf = await (await fetch(blobUrl)).arrayBuffer(); if (!alive || !box.current) return;
+        box.current.innerHTML = ''; const w = Math.max(320, Math.min(960, box.current.clientWidth - 16));
+        await init(box.current, { width: w, height: Math.round((w * 9) / 16) }).preview(buf);
+        if (!box.current.querySelector('.pptx-preview-slide-wrapper')) throw new Error('renderer drew no slides'); // some decks (e.g. several slide layouts) are not supported by the renderer
+        if (alive) setState('ok');
+      } catch (e) {
+        console.warn('pptx render failed, showing slide text', e);
+        const r = await dms.get<{ pages: { label: string; text: string }[] }>(`documents/${id}/pages`).catch(() => ({ pages: [] })); if (alive) { setSlides(r.pages); setState('fallback'); }
+      }
+    })();
+    return () => { alive = false; };
+  }, [id, blobUrl]);
+  return (<div className="p-2"><div ref={box} data-testid="pptx-render" style={{ display: state === 'fallback' ? 'none' : 'block' }} />{state === 'loading' && <div className="p-4 text-center dms-muted">جارٍ عرض الشرائح…</div>}
+    {state === 'fallback' && <div className="space-y-2"><div className="text-[11px] dms-muted">تعذر عرض التصميم، تُعرض نصوص الشرائح.</div>{slides.map((s) => <div key={s.label} className="dms-panel p-3"><span className="dms-chip">{s.label}</span><div className="text-[13px] whitespace-pre-wrap mt-1" dir="auto">{s.text}</div></div>)}</div>}</div>);
+}
+
+/** Video with an honest fallback: if this browser cannot decode the codec, say so and keep the download available. */
+function VideoView({ url, name }: { url: string; name: string }) {
+  const [bad, setBad] = useState(false);
+  return bad ? <div className="p-8 text-center dms-muted">هذا المتصفح لا يستطيع تشغيل ترميز الفيديو ({name}). نزّل الملف لتشغيله ببرنامج مناسب.</div>
+    : <video controls src={url} className="w-full max-h-full" onError={() => setBad(true)} />;
+}
 
 export function PreviewPane({ id, onClose, onChanged, onGoFolder }: { id: string; onClose: () => void; onChanged: () => void; onGoFolder: (id: string | null) => void }) {
   const { hasPermission: can } = useAuth();
@@ -60,8 +90,8 @@ export function PreviewPane({ id, onClose, onChanged, onGoFolder }: { id: string
     if (!preview || !d) return <div className="p-6 text-center dms-muted">جارٍ التحميل…</div>;
     switch (preview.kind) {
       case 'raw': if (!blobUrl) return <div className="p-6 text-center dms-muted">جارٍ تحميل الملف…</div>;
-        return preview.as === 'pdf' ? <iframe title={d.name} src={blobUrl} className="w-full h-full border-0 bg-white" /> : preview.as === 'image' ? <div className="p-2 flex justify-center"><img src={blobUrl} alt={d.name} className="max-w-full" /></div>
-          : preview.as === 'audio' ? <div className="p-6"><audio controls src={blobUrl} className="w-full" /></div> : <video controls src={blobUrl} className="w-full max-h-full" />;
+        return preview.as === 'pptx' ? <PptxView id={id} blobUrl={blobUrl} /> : preview.as === 'pdf' ? <iframe title={d.name} src={blobUrl} className="w-full h-full border-0 bg-white" /> : preview.as === 'image' ? <div className="p-2 flex justify-center"><img src={blobUrl} alt={d.name} className="max-w-full" /></div>
+          : preview.as === 'audio' ? <div className="p-6"><audio controls src={blobUrl} className="w-full" /></div> : <VideoView url={blobUrl} name={d.name} />;
       case 'html': return <iframe title={d.name} sandbox="" srcDoc={`<meta charset="utf-8"><style>body{font-family:Cairo,Tahoma,sans-serif;padding:16px;line-height:1.8;direction:rtl;background:#fff;color:#111}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}img{max-width:100%}</style>${preview.html}`} className="w-full h-full border-0 bg-white" />;
       case 'text': return <pre className="p-4 text-[13px] whitespace-pre-wrap break-words" dir="auto">{preview.text || '(لا يوجد نص)'}</pre>;
       case 'sheets': { const sh = preview.sheets[Math.min(sheet, preview.sheets.length - 1)]; return (
@@ -105,6 +135,7 @@ export function PreviewPane({ id, onClose, onChanged, onGoFolder }: { id: string
               {can('archive.edit') && <button className="dms-btn dms-btn-primary" disabled={locked} onClick={() => void save()}>حفظ البيانات</button>}
               {can('archive.edit') && !d.locked && <button className="dms-btn" onClick={() => void dms.post(`documents/${id}/lock`).then(() => { showToast('تم اعتماد المستند وقفله', 'success'); void load(); onChanged(); })}><Lock size={14} />اعتماد وقفل</button>}
               {d.locked && can('archive.admin') && <button className="dms-btn" onClick={() => void dms.post(`documents/${id}/unlock`).then(() => { void load(); onChanged(); })}><Unlock size={14} />فك القفل</button>}
+              {detail?.hasSearchable && can('archive.download') && <button className="dms-btn" onClick={() => void saveBlob(`documents/${id}/searchable`, `${d.name.replace(/\.pdf$/i, '')} (قابل للبحث).pdf`).catch((e) => showToast(e.message, 'error'))}>تنزيل نسخة قابلة للبحث (OCR)</button>}
               {can('archive.admin') && <button className="dms-btn" onClick={() => void dms.post('reindex', { documentId: id }).then(() => showToast('تمت جدولة إعادة الفهرسة', 'success'))}>إعادة فهرسة</button>}
             </div>
             {d.locked && <div className="text-[12px] dms-muted mt-2">المستند معتمد ومحمي من التعديل غير المصرح به.</div>}
