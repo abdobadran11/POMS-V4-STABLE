@@ -15,8 +15,9 @@ LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 mkdir -p "$OUT/screenshots"
 PIDS=()
 
+killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 cleanup() {
-  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
+  for p in "${PIDS[@]}"; do killtree "$p"; done
   "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1
   rm -rf "$WORK"
 }
@@ -54,7 +55,7 @@ wait $W || rc=1
 wait $A || rc=1
 
 # Restart the chat server: messages must survive, then restore a backup on this test database.
-kill "${PIDS[0]}" 2>/dev/null; sleep 2
+killtree "${PIDS[0]}"; sleep 2
 (cd "$APP" && exec env PORT=3227 HOST=0.0.0.0 NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT \
   SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=poms_chat OFFICE_STORAGE_DIR="$WORK/office-poms_chat" POMS_DISABLE_AUTOMATED_BACKUP=true \
   APP_URL=http://localhost:3227 npx tsx server.ts >"$WORK/server-3227b.log" 2>&1) &
