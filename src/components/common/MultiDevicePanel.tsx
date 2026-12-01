@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Monitor,
   Smartphone,
@@ -35,43 +35,26 @@ export function MultiDevicePanel() {
 
   const browserOriginUrl = window.location.origin;
   const [networkOriginUrl, setNetworkOriginUrl] = useState<string>('');
+  const networkOriginRef = useRef('');
   const originUrl = networkOriginUrl || browserOriginUrl;
   const portalOriginUrl = `${originUrl}/register`;
 
   const [selectedUrl, setSelectedUrl] = useState<string>(browserOriginUrl);
 
-  // Resolve the server LAN address when the app is opened through localhost.
+  // The QR code follows the server's REAL listening address: re-checked every 10 s, so a changed IP (Wi-Fi <-> Ethernet, DHCP) updates the code by itself.
+  // While LAN mode is off the code points at the address that will work once it is enabled and says so (no dead link is presented as working).
+  const [lanState, setLanState] = useState<{ mode: string; open: string | null; expected: string | null }>({ mode: 'isolated', open: null, expected: null });
   useEffect(() => {
-    const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(
-      window.location.hostname,
-    );
-
-    if (!isLocalHost) return;
-
     let active = true;
-
-    apiRequest<{ lanUrls?: Array<{ appUrl?: string }> }>(
-      '/api/system/network-info'
-    )
-      .then((data) => {
-        const lanUrl = data?.lanUrls?.find(
-          (item: { appUrl?: string }) => typeof item.appUrl === 'string',
-        )?.appUrl;
-
-        if (!active || !lanUrl) return;
-
-        setNetworkOriginUrl(lanUrl.replace(/\/$/, ''));
-        setSelectedUrl((current) =>
-          current === browserOriginUrl ? lanUrl.replace(/\/$/, '') : current,
-        );
-      })
-      .catch((error) => {
-        console.error('LAN address discovery failed:', error);
-      });
-
-    return () => {
-      active = false;
-    };
+    const poll = () => apiRequest<{ mode: string; interfaces?: Array<{ openUrl: string | null; httpUrl: string }> }>('/api/network/status')
+      .then((d) => {
+        if (!active) return; const ifc = d.interfaces?.find((i) => i.openUrl) ?? null; const first = d.interfaces?.[0] ?? null;
+        setLanState({ mode: d.mode, open: ifc?.openUrl ?? null, expected: first?.httpUrl ?? null });
+        const url = (ifc?.openUrl ?? '').replace(/\/$/, '');
+        setNetworkOriginUrl(url); setSelectedUrl((cur) => (!cur || cur === browserOriginUrl || cur === networkOriginRef.current || cur.startsWith('http') && /^https?:\/\/(\d+\.){3}\d+/.test(cur) ? (url || browserOriginUrl) : cur));
+        networkOriginRef.current = url;
+      }).catch(() => undefined);
+    void poll(); const t = window.setInterval(poll, 10000); return () => { active = false; window.clearInterval(t); };
   }, [browserOriginUrl]);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
@@ -332,6 +315,7 @@ export function MultiDevicePanel() {
             <span>افتح وثبّت مباشرة على هاتف أندرويد</span>
           </div>
 
+          {lanState.mode === 'isolated' && <div className="w-full rounded-lg bg-amber-50 text-amber-800 text-[11px] p-2 text-right" role="status" data-testid="lan-off-note">وضع الشبكة المحلية متوقف (الوضع الآمن الافتراضي)، لذلك لن يفتح الهاتف هذا الرابط. يفعّله المسؤول من الإعدادات ← الشبكة المحلية{lanState.expected ? ` ثم يعمل العنوان ${lanState.expected}` : ''}.</div>}
           {qrDataUrl ? (
             <div className="bg-white p-2.5 rounded-xl border border-slate-200">
               <img src={qrDataUrl} alt="رمز QR لفتح وتثبيت التطبيق على أندرويد" className="w-36 h-36" />

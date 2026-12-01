@@ -34,10 +34,11 @@ export function checkWav(b: Buffer, maxSeconds: number): WavInfo {
 
 let active = 0; const stats = { runs: 0, failures: 0, lastMs: 0, lastRssMb: 0, peakRssMb: 0, busy429: 0 };
 export const sttStats = () => ({ ...stats, active, load1: os.loadavg()[0], cpus: os.cpus().length, serverRssMb: Math.round(process.memoryUsage().rss / 1048576) });
+export const BASE_PROMPT_AR = 'هات الطلبات. وريني الشكاوى. افتح الأرشيف. الصادر والوارد. طلب رقم 123. المواطن أحمد محمد.';
 const PROMPT = { ar: 'هات طلبات وزارة الصحة. وريني الشكاوى. افتح الأرشيف. دور على خطاب وزارة التعليم. الصادر والوارد. المواطن أحمد محمد.', en: 'Show requests of the Ministry of Health. Open the archive.' } as Record<string, string>;
 
 /** Transcribes one WAV buffer. Throws Error('BUSY') when the concurrency limit is reached. The temp file is always removed. */
-export async function transcribe(wav: Buffer, o: { model: string; language: string; maxConcurrent: number; seconds?: number }): Promise<{ text: string; ms: number }> {
+export async function transcribe(wav: Buffer, o: { model: string; language: string; maxConcurrent: number; seconds?: number; prompt?: string }): Promise<{ text: string; ms: number }> {
   const bin = whisperBin(); const model = resolveModel(o.model); if (!bin || !model) throw new Error('UNAVAILABLE');
   if (active >= o.maxConcurrent) { stats.busy429++; throw new Error('BUSY'); }
   active++; const dir = path.join(os.tmpdir(), 'poms-voice'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const file = path.join(dir, `${crypto.randomUUID()}.wav`); const t0 = Date.now();
@@ -47,11 +48,11 @@ export async function transcribe(wav: Buffer, o: { model: string; language: stri
     const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, LD_LIBRARY_PATH: [path.join(path.dirname(bin), '..', 'src'), path.join(path.dirname(bin), '..', 'ggml', 'src'), path.dirname(bin)].join(':'), SystemRoot: process.env.SystemRoot, TEMP: dir }; // no SQL_*, no secrets
     // Whisper always encodes a 30 s window; for short commands the audio context is shortened (≈50 frames per second + 1 s margin), greedy decoding, no temperature fallback: several times faster on CPU.
     const ac = o.seconds && o.seconds < 25 ? String(Math.min(1500, Math.max(256, Math.round((o.seconds + 1) * 50)))) : '1500';
-    const args = ['-m', path.join(modelDir(), model), '-f', file, '-l', lang, '-t', threads, '-ac', ac, '-bs', '1', '-bo', '1', '-nf', '-nt', '-np', '--prompt', PROMPT[lang] ?? PROMPT.ar];
+    const args = ['-m', path.join(modelDir(), model), '-f', file, '-l', lang, '-t', threads, '-ac', ac, '-bs', '1', '-bo', '1', '-nf', '-nt', '-np', '--prompt', o.prompt ?? PROMPT[lang] ?? PROMPT.ar];
     const text = await new Promise<string>((resolve, reject) => {
       const p = spawn(bin, args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }); let out = ''; let peak = 0;
       const poll = setInterval(() => { try { const m = /VmHWM:\s+(\d+)/.exec(fs.readFileSync(`/proc/${p.pid}/status`, 'utf8')); if (m) peak = Math.max(peak, Number(m[1]) / 1024); } catch { /* not linux / exited */ } }, 150);
-      const kill = setTimeout(() => { p.kill('SIGKILL'); reject(new Error('TIMEOUT')); }, 90_000);
+      const kill = setTimeout(() => { p.kill('SIGKILL'); reject(new Error('TIMEOUT')); }, Number(process.env.POMS_STT_TIMEOUT_MS) || 90_000);
       p.stdout.on('data', (d) => { out += d; if (out.length > 20000) out = out.slice(0, 20000); }); p.stderr.resume();
       p.on('error', (e) => { clearInterval(poll); clearTimeout(kill); reject(e); });
       p.on('close', (code) => { clearInterval(poll); clearTimeout(kill); stats.lastRssMb = Math.round(peak); stats.peakRssMb = Math.max(stats.peakRssMb, Math.round(peak)); code === 0 ? resolve(out) : reject(new Error('FAILED')); });

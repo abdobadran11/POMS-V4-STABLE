@@ -56,9 +56,12 @@ try {
   // voice disabled (default): typed search remains, mic explains why
   await page.goto(BASE + '/#dashboard'); await page.reload(); await bar(page).waitFor();
   await page.waitForFunction(() => /الإدارة/.test(document.querySelector('[data-testid=gs-mic]')?.getAttribute('title') ?? ''), null, { timeout: 8000 }).catch(() => undefined);
-  check('voice disabled by the administrator: mic button is disabled with a reason, typing still works', await page.getByTestId('gs-mic').first().isDisabled() && /الإدارة/.test((await page.getByTestId('gs-mic').first().getAttribute('title')) ?? ''));
+  await page.getByTestId('gs-mic').first().click(); await page.waitForSelector('[data-testid=gs-verr]', { timeout: 8000 });
+  check('voice disabled by the administrator: the mic button stays clickable and explains why in Arabic (no dead grey button)', !(await page.getByTestId('gs-mic').first().isDisabled()) && (await page.getByTestId('gs-mic').first().getAttribute('data-unavailable')) === 'true' && /متوقف من الإدارة/.test(await page.innerText('[data-testid=gs-verr]')), await page.innerText('[data-testid=gs-verr]'));
+  check('the explanation offers a button to the voice settings and typing still works', await page.getByTestId('gs-voice-settings').isVisible() && await bar(page).isEnabled());
+  await page.getByTestId('gs-voice-settings').click(); await page.waitForSelector('[aria-label="إعدادات البحث"]', { timeout: 8000 }); check('the button opens the search/voice settings page', true);
   await api('PUT', '/api/search/settings', { voiceEnabled: true, model: 'ggml-base-q5_1.bin', language: 'ar', maxSeconds: 12 }, token);
-  await page.reload(); await bar(page).waitFor(); await page.waitForFunction(() => document.querySelector('[data-testid=gs-mic]') && !document.querySelector('[data-testid=gs-mic]').disabled, null, { timeout: 8000 });
+  await page.reload(); await bar(page).waitFor(); await page.waitForFunction(() => document.querySelector('[data-testid=gs-mic]') && !document.querySelector('[data-testid=gs-mic]').disabled && !document.querySelector('[data-testid=gs-mic]').hasAttribute('data-unavailable'), null, { timeout: 8000 });
   const startAt = Date.now(); const posts = []; page.on('request', (r) => { if (r.url().includes('/api/voice/transcribe')) posts.push(r.url()); });
   await page.getByTestId('gs-mic').first().click(); await page.waitForSelector('.gs-pulse', { timeout: 6000 });
   check('recording shows a visible indicator with a timer and stop/cancel buttons', /جارٍ التسجيل/.test(await page.innerText('.gs-voice')) && await page.getByRole('button', { name: /إيقاف/ }).count() === 1 && await page.getByRole('button', { name: 'إلغاء' }).count() === 1); await shot(page, 'gs-recording.png');
@@ -75,7 +78,7 @@ try {
 
   // microphone permission denied → clear message, typed search still available
   const D = await mkCtx(await chromium.launch({ channel: 'chrome', headless: true, args: [...baseArgs, '--deny-permission-prompts'] }), {}); /* Chrome flag: prompts are answered with Block */ await api('PUT', '/api/search/settings', { voiceEnabled: true }, token);
-  await login(D.page); await D.page.goto(BASE + '/#dashboard'); await D.page.reload(); await bar(D.page).waitFor(); await D.page.waitForFunction(() => document.querySelector('[data-testid=gs-mic]') && !document.querySelector('[data-testid=gs-mic]').disabled, null, { timeout: 8000 });
+  await login(D.page); await D.page.goto(BASE + '/#dashboard'); await D.page.reload(); await bar(D.page).waitFor(); await D.page.waitForFunction(() => document.querySelector('[data-testid=gs-mic]') && !document.querySelector('[data-testid=gs-mic]').disabled && !document.querySelector('[data-testid=gs-mic]').hasAttribute('data-unavailable'), null, { timeout: 8000 });
   await D.page.getByTestId('gs-mic').first().click(); await D.page.waitForSelector('.gs-err', { timeout: 8000 }); check('microphone permission denied → clear Arabic message, typed search remains usable', /إذن الميكروفون|تعذر تشغيل الميكروفون/.test(await D.page.innerText('.gs-err')) && await bar(D.page).isEnabled(), await D.page.innerText('.gs-err')); await api('PUT', '/api/search/settings', { voiceEnabled: false }, token); await D.ctx.close();
 
   // phone + tablet
@@ -93,9 +96,10 @@ if (process.env.HTTPS_BASE && process.env.HTTP_LAN_BASE) {
   try {
     await api('PUT', '/api/search/settings', { voiceEnabled: true }, token);
     const H = await mkCtx(b2); await login(H.page, process.env.HTTP_LAN_BASE); await H.page.goto(process.env.HTTP_LAN_BASE + '/#dashboard'); await H.page.reload(); await bar(H.page).waitFor({ timeout: 15000 });
-    check('LAN over plain HTTP is NOT a secure context: mic disabled with an explanation (HTTPS needed)', !(await H.page.evaluate(() => window.isSecureContext)) && await H.page.getByTestId('gs-mic').first().isDisabled() && /HTTPS/.test((await H.page.getByTestId('gs-mic').first().getAttribute('title')) ?? ''));
+    await H.page.getByTestId('gs-mic').first().click(); await H.page.waitForSelector('[data-testid=gs-verr]', { timeout: 8000 });
+    check('LAN over plain HTTP is NOT a secure context: mic explains in Arabic that HTTPS is needed (browser protection untouched)', !(await H.page.evaluate(() => window.isSecureContext)) && /https/i.test(await H.page.innerText('[data-testid=gs-verr]')) && (await H.page.getByTestId('gs-mic').first().getAttribute('data-unavailable')) === 'true', await H.page.innerText('[data-testid=gs-verr]'));
     await H.ctx.close();
-    const S2 = await mkCtx(b2); await login(S2.page, process.env.HTTPS_BASE); await S2.page.goto(process.env.HTTPS_BASE + '/#dashboard'); await S2.page.reload(); await bar(S2.page).waitFor({ timeout: 15000 }); await S2.page.waitForFunction(() => !document.querySelector('[data-testid=gs-mic]').disabled, null, { timeout: 8000 });
+    const S2 = await mkCtx(b2); await login(S2.page, process.env.HTTPS_BASE); await S2.page.goto(process.env.HTTPS_BASE + '/#dashboard'); await S2.page.reload(); await bar(S2.page).waitFor({ timeout: 15000 }); await S2.page.waitForFunction(() => !document.querySelector('[data-testid=gs-mic]').disabled && !document.querySelector('[data-testid=gs-mic]').hasAttribute('data-unavailable'), null, { timeout: 8000 });
     check('LAN over HTTPS (local CA) is a secure context and the microphone is available', await S2.page.evaluate(() => window.isSecureContext) && await S2.page.getByTestId('gs-mic').first().isEnabled());
     await S2.page.getByTestId('gs-mic').first().click(); await S2.page.waitForSelector('.gs-pulse', { timeout: 6000 }); check('recording works over HTTPS from the LAN address', true); await S2.page.getByRole('button', { name: 'إلغاء' }).click(); await S2.ctx.close();
     await api('PUT', '/api/search/settings', { voiceEnabled: false }, token);

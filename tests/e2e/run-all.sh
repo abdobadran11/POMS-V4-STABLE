@@ -17,7 +17,7 @@ PIDS=()
 
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 # test servers are killed by process tree AND by listening port (only processes started from this worktree), so none can outlive a run
-kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3233 3234 3443; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
+kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3233 3234 3235 3443 3578; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
 cleanup() {
   kill_ports
   for p in "${PIDS[@]}"; do killtree "$p"; done
@@ -85,8 +85,12 @@ if command -v google-chrome >/dev/null; then
   node "$E2E/ui-test.mjs" http://localhost:3227 "$OUT/screenshots" "$WORK/chat-state.json" > "$OUT/ui.txt" 2>&1 || rc=1
 fi
 
-for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu search pw-search; do
-  [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
+npx tsx "$E2E/test-post.mts" > "$OUT/post.txt" 2>&1 || rc=1                      # voice text clean-up (numbers, ministries, names untouched)
+bash "$E2E/run-network.sh" "$OUT/network-run" > "$OUT/network-run.log" 2>&1 || rc=1 # LAN mode API + Chrome (own throwaway cluster)
+cp -f "$OUT/network-run/network.txt" "$OUT/network.txt" 2>/dev/null; cp -f "$OUT/network-run/pw-network.txt" "$OUT/pw-network.txt" 2>/dev/null
+
+for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu search pw-search post network pw-network; do
+  [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "results: $OUT"
 exit $rc

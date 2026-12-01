@@ -5,8 +5,21 @@ import type { ChatContext } from '../chat.ts';
 import { hasPermission } from '../rbac.ts';
 import { getSearchSettings, rateLimited } from '../search/routes.ts';
 import type { Emp } from '../dms/store.ts';
-import { checkWav, listModels, modelDir, resolveModel, sttStats, transcribe, whisperBin } from './stt.ts';
+import { q } from '../dms/store.ts';
+import { postProcess } from './post.ts';
+import { BASE_PROMPT_AR, checkWav, listModels, modelDir, resolveModel, sttStats, transcribe, whisperBin } from './stt.ts';
 
+// Local context for the recogniser: the office's own vocabulary (most-used ministries) and the full ministry list for snapping. Cached for 5 minutes; names of citizens are never included.
+let ctxCache: { at: number; prompt: string; ministries: string[] } | null = null;
+async function voiceContext() {
+  if (ctxCache && Date.now() - ctxCache.at < 300000) return ctxCache;
+  let top: string[] = []; let all: string[] = [];
+  try { top = (await q<{ n: string }>(`SELECT ministry_name AS n FROM requests WHERE coalesce(ministry_name,'') <> '' GROUP BY 1 ORDER BY count(*) DESC LIMIT 6`)).map((r) => r.n); } catch { /* table may be empty */ }
+  try { all = (await q<{ name: string }>('SELECT name FROM ministries ORDER BY name LIMIT 600')).map((r) => r.name); } catch { /* none */ }
+  if (top.length < 4) top = [...top, ...all.filter((n) => !top.includes(n))].slice(0, 6);
+  const prompt = `${BASE_PROMPT_AR} ${top.join('. ')}.`.slice(0, 330);
+  ctxCache = { at: Date.now(), prompt, ministries: all }; return ctxCache;
+}
 export function registerVoiceRoutes(app: Express, ctx: ChatContext) {
   const { requireAuth, requirePerm } = ctx;
   const ah = (fn: (req: any, res: Response) => Promise<unknown>) => ctx.asyncHandler(async (req, res) => { await fn(req, res); });
@@ -21,7 +34,8 @@ export function registerVoiceRoutes(app: Express, ctx: ChatContext) {
     if (rateLimited(emp(req).uid, 'voice', st.rate_per_min)) return res.status(429).json({ error: 'طلبات صوتية كثيرة، انتظر قليلاً.' });
     const wav = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0); const info = checkWav(wav, st.max_seconds);
     if (!info.ok) return res.status(400).json({ error: info.error });
-    try { const r = await transcribe(wav, { model: st.model, language: st.language, maxConcurrent: st.max_concurrent, seconds: info.seconds }); res.json({ text: r.text, ms: r.ms, seconds: Math.round(info.seconds * 10) / 10 }); }
+    try { const vc = await voiceContext(); const useCtx = st.language !== 'en'; const r = await transcribe(wav, { model: st.model, language: st.language, maxConcurrent: st.max_concurrent, seconds: info.seconds, prompt: useCtx ? vc.prompt : undefined });
+      const pp = postProcess(r.text, { ministries: vc.ministries, prompt: useCtx ? vc.prompt : undefined }); res.json({ text: pp.text, raw: pp.raw, changes: pp.changes, ms: r.ms, seconds: Math.round(info.seconds * 10) / 10 }); }
     catch (e: any) {
       const m = e?.message; if (m === 'BUSY') return res.status(429).json({ error: 'محرك الصوت مشغول، حاول بعد لحظات أو اكتب بحثك.' });
       if (m === 'UNAVAILABLE') return res.status(503).json({ error: 'محرك التعرف على الصوت أو النموذج غير مثبت. استخدم البحث الكتابي.' });

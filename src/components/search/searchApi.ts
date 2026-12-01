@@ -15,7 +15,7 @@ export const searchApi = {
   search: (o: Parameters<typeof buildQuery>[0], signal?: AbortSignal) => apiRequest<SearchResponse>(`/api/search?${buildQuery(o)}`, { signal }),
   interpret: (text: string) => apiRequest<Interpretation>('/api/search/interpret', { method: 'POST', body: JSON.stringify({ text }) }),
   voiceStatus: () => apiRequest<{ enabled: boolean; available: boolean; maxSeconds: number; reason: string | null }>('/api/voice/status'),
-  async transcribe(wav: Blob): Promise<{ text: string }> {
+  async transcribe(wav: Blob): Promise<{ text: string; raw?: string; changes?: string[] }> {
     const h: Record<string, string> = { 'Content-Type': 'audio/wav', 'X-Requested-With': 'XMLHttpRequest' }; const t = getMemoryAuthToken(); if (t) h.Authorization = `Bearer ${t}`;
     const r = await fetch(resolveApiUrl('/api/voice/transcribe'), { method: 'POST', headers: h, body: wav, credentials: getServerBaseUrl() ? 'include' : 'same-origin' });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'تعذر التعرف على الصوت'); return j;

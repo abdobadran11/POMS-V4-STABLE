@@ -115,7 +115,7 @@ if (wav) {
   check('over-long recordings are refused (limit from settings)', (await api('POST', '/api/voice/transcribe', wav, admin)).status === 400);
   check('non-WAV / garbage audio is refused', (await api('POST', '/api/voice/transcribe', Buffer.from('not audio at all, definitely longer than forty four bytes of text'), admin)).status === 400);
   const burst = await Promise.all([1, 2, 3].map(() => api('POST', '/api/voice/transcribe', cut(wav, 4), admin))); check('concurrency limit: surplus requests get 429 (engine busy), not an overload', burst.some((x) => x.status === 429) && burst.some((x) => x.status === 200), burst.map((x) => x.status));
-  check('voice sends text only: nothing but text/ms/seconds returned', Object.keys(tr.data).sort().join() === 'ms,seconds,text');
+  check('voice sends text only: only text, the raw text, the clean-up notes and timings are returned (never audio)', Object.keys(tr.data).sort().join() === 'changes,ms,raw,seconds,text');
   const adm = (await api('GET', '/api/voice/admin', undefined, admin)).data; check('admin screen data: model status/size and resource use', adm.engine && adm.models.length >= 1 && adm.stats.runs >= 1 && adm.stats.peakRssMb > 0 && (await api('GET', '/api/voice/admin', undefined, clerk)).status === 403, adm.stats);
   await api('PUT', '/api/search/settings', { voiceEnabled: false }, admin);
 } else console.log('SKIP voice tests: no samples directory');
