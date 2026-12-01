@@ -165,7 +165,7 @@ const pv = async (k) => (await api('GET', `/api/dms/documents/${F[k].id}/preview
 check('preview: DOCX → safe HTML', (await pv('docx'))?.kind === 'html' && !/<script/i.test((await pv('docx')).html));
 check('preview: XLSX → sheets', (await pv('xlsx'))?.sheets?.length === 2 && (await pv('xlsx')).sheets[0].rows[1][0] === 'أحمد');
 check('preview: PDF → inline raw', (await pv('pdf'))?.as === 'pdf');
-check('preview: PPTX → slides text', (await pv('pptx'))?.slides?.length === 2);
+check('preview: PPTX → original file for design rendering in the browser (+ slide text via /pages)', (await pv('pptx'))?.as === 'pptx' && (await api('GET', `/api/dms/documents/${F.pptx.id}/pages`, undefined, editor)).data.pages.length === 2);
 check('preview: ZIP → listing flags unsafe names', (await pv('zip'))?.entries?.some((e) => e.unsafe));
 check('preview: EML/ODT → text', (await pv('eml'))?.kind === 'text' && (await pv('odt'))?.kind === 'text');
 check('preview: unsupported audio is raw, rar says unavailable', (await pv('mp3'))?.as === 'audio' && (await pv('rar'))?.kind === 'none');
