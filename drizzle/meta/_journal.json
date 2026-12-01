@@ -43,6 +43,13 @@
       "when": 1795997044759,
       "tag": "0005_messenger",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796100000000,
+      "tag": "0006_smart_archive",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,8 @@ import express from 'express';
 import type http from 'node:http';
 import { attachChatRealtime, registerChatRoutes, type ChatContext } from './chat.ts';
 import { registerDashboardRoutes } from './dashboard.ts';
+import { registerDmsRoutes } from './dms/routes.ts';
+import { archiveGenerated, letterToDocx } from './dms/auto.ts';
 import type { Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -4369,6 +4371,15 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
+      // Smart Archive: the approved letter is archived automatically (final, locked, linked to its request and ministry).
+      void (async () => {
+        const ministry = docItem.ministryName ? (await db.select().from(ministries).where(eq(ministries.name, docItem.ministryName)).limit(1))[0] : undefined;
+        await archiveGenerated({
+          fileName: `خطاب ${docItem.referenceNumber.replace(/[\\/]/g, '-')}.docx`, buffer: await letterToDocx({ title: docItem.title, ref: docItem.referenceNumber, body: docItem.renderedContent, officeTitle: docItem.officeTitle, deputyName: docItem.deputyName, signatureTitle: docItem.signatureTitle, footer: docItem.footerText }),
+          emp: { uid: emp.uid, fullName: emp.fullName }, section: 'letters', title: docItem.title, docType: 'خطاب رسمي', category: 'خطاب صادر', ministryId: ministry?.id ?? null, dedupe: { type: 'letter', id: docItem.id },
+          links: [{ type: 'letter', id: docItem.id, label: docItem.referenceNumber }, ...(docItem.requestId ? [{ type: 'request', id: docItem.requestId, label: docItem.requestNumber }] : []), ...(ministry ? [{ type: 'ministry', id: ministry.id, label: ministry.name }] : []), { type: 'outgoing', id: docItem.referenceNumber, label: docItem.referenceNumber }],
+        });
+      })();
       void syncLocalOfficeMirrorFromPg();
       res.json({
         printedDoc: { ...docItem, createdAt: docItem.createdAt.toISOString(), updatedAt: docItem.updatedAt.toISOString() },
@@ -5531,6 +5542,7 @@ export function createPomsApp() {
   };
   registerChatRoutes(app, chatCtx);
   registerDashboardRoutes(app, chatCtx);
+  registerDmsRoutes(app, chatCtx);
   const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

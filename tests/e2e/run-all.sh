@@ -47,10 +47,13 @@ rc=0
 start_server 3227 poms_chat 0.0.0.0
 start_server 3228 poms_wa 127.0.0.1
 start_server 3229 poms_auth 0.0.0.0 POMS_SETUP_LOCAL_ONLY=true
+start_server 3230 poms_dms 127.0.0.1
 
 python3 -I "$E2E/test-whatsapp.py" http://127.0.0.1:3228 > "$OUT/whatsapp.txt" 2>&1 & W=$!
 python3 -I "$E2E/test-auth.py" http://127.0.0.1:3229 "${LAN_IP:+http://$LAN_IP:3229}" > "$OUT/auth.txt" 2>&1 & A=$!
 node "$E2E/test-chat.mjs" http://127.0.0.1:3227 "$WORK/chat-state.json" main "$WORK/office-poms_chat" > "$OUT/chat.txt" 2>&1 || rc=1
+node "$E2E/test-archive.mjs" http://127.0.0.1:3230 "$WORK/office-poms_dms" "$WORK/archive-fixtures" "$WORK/archive-state.json" > "$OUT/archive.txt" 2>&1 || rc=1
+if command -v google-chrome >/dev/null && [[ -f "$WORK/archive-state.json" ]]; then node "$E2E/ui-archive.mjs" http://localhost:3230 "$OUT/screenshots" "$WORK/archive-state.json" > "$OUT/ui-archive.txt" 2>&1 || rc=1; fi
 wait $W || rc=1
 wait $A || rc=1
 
@@ -66,7 +69,7 @@ if command -v google-chrome >/dev/null; then
   node "$E2E/ui-test.mjs" http://localhost:3227 "$OUT/screenshots" "$WORK/chat-state.json" > "$OUT/ui.txt" 2>&1 || rc=1
 fi
 
-for f in whatsapp auth chat chat-restart ui; do
+for f in whatsapp auth chat chat-restart ui archive ui-archive; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "results: $OUT"
