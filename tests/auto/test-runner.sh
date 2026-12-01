@@ -9,7 +9,6 @@ git clone -q --bare "$APP" "$T/origin.git"; git clone -q -b develop "$T/origin.g
 cd "$POMS_DEV_HOME/develop"; git config user.name tester; git config user.email t@example.com
 # the clone's develop gets the tools under test (they live on the feature branch until it is merged)
 HEAD_REF="$(git -C "$APP" rev-parse HEAD)"; git fetch -q "$APP" "$HEAD_REF"; git merge -q --no-edit FETCH_HEAD >/dev/null 2>&1 || git checkout -q FETCH_HEAD -- tools tests docs; git add -A; git commit -qm "test base" 2>/dev/null; git push -q origin develop
-ln -s "$APP/node_modules" "$POMS_DEV_HOME/develop/node_modules" 2>/dev/null || true
 export POMS_TASKS="$T/tasks.json"; A="$POMS_DEV_HOME/auto"
 run() { node "$POMS_DEV_HOME/develop/tools/auto/runner.mjs" > "$T/out.txt" 2>&1; echo $?; }
 st() { node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const t=s.tasks[process.argv[2]];console.log(t?t.status+"|"+t.attempts+"|"+(t.reason||""):"none")' "$A/state.json" "$1"; }
@@ -48,6 +47,7 @@ task '{"id":"t-budget","title":"x","approved":true,"files":["docs/b.md"],"prompt
 node -e 'const f=process.env.POMS_TASKS;const j=JSON.parse(require("fs").readFileSync(f));j.limits.maxTokens=1000;j.executor={cmd:"echo b > docs/b.md"};require("fs").writeFileSync(f,JSON.stringify(j))'; run >/dev/null; r="$(st t-budget)"; [[ "$r" == none* || "$r" == *budget* || "$r" == stopped* ]] && ok "token budget exhausted: no new task is started" || bad "budget" "$r"
 # 12. pause / resume / stop
 rm -f "$A/state.json"; task '{"id":"t-pause","title":"slow","approved":true,"files":["docs/p.md"],"steps":["sleep 6","echo p > docs/p.md"],"check":"quick","merge":false}'
-node "$POMS_DEV_HOME/develop/tools/auto/runner.mjs" > "$T/out2.txt" 2>&1 & RP=$!; sleep 20; touch "$A/PAUSE"; sleep 12; grep -q "paused" "$T/out2.txt" && ok "pause is honoured between phases" || bad "pause" "$(tail -3 "$T/out2.txt")"
+node "$POMS_DEV_HOME/develop/tools/auto/runner.mjs" > "$T/out2.txt" 2>&1 & RP=$!; sleep 5; touch "$A/PAUSE"; for _ in $(seq 1 60); do grep -q " paused" "$T/out2.txt" && break; sleep 2; done; grep -q " paused" "$T/out2.txt" && ok "pause is honoured between phases" || bad "pause" "$(tail -3 "$T/out2.txt")"
 rm -f "$A/PAUSE"; wait $RP; r="$(st t-pause)"; [[ "$r" == done* ]] && ok "resume continues the paused task to completion" || bad "resume" "$r"
-echo; echo "$pass passed, $fail failed"; exit $fail
+echo; [[ $fail -gt 0 ]] && { echo "--- runner.log (tail)"; tail -25 "$A/runner.log"; }
+echo "$pass passed, $fail failed"; exit $fail

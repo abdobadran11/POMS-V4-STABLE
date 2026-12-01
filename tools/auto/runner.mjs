@@ -48,7 +48,12 @@ function inspectDiff(wt, task) { // everything the task changed (committed or no
   if (deleted.length > L.maxDeletedFiles) return `too many deleted files (${deleted.length})`;
   const bad = files.find((f) => FORBIDDEN.some((r) => r.test(f))); if (bad) return `forbidden path changed: ${bad}`;
   if (task.files?.length) { const res = task.files.map(globToRe); const out = files.find((f) => !res.some((r) => r.test(f))); if (out) return `file outside the approved scope: ${out}`; }
-  const text = git(wt, 'diff', 'origin/develop'); if (SECRET.test(text)) return 'secret-looking text in the diff (security stop)';
+  // files the task created that git ignores (like .env) never reach a commit, but creating them is still a red flag
+  const ignored = git(wt, 'ls-files', '--others', '-i', '--exclude-standard', '--directory').split('\n').filter((f) => f && !f.endsWith('/'));
+  const badIgnored = ignored.find((f) => FORBIDDEN.some((r) => r.test(f))); if (badIgnored) return `forbidden file created: ${badIgnored}`;
+  // new (untracked) files are not part of `git diff`: scan their content too
+  const fresh = git(wt, 'ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean).map((f) => { try { const b = fs.readFileSync(path.join(wt, f)); return b.length < 2e6 ? b.toString('utf8') : ''; } catch { return ''; } }).join('\n');
+  const text = git(wt, 'diff', 'origin/develop') + '\n' + fresh; if (SECRET.test(text)) return 'secret-looking text in the diff (security stop)';
   return { files };
 }
 const docsOnly = (files) => files.length > 0 && files.every((f) => /^docs\//.test(f) || /\.md$/.test(f));
@@ -61,7 +66,7 @@ async function runTask(task) {
   const fail = (why, st = 'failed') => { t.status = st; t.reason = why; t.finishedAt = now(); save(); release(id); log(`${id}: ${st} — ${why}`); report(id); return false; };
   try {
     if (t.phase === 'prepare') {
-      if (!fs.existsSync(wt)) { const r = await sh(`git -C "${DEV}/develop" fetch -q origin && git -C "${DEV}/develop" worktree add -q -b "${branch}" "${wt}" origin/develop && cd "${wt}" && npm ci --silent`, { timeoutMs: 600000 }); if (r.code) return fail(`worktree setup failed: ${r.out.slice(-300)}`); }
+      if (!fs.existsSync(wt)) { const r = await sh(`git -C "${DEV}/develop" fetch -q origin && git -C "${DEV}/develop" worktree add -q -b "${branch}" "${wt}" origin/develop && cd "${wt}" && npm ci --silent`, { timeoutMs: 600000 }); if (r.code) return fail(`worktree setup failed (exit ${r.code}): ${r.out.slice(-300)}`); }
       t.phase = 'execute'; save();
     }
     while (t.phase === 'execute') {
