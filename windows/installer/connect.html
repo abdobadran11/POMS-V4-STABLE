@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الاتصال بخادم POMS V4</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", Tahoma, sans-serif; background: #f1f5f9; color: #0f172a; display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+  .box { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 28px; width: min(440px, 92vw); }
+  h1 { font-size: 19px; color: #0f2c59; margin: 0 0 6px; }
+  p { color: #475569; font-size: 14px; line-height: 1.8; }
+  input { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 16px; border: 1px solid #cbd5e1; border-radius: 8px; direction: ltr; }
+  button { margin-top: 10px; width: 100%; padding: 11px; font-size: 15px; font-weight: bold; border: 0; border-radius: 8px; cursor: pointer; }
+  .test { background: #e2e8f0; color: #0f172a; }
+  .open { background: #0f2c59; color: #fff; }
+  #status { min-height: 22px; font-size: 14px; margin-top: 10px; }
+  .ok { color: #047857; } .bad { color: #b91c1c; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>الاتصال بخادم نظام مكتب النائب محمد كليب</h1>
+  <p>اكتب عنوان الكمبيوتر الرئيسي (الخادم) كما يظهر في «عناوين الاتصال» عليه، مثل <b dir="ltr">192.168.1.10</b>.</p>
+  <input id="addr" placeholder="192.168.1.10" autocomplete="off">
+  <button class="test" id="test">اختبار الاتصال</button>
+  <button class="open" id="open">فتح النظام</button>
+  <div id="status"></div>
+</div>
+<script>
+  // Offline helper for staff computers: checks that the office server answers, then opens it.
+  var input = document.getElementById('addr');
+  var statusEl = document.getElementById('status');
+  var saved = '';
+  try { saved = localStorage.getItem('poms_server') || ''; } catch (e) {}
+  var fromQuery = new URLSearchParams(location.search).get('server') || '';
+  input.value = fromQuery || saved;
+  function normalize(v) {
+    v = (v || '').trim().replace(/\/+$/, '');
+    if (!v) return '';
+    if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
+    try { var u = new URL(v); if (!u.port && u.protocol === 'http:') u.port = '3000'; return u.origin; } catch (e) { return ''; }
+  }
+  function show(text, ok) { statusEl.textContent = text; statusEl.className = ok ? 'ok' : 'bad'; }
+  async function test() {
+    var url = normalize(input.value);
+    if (!url) { show('العنوان غير صالح.', false); return null; }
+    show('جارٍ الاختبار...', true);
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 5000);
+    try {
+      // no-cors: the answer is opaque, but reaching the server at all proves the address works.
+      await fetch(url + '/api/health', { mode: 'no-cors', signal: ctrl.signal, cache: 'no-store' });
+      clearTimeout(timer);
+      try { localStorage.setItem('poms_server', url); } catch (e) {}
+      show('تم الاتصال بالخادم بنجاح: ' + url, true);
+      return url;
+    } catch (e) {
+      clearTimeout(timer);
+      show('تعذر الوصول إلى ' + url + ' — تأكد أن الخادم يعمل وأن الجهازين على نفس الشبكة.', false);
+      return null;
+    }
+  }
+  document.getElementById('test').onclick = test;
+  document.getElementById('open').onclick = async function () { var url = await test(); if (url) location.href = url; };
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('open').click(); });
+</script>
+</body>
+</html>

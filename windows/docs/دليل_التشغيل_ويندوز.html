@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دليل تشغيل POMS V4 على ويندوز</title>
+<style>
+  :root { --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --bg:#f8fafc; --card:#fff; --accent:#1e3a8a; --warn:#b45309; --ok:#047857; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.8 "Segoe UI", Tahoma, Arial, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; color: var(--accent); }
+  h2 { font-size: 21px; margin: 36px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 17px; margin: 22px 0 6px; }
+  p.lead { color: var(--muted); margin-top: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 12px 0; }
+  .warn { border-inline-start: 4px solid var(--warn); }
+  .ok { border-inline-start: 4px solid var(--ok); }
+  code, .path { font-family: Consolas, "Courier New", monospace; background: #eef2f7; padding: 1px 6px; border-radius: 4px; direction: ltr; unicode-bidi: embed; }
+  ol li, ul li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: start; vertical-align: top; }
+  th { background: #f1f5f9; }
+</style>
+</head>
+<body>
+<main>
+  <h1>دليل تشغيل نظام POMS V4 على ويندوز</h1>
+  <p class="lead">النظام بيشتغل على جهاز رئيسي واحد في المكتب. باقي الأجهزة والموبايلات بتفتحه من المتصفح، سواء على شبكة المكتب أو من الإنترنت.</p>
+
+  <h2>١. التثبيت</h2>
+  <ol>
+    <li>شغّل <code>POMS-V4-Setup-x64.exe</code> على الجهاز الرئيسي، ووافق على صلاحيات المدير.</li>
+    <li>سيب مكان التثبيت زي ما هو (<span class="path">C:\POMS</span>) واضغط تثبيت. الإعداد بياخد دقيقة أو اتنين.</li>
+    <li>في الآخر اضغط «فتح النظام في المتصفح»، وأنشئ <b>حساب مدير النظام</b> من الجهاز ده.</li>
+  </ol>
+  <div class="card ok">مش محتاج إنترنت خالص وقت التثبيت. كل اللي النظام محتاجه موجود جوه ملف المثبّت.</div>
+  <div class="card warn">لو المثبّت ظهّر رسالة خطأ، افتح مجلد <span class="path">C:\POMS\logs</span> وابعت آخر ملف <code>install-….log</code> للدعم الفني.</div>
+
+  <h2>٢. فتح النظام</h2>
+  <table>
+    <tr><th>من فين</th><th>العنوان</th></tr>
+    <tr><td>الجهاز الرئيسي</td><td>أيقونة «نظام مكتب النائب محمد كليب» (صورة النائب) على سطح المكتب، أو <code>http://localhost:3000</code></td></tr>
+    <tr><td>أجهزة وموبايلات على نفس الشبكة</td><td><code>http://IP-الجهاز-الرئيسي:3000</code>. العنوان وكود QR بيظهروا في «عناوين الاتصال للموظفين» في قائمة ابدأ. وعلى كمبيوتر الموظف: ثبّت نفس الملف واختار «جهاز موظف».</td></tr>
+    <tr><td>من بره المكتب (إنترنت)</td><td>بعد تفعيل الدخول من الإنترنت (البند ٤)</td></tr>
+  </table>
+  <div class="card warn">لو الأجهزة التانية مش عارفة توصل للنظام: من إعدادات ويندوز خلّي نوع شبكة الواي فاي <b>Private</b> مش Public، لأن الجدار الناري بيسمح للشبكات الخاصة بس.</div>
+
+  <h2>٣. لوحة التحكم</h2>
+  <p>من قائمة ابدأ ← <b>POMS V4</b> ← <b>لوحة التحكم</b>. منها تقدر:</p>
+  <ul>
+    <li>تشوف حالة الخدمات وعناوين الدخول.</li>
+    <li>تشغّل النظام أو توقفه أو تعيد تشغيله.</li>
+    <li>تاخد نسخة احتياطية من قاعدة البيانات حالًا.</li>
+    <li>تفعّل الدخول من الإنترنت أو تقفله.</li>
+    <li>تفتح مجلد السجلات.</li>
+  </ul>
+  <p>النظام بيشتغل لوحده مع تشغيل الويندوز، حتى من غير ما حد يسجّل دخول على الجهاز.</p>
+
+  <h2>٤. الدخول من الإنترنت (أون لاين)</h2>
+  <p>بيستخدم Cloudflare Tunnel، فمش محتاج تفتح منافذ في الراوتر ولا IP ثابت. لو النت قطع، النظام بيفضل شغال عادي جوه المكتب. وأول ما النت يرجع، الدخول من بره بيرجع لوحده.</p>
+  <div class="card warn">لازم يكون حساب مدير النظام اتعمل الأول. لو لسه ما اتعملش، النظام مش هيسمح بتفعيل الإنترنت.</div>
+
+  <h3>أ) رابط مؤقت (للتجربة، من غير حساب)</h3>
+  <p>من لوحة التحكم اختار <b>6</b>، وهيظهرلك رابط شكله <code>https://xxxx.trycloudflare.com</code>. الرابط ده <b>بيتغير</b> كل ما الجهاز أو الخدمة تعيد التشغيل.</p>
+
+  <h3>ب) رابط ثابت (للاستخدام الدائم)</h3>
+  <ol>
+    <li>اعمل حساب مجاني على Cloudflare، وضيف عليه دومين المكتب.</li>
+    <li>من Zero Trust ← Networks ← Tunnels اعمل Tunnel جديد، وانسخ الـ <b>Token</b>.</li>
+    <li>من نفس الـ Tunnel ضيف Public Hostname، مثلًا <code>poms.example.com</code>، وخلّي الخدمة <code>http://localhost:3000</code>.</li>
+    <li>من لوحة التحكم اختار <b>7</b>، والصق الـ Token والعنوان <code>https://poms.example.com</code>.</li>
+  </ol>
+  <div class="card">لحماية أقوى، تقدر تفعّل <b>Cloudflare Access</b> على نفس العنوان، بحيث محدش يوصل لصفحة الدخول أصلًا غير الموظفين المسموح ليهم.</div>
+  <p>عشان تقفل الإنترنت: من لوحة التحكم اختار <b>8</b>. النظام هيفضل شغال على الجهاز وعلى شبكة المكتب.</p>
+
+  <h2>٥. النسخ الاحتياطي</h2>
+  <ul>
+    <li>كل يوم الساعة ٢ الصبح بتتعمل نسخة كاملة من قاعدة البيانات في <span class="path">C:\POMS-Data\db-backups</span>. النظام بيحتفظ بآخر ٣٠ نسخة.</li>
+    <li>ملفات المكتب والمرفقات موجودة في <span class="path">C:\POMS-Data\office</span>.</li>
+    <li><b>مهم:</b> انسخ مجلد <span class="path">C:\POMS-Data</span> بانتظام على فلاشة أو هارد خارجي.</li>
+    <li>الاسترجاع (بيستبدل البيانات الحالية، بعد ما ياخد نسخة أمان منها الأول): افتح PowerShell كمدير ونفّذ<br>
+      <code>C:\POMS\scripts\restore-db.ps1 -DumpFile "C:\POMS-Data\db-backups\poms-….dump"</code></li>
+  </ul>
+
+  <h2>٦. التحديث لإصدار جديد</h2>
+  <p>شغّل ملف المثبّت الجديد على نفس الجهاز. هيوقف الخدمات، ويحدّث البرنامج وقاعدة البيانات، ويحتفظ بكل البيانات والإعدادات.</p>
+
+  <h2>٧. الإزالة</h2>
+  <p>من «إزالة البرنامج» في قائمة ابدأ. هيسألك لو عايز تحذف البيانات كمان. الاختيار الافتراضي هو الاحتفاظ بيها في مجلد البيانات اللي اخترته وقت التثبيت (الافتراضي <span class="path">C:\POMS-Data</span>).</p>
+
+  <h2>٨. أماكن الملفات</h2>
+  <table>
+    <tr><th>المسار</th><th>المحتوى</th></tr>
+    <tr><td class="path">C:\POMS\config\poms.env</td><td>الإعدادات وكلمات السر الداخلية (للمديرين بس)</td></tr>
+    <tr><td class="path">C:\POMS-Data\pgdata</td><td>قاعدة البيانات PostgreSQL (على المنفذ 5433، ومقفولة على الجهاز نفسه بس)</td></tr>
+    <tr><td class="path">C:\POMS-Data\office</td><td>ملفات المكتب والمرفقات والنسخ المشفّرة اللي النظام بيعملها</td></tr>
+    <tr><td class="path">C:\POMS-Data\db-backups</td><td>النسخ الاحتياطية اليومية لقاعدة البيانات</td></tr>
+    <tr><td class="path">C:\POMS\logs</td><td>سجلات التثبيت والخدمات</td></tr>
+  </table>
+</main>
+</body>
+</html>

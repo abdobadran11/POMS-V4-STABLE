@@ -1,0 +1,48 @@
+name: POMS V4 Windows installer test
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  install-test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify installer checksum
+        shell: pwsh
+        run: |
+          $expected = ((Get-Content POMS-V4-Setup-x64.exe.sha256 -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash POMS-V4-Setup-x64.exe -Algorithm SHA256).Hash.ToLower()
+          Write-Host "expected $expected"
+          Write-Host "actual   $actual"
+          if ($expected -ne $actual) { throw 'Installer checksum mismatch' }
+
+      - name: Install, use, upgrade and uninstall POMS
+        shell: pwsh
+        run: ./tests/windows-test.ps1
+
+      - name: Collect logs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ci-logs | Out-Null
+          if (Test-Path C:\POMS\logs) { Copy-Item C:\POMS\logs ci-logs\poms-logs -Recurse }
+          if (Test-Path C:\POMS-Data\pgdata\log) { Copy-Item C:\POMS-Data\pgdata\log ci-logs\pg-logs -Recurse }
+          Get-Service POMS-* -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-String | Set-Content ci-logs\services.txt
+          & {
+            foreach ($p in 'C:\POMS\config', 'C:\POMS\config\poms.env', 'C:\POMS\services\poms-tunnel.xml', 'C:\POMS-Data\pgdata') {
+              if (Test-Path $p) { "== $p"; icacls $p }
+            }
+          } *>&1 | Set-Content ci-logs\acls.txt
+          whoami /groups *>&1 | Set-Content ci-logs\whoami.txt
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: poms-windows-logs
+          path: ci-logs
+          if-no-files-found: ignore

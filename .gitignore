@@ -18,3 +18,28 @@ safety-backup-*/
 *.backup*
 *.before*
 *.bak
+
+# Windows build outputs and third-party runtimes
+*.exe
+*.exe.sha256
+windows/offline-packages/
+windows/staging/
+windows/output/
+*.zip
+*.tar.gz
+*.msi
+
+# Data, citizens' documents, archive, keys
+*.sql.gz
+*.pem
+*.key
+*.p12
+*.pfx
+*.enc
+backups/
+office-storage/
+storage/
+uploads/
+.DS_Store
+*.log
+tests/e2e/results/
