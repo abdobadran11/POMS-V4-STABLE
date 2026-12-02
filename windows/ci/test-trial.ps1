@@ -66,10 +66,12 @@ Check 'LAN mode: CA certificate present and name-constrained' ((Test-Path "$Data
 $lanIf = $net.interfaces | Where-Object { $_.httpsActive } | Select-Object -First 1; if ($lanIf) { $ip = $lanIf.address }; Write-Host "LAN address used by the server: $ip"
 $lan = $null; try { $c = New-Object Net.Sockets.TcpClient; $c.Connect($ip, $HttpsPort); $lan = $true; $c.Close() } catch { $lan = $false }; Check "HTTPS listener answers on the private address ($ip`:$HttpsPort)" $lan
 $fp = (Api 'GET' '/api/system/identity').Data.caSha256; Check 'identity publishes the CA fingerprint' ($fp -match '^[0-9A-F]{2}(:[0-9A-F]{2}){31}$') $fp
+# diagnostic: the same helper the installer calls, run with Windows PowerShell 5.1
+$pf = Join-Path $env:RUNNER_TEMP 'probe.txt'; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Resolve-Path 'windows\scripts\client-setup.ps1') -Action Probe -Server $ip -OutFile $pf | Out-Host; $probeTxt = if (Test-Path $pf) { Get-Content $pf -Raw } else { '(no file)' }; Check 'client probe (Windows PowerShell 5.1) reads the server identity' ($probeTxt -match 'ok=1') $probeTxt
 # wrong fingerprint: refused, nothing trusted
 $code = Run-Exe (Join-Path $A 'POMS-Client-Setup.exe') @('/S', "/SERVER=$ip", '/FINGERPRINT=00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF')
 Check 'Client install with a WRONG fingerprint is refused (no certificate trusted, no config)' ($code -ne 0 -and -not (Test-Path "$env:ProgramData\POMS-Client\client.json")) "exit $code"
-$code = Run-Exe (Join-Path $A 'POMS-Client-Setup.exe') @('/S', "/SERVER=$ip", "/FINGERPRINT=$fp"); Check 'Client install with the confirmed fingerprint succeeds' ($code -eq 0) "exit $code"
+$code = Run-Exe (Join-Path $A 'POMS-Client-Setup.exe') @('/S', "/SERVER=$ip", "/FINGERPRINT=$fp"); Check 'Client install with the confirmed fingerprint succeeds' ($code -eq 0) "exit $code; installer log: $(Get-Content (Join-Path $env:TEMP 'poms-client-install.log') -Raw -ErrorAction SilentlyContinue)"
 $cj = Get-Content "$env:ProgramData\POMS-Client\client.json" -Raw | ConvertFrom-Json; Check 'client config pins the server id and the CA fingerprint' ($cj.serverId -eq $id.serverId -and $cj.caSha256 -and $cj.server -eq "https://$ip`:$HttpsPort")
 Check 'the office CA is in the Windows trust store (so Chrome trusts the local HTTPS)' ($null -ne (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { (Sha256Hex $_.RawData) -eq $cj.caSha256 }))
 Check 'client shortcuts created (desktop, start menu, settings)' ((Test-Path "$env:PUBLIC\Desktop\POMS Enterprise.lnk") -or (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\POMS Enterprise\POMS Enterprise.lnk"))

@@ -49,10 +49,10 @@ rc=0
 DB=poms_c360
 psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE DATABASE $DB OWNER poms_app" >/dev/null 2>&1
 # 1) schema as it was BEFORE this feature (migration folder without 0009) + legacy rows
-OLD="$WORK/drizzle-old"; cp -r "$APP/drizzle" "$OLD"; rm -f "$OLD"/0009_*.sql
+OLD="$WORK/drizzle-old"; cp -r "$APP/drizzle" "$OLD"; rm -f "$OLD"/0009_*.sql "$OLD"/001[0-9]_*.sql   # drizzle only applies migrations NEWER than the last applied one: the old set must stop at 0008
 python3 - "$OLD/meta/_journal.json" <<'PY'
 import json,sys
-p=sys.argv[1]; d=json.load(open(p)); d['entries']=[e for e in d['entries'] if not e['tag'].startswith('0009')]; json.dump(d,open(p,'w'))
+p=sys.argv[1]; d=json.load(open(p)); d['entries']=[e for e in d['entries'] if int(e['tag'][:4]) < 9]; json.dump(d,open(p,'w'))
 PY
 (cd "$APP" && POMS_MIGRATIONS_DIR="$OLD" SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$DB npx tsx scripts/migrate.ts >/dev/null 2>&1) || { echo "old migration failed"; exit 1; }
 PGPASSWORD=$APPPW psql -qw -h 127.0.0.1 -p $PGPORT -U poms_app -d $DB -v ON_ERROR_STOP=1 <<'SQL' || { echo "legacy seed failed"; exit 1; }

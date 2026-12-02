@@ -91,8 +91,14 @@ FunctionEnd
 ; --- probe the server (public identity only) -> $PLUGINSDIR\probe.txt
 Function Probe
   Delete "$PLUGINSDIR\probe.txt"
-  nsExec::ExecToLog '${PS} -File "$PLUGINSDIR\client-setup.ps1" -Action Probe -Server "$ServerAddr" -OutFile "$PLUGINSDIR\probe.txt"'
+  nsExec::ExecToStack '${PS} -File "$PLUGINSDIR\client-setup.ps1" -Action Probe -Server "$ServerAddr" -OutFile "$PLUGINSDIR\probe.txt"'
   Pop $0
+  Pop $R8
+  ; installer log (also for silent installs): what the probe said
+  FileOpen $R7 "$TEMP\poms-client-install.log" a
+  FileSeek $R7 0 END
+  FileWrite $R7 "probe $ServerAddr exit=$0 output=$R8$\r$\n"
+  FileClose $R7
   StrCpy $ServerId ""
   StrCpy $Fingerprint ""
   StrCpy $ServerVer ""
