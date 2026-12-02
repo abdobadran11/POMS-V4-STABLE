@@ -50,7 +50,7 @@ export async function ensureCerts(dir: string, ips: string[], force = false): Pr
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     let meta: { san?: string[]; notAfter?: number } = {}; try { meta = JSON.parse(fs.readFileSync(t.meta, 'utf8')); } catch { /* first run */ }
     if (!force && fs.existsSync(t.cert) && fs.existsSync(t.key) && fs.existsSync(t.ca) && JSON.stringify(meta.san) === JSON.stringify(san) && (meta.notAfter ?? 0) - Date.now() > 30 * 86400000) return { ok: true, changed: false };
-    const ssl = (args: string[]) => run('openssl', args, { cwd: dir, timeout: 30000 });
+    const ssl = (args: string[]) => run(process.env.POMS_OPENSSL || 'openssl', args, { cwd: dir, timeout: 30000 });
     if (!fs.existsSync(t.caKey) || !fs.existsSync(t.ca)) {
       await ssl(['genrsa', '-out', t.caKey, '3072']);
       await ssl(['req', '-x509', '-new', '-key', t.caKey, '-sha256', '-days', '3650', '-subj', '/CN=POMS Local CA/O=POMS', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-addext', `nameConstraints=${CA_CONSTRAINTS}`, '-out', t.ca]);

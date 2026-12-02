@@ -49,7 +49,7 @@ async function main() {
   const lock = path.join(updatesDir, 'update.lock'); if (fs.existsSync(lock) && Date.now() - fs.statSync(lock).mtimeMs < 2 * 3600e3) { result.detail = 'تحديث آخر قيد التنفيذ.'; log(result.detail); process.exit(1); } fs.writeFileSync(lock, String(process.pid));
   let swapped = false; let migrating = false;
   try {
-    let current = '0.0.0'; try { current = JSON.parse(fs.readFileSync(path.join(appDir, 'version.json'), 'utf8')).version; } catch { /* first-ever update of a build without version.json */ } result.from = current;
+    let current = '4.0.0'; /* installs older than the update center have no version.json: they are the 4.0.0 baseline */ try { current = JSON.parse(fs.readFileSync(path.join(appDir, 'version.json'), 'utf8')).version; } catch { /* first-ever update of a build without version.json */ } result.from = current;
     step(`التحقق من الحزمة (الحالي ${current})`);
     const v = await verifyPackage(fs.readFileSync(pkg), { currentVersion: current, trusted: effectiveKeys((trusted as any).keys), allowDowngrade: args.includes('--allow-downgrade') });
     if (!v.ok || !v.manifest || !v.zip) throw new Error(`الحزمة مرفوضة: ${v.errors.join(' | ')}`); result.to = v.manifest.version;

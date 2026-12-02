@@ -39,7 +39,7 @@ export function registerSystemRoutes(app: Express, ctx: ChatContext, o: { port: 
   // ------------------------------------------------------------------------------------------- public identity (no data): lets a client verify it talks to the right server and whether versions are compatible
   app.get('/api/system/identity', ah(async (_req, res) => {
     const s = await getSetting<{ id?: string }>('server_identity', {}); let id = s.id; if (!id) { id = crypto.randomUUID(); await setSetting('server_identity', { id }, 'system'); }
-    const v = versionInfo(); res.set('Cache-Control', 'no-store').json({ product: 'POMS Enterprise', serverId: id, version: v.version, minClient: v.minClient, channel: v.channel, caSha256: (caInfo(tlsDirPath()) as any).sha256 ?? '', time: new Date().toISOString() });
+    const v = versionInfo(); const office = await getSetting<{ name?: string }>('office', {}); res.set('Cache-Control', 'no-store').json({ product: 'POMS Enterprise', office: String(office.name ?? '').slice(0, 120), serverId: id, version: v.version, minClient: v.minClient, channel: v.channel, caSha256: (caInfo(tlsDirPath()) as any).sha256 ?? '', time: new Date().toISOString() });
   }));
   // the Client installer is served by the main computer itself (no internet needed to equip an employee's PC)
   app.get('/downloads/POMS-Client-Setup.exe', (_req, res) => { const f = path.join(process.env.POMS_ROOT || path.resolve(process.cwd(), '..'), 'downloads', 'POMS-Client-Setup.exe'); if (!fs.existsSync(f)) { res.status(404).type('text/plain; charset=utf-8').send('مثبّت العميل غير موجود على هذا السيرفر.'); return; } res.download(f); });
@@ -163,6 +163,8 @@ export function registerSystemRoutes(app: Express, ctx: ChatContext, o: { port: 
   app.delete('/api/update/schedule', ...manage, ah(async (req, res) => { await setSchedule(null, E(req).uid); await audit(req, 'إلغاء جدولة التحديث', 'update'); res.json({ ok: true }); }));
   app.get('/api/update/log', ...manage, ah(async (_req, res) => { res.json({ rows: await updateLog() }); }));
 
+  // ------------------------------------------------------------------------------------------- low-disk alert: the administrators get ONE notification per day while free space is low
+  let lastLow = 0; const lowWatch = setInterval(async () => { try { const c = await controlCenter(o.port); if (!c.storage.lowSpace || Date.now() - lastLow < 24 * 3600e3) return; lastLow = Date.now(); const admins = await q<{ uid: string; full_name: string }>(`SELECT uid, full_name FROM employees WHERE status = 'active' AND role = 'super_admin'`); for (const a of admins) await q(`INSERT INTO notifications (id, recipient_uid, recipient_name, sender_uid, sender_name, category, priority, title, message, target_section) VALUES ($1,$2,$3,'system','النظام','نظام','عاجل',$4,$5,'system')`, [crypto.randomUUID(), a.uid, a.full_name, 'مساحة التخزين منخفضة', `المتبقي ${(Number(c.resources.disk?.free ?? 0) / 1e9).toFixed(1)} جيجابايت فقط على قرص بيانات POMS. افرغ مساحة أو انقل الأرشيف.`]); } catch { /* next tick */ } }, Number(process.env.POMS_LOWSPACE_CHECK_MS) || 30 * 60000); lowWatch.unref();
   // ------------------------------------------------------------------------------------------- background housekeeping
   setTimeout(() => void importUpdateResult(), 4000).unref(); startUpdateScheduler((m) => console.log(m));
   const t = setInterval(() => void pruneIdempotency(), 6 * 3600 * 1000); t.unref(); setTimeout(() => void pruneIdempotency(), 60000).unref();
