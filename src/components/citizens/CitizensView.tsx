@@ -49,6 +49,8 @@ interface CitizensViewProps {
   openCreateInitially?: boolean;
   /** Unified registration wizard (Citizen 360). When given, "new citizen" opens it instead of the legacy modal; editing stays here. */
   onRegisterNew?: () => void;
+  /** Opens the unified Citizen 360 file for a citizen (inside Citizen 360, over the legacy list). */
+  onOpenUnifiedProfile?: (id: string) => void;
   onConsumeOpenCreate?: () => void;
   initialSearchQuery?: string;
   onRefresh: () => Promise<void>;
@@ -69,6 +71,7 @@ export function CitizensView({
   loading,
   openCreateInitially,
   onRegisterNew,
+  onOpenUnifiedProfile,
   onConsumeOpenCreate,
   initialSearchQuery,
   onRefresh,
@@ -594,7 +597,11 @@ export function CitizensView({
                   <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-4 font-mono-num text-slate-500">{c.seqNumber}</td>
                     <td className="py-3 px-4 font-mono-num font-semibold text-[#0F2C59]">
-                      {c.registrationNumber}
+                      {onOpenUnifiedProfile ? (
+                        <button type="button" className="cursor-pointer underline" data-testid="legacy-open-unified" aria-label={`فتح الملف الموحد ${c.registrationNumber}`} onClick={() => onOpenUnifiedProfile(c.id)}>
+                          {c.registrationNumber}
+                        </button>
+                      ) : c.registrationNumber}
                     </td>
                     <td className="py-3 px-4 font-semibold text-slate-900">{c.fullName}</td>
                     <td className="py-3 px-4 font-mono-num text-slate-700">{c.nationalId}</td>
