@@ -33,6 +33,7 @@ import { usePomsData } from './hooks/usePomsData';
 import { AppSection } from './types/poms';
 import { CitizensHub } from './components/c360/CitizensHub';
 import { RegisterWizard } from './components/c360/RegisterWizard';
+import { SystemCenter } from './components/system/SystemCenter';
 import { PROFILE_TABS, type ProfileTab } from './components/c360/CitizenProfile';
 import { DirectoryView } from './components/c360/DirectoryView';
 import { HealthView } from './components/c360/HealthView';
@@ -41,6 +42,7 @@ import { DashWidgets } from './components/c360/DashWidgets';
 
 const VALID_SECTIONS: AppSection[] = [
   'dashboard',
+  'system',
   'citizens',
   'requests',
   'ministries',
@@ -286,6 +288,7 @@ function PomsAppContent() {
           )}
         />
       )}
+      {activeSection === 'system' && <SystemCenter />}
       {registerOpen && (
         <RegisterWizard
           customDistricts={data.customDistricts}

@@ -43,6 +43,8 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
   const [phone, setPhone] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [totpNeeded, setTotpNeeded] = useState(false);
+  const [totp, setTotp] = useState('');
 
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [serverUrlInput, setServerUrlInput] = useState(() => getServerBaseUrl());
@@ -55,9 +57,10 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
     setLocalError(null);
     setSubmitting(true);
     try {
-      await loginWithCredentials(username, password);
+      await loginWithCredentials(username, password, totpNeeded ? totp : undefined);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'تعذر تسجيل الدخول.');
+      if ((err as { code?: string }).code === 'totp_required') { setTotpNeeded(true); setLocalError('أدخل رمز المصادقة الثنائية من تطبيق المصادقة (أو رمز استرداد).'); }
+      else { setLocalError(err instanceof Error ? err.message : 'تعذر تسجيل الدخول.'); if ((err as { code?: string }).code === 'totp_failed') setTotp(''); }
     } finally {
       setSubmitting(false);
     }
@@ -340,6 +343,25 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
                     </button>
                   </div>
                 </div>
+                {totpNeeded && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">رمز المصادقة الثنائية *</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      dir="ltr"
+                      autoComplete="one-time-code"
+                      autoFocus
+                      required
+                      data-testid="login-totp"
+                      aria-label="رمز المصادقة الثنائية"
+                      value={totp}
+                      onChange={(e) => setTotp(e.target.value.trim())}
+                      placeholder="000000"
+                      className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-center tracking-widest font-mono-num focus:border-[#0F2C59] focus:outline-none"
+                    />
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={submitting || loading}

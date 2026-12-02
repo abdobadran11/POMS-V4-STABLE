@@ -43,12 +43,13 @@ chmod +x "$WORK/updater-cmd.sh"
 (cd "$APP" && SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$DB npx tsx scripts/migrate.ts >/dev/null 2>&1) || { echo "migration failed"; exit 1; }
 (cd "$APP" && exec env PORT=$PORT HOST=127.0.0.1 NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$DB \
   OFFICE_STORAGE_DIR="$WORK/office-$DB" POMS_DISABLE_AUTOMATED_BACKUP=true APP_URL=http://localhost:$PORT SESSION_SECRET="$(cat "$WORK/sessionsecret")" \
-  POMS_LOGIN_RATE_MAX=500 POMS_TEST_TRUSTED_KEYS="$WORK/trusted-test.json" POMS_TAILSCALE_EXE="$WORK/fake-tailscale.sh" POMS_GITHUB_API="http://127.0.0.1:$GHPORT" POMS_UPDATER_CMD="$WORK/updater-cmd.sh" \
+  POMS_SUPPORT_EXPIRY_MS=1000 POMS_LOGIN_RATE_MAX=500 POMS_TEST_TRUSTED_KEYS="$WORK/trusted-test.json" POMS_TAILSCALE_EXE="$WORK/fake-tailscale.sh" POMS_GITHUB_API="http://127.0.0.1:$GHPORT" POMS_UPDATER_CMD="$WORK/updater-cmd.sh" \
   npx tsx server.ts >"$WORK/server.log" 2>&1) &
 PIDS+=($!)
 for _ in $(seq 1 60); do curl -sf -o /dev/null "http://127.0.0.1:$PORT/api/health" && break; sleep 1; done
 curl -sf -o /dev/null "http://127.0.0.1:$PORT/api/health" || { echo "server did not start"; tail -20 "$WORK/server.log"; exit 1; }
 PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
 echo "== api"; POMS_GITHUB_API="http://127.0.0.1:$GHPORT" node "$E2E/test-system.mjs" "http://127.0.0.1:$PORT" "$PGURL" "$WORK/state.json" "$WORK" > "$OUT/system.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/system.txt"
+echo "== chrome"; mkdir -p "$OUT/screenshots"; node "$E2E/pw-system.mjs" "http://127.0.0.1:$PORT" "$OUT/screenshots" "$WORK/state.json" "$WORK" "$PGURL" > "$OUT/pw-system.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/pw-system.txt"
 if [[ -f "$E2E/test-updater.mjs" ]]; then echo "== updater"; node "$E2E/test-updater.mjs" "$PGURL" "$WORK" "$PGBIN" "$APPPW" "$PGPORT" > "$OUT/updater.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/updater.txt"; fi
 echo "results: $OUT"; exit $rc

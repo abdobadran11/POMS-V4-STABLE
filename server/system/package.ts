@@ -20,7 +20,7 @@ export async function verifyPackage(data: Buffer, o: { currentVersion: string; t
   let zip: JSZip; try { zip = await JSZip.loadAsync(data); } catch { return { ok: false, errors: ['الملف ليس حزمة تحديث صالحة (ZIP تالف).'], signatureOk, hashesOk }; }
   const mfEntry = zip.file('manifest.json'); const sigEntry = zip.file('manifest.sig');
   if (!mfEntry || !sigEntry) return { ok: false, errors: ['الحزمة بلا manifest.json أو manifest.sig: غير موقّعة.'], signatureOk, hashesOk };
-  const mfBytes = await mfEntry.async('nodebuffer'); const sig = Buffer.from((await sigEntry.async('string')).trim(), 'base64');
+  let mfBytes: Buffer; let sig: Buffer; try { mfBytes = await mfEntry.async('nodebuffer'); sig = Buffer.from((await sigEntry.async('string')).trim(), 'base64'); } catch { return { ok: false, errors: ['الحزمة تالفة (تعذر قراءة manifest).'], signatureOk, hashesOk }; }
   let manifest: Manifest; try { manifest = JSON.parse(mfBytes.toString('utf8')); } catch { return { ok: false, errors: ['manifest.json تالف.'], signatureOk, hashesOk }; }
   // signature first: nothing inside an unsigned manifest is trusted
   const key = o.trusted.find((k) => k.id === manifest.keyId);
@@ -38,7 +38,8 @@ export async function verifyPackage(data: Buffer, o: { currentVersion: string; t
   for (const f of manifest.files ?? []) {
     if (!safeRel(f.path)) { errors.push(`مسار غير آمن في الحزمة: ${String(f.path).slice(0, 80)}`); bad++; continue; }
     listed.add(f.path); const e = zip.file(f.path); if (!e) { errors.push(`ملف ناقص: ${f.path}`); bad++; continue; }
-    const b = await e.async('nodebuffer'); if (b.length !== f.size || sha256(b) !== f.sha256) { errors.push(`ملف تالف أو معدّل: ${f.path}`); bad++; }
+    let b: Buffer; try { b = await e.async('nodebuffer'); } catch { errors.push(`ملف تالف أو معدّل: ${f.path}`); bad++; continue; }
+    if (b.length !== f.size || sha256(b) !== f.sha256) { errors.push(`ملف تالف أو معدّل: ${f.path}`); bad++; }
     if (bad >= 8) break;
   }
   if (!bad) { for (const name of Object.keys(zip.files)) if (!zip.files[name].dir && name !== 'manifest.json' && name !== 'manifest.sig' && !listed.has(name)) { errors.push(`ملف غير مدرج في الـmanifest: ${name.slice(0, 80)}`); break; } }

@@ -733,6 +733,7 @@ export interface TrashItem {
 
 export type AppSection =
   | 'dashboard'
+  | 'system'
   | 'citizens'
   | 'requests'
   | 'ministries'
