@@ -1,0 +1,27 @@
+# Graphify: index CODE only. Never index data, secrets, documents, binaries or generated output.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.enc
+*.dump
+*.pomsbak
+*.sql.gz
+*.zip
+*.exe
+data/
+public/
+backups/
+office-storage/
+مجلد_المكتب/
+POMS-HELPER-*
+poms-helper.sh
+windows/
+.claude/
+graphify-out/
+node_modules/
+dist/
+docs/*.pdf
