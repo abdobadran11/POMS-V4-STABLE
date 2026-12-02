@@ -32,6 +32,7 @@ import { ExecutiveDashboard } from './components/dashboards/ExecutiveDashboard';
 import { usePomsData } from './hooks/usePomsData';
 import { AppSection } from './types/poms';
 import { CitizensHub } from './components/c360/CitizensHub';
+import { RegisterWizard } from './components/c360/RegisterWizard';
 import { DirectoryView } from './components/c360/DirectoryView';
 import { HealthView } from './components/c360/HealthView';
 import { CorrespondenceView } from './components/c360/CorrespondenceView';
@@ -71,7 +72,9 @@ function PomsAppContent() {
     window.location.pathname.startsWith('/register')
   );
   const [activeSection, setActiveSection] = useState<AppSection>(() => getInitialSectionFromHash());
-  const [openCreateCitizen, setOpenCreateCitizen] = useState(false);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [c3Version, setC3Version] = useState(0);
+  const openRegister = () => setRegisterOpen(true);
   const [openCreateRequest, setOpenCreateRequest] = useState(false);
   const [openCreateMinistry, setOpenCreateMinistry] = useState(false);
   const [openUploadArchive, setOpenUploadArchive] = useState(false);
@@ -178,7 +181,7 @@ function PomsAppContent() {
       notifications={data.notifications}
       onRefreshNotifications={data.refreshNotifications}
     >
-      {activeSection === 'dashboard' && <DashWidgets onNavigate={setActiveSection} />}
+      {activeSection === 'dashboard' && <DashWidgets onNavigate={setActiveSection} refreshKey={c3Version} />}
       {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
         <ExecutiveDashboard
           requests={data.requests}
@@ -186,8 +189,7 @@ function PomsAppContent() {
           ministries={data.ministries}
           onNavigate={setActiveSection}
           onQuickCreateCitizen={() => {
-            setOpenCreateCitizen(true);
-            setActiveSection('citizens');
+            openRegister();
           }}
           onQuickCreateRequest={() => {
             setOpenCreateRequest(true);
@@ -203,8 +205,7 @@ function PomsAppContent() {
             auditLogs={data.auditLogs}
             onNavigate={setActiveSection}
             onQuickCreateCitizen={() => {
-              setOpenCreateCitizen(true);
-              setActiveSection('citizens');
+              openRegister();
             }}
             onQuickCreateRequest={() => {
               setOpenCreateRequest(true);
@@ -237,8 +238,7 @@ function PomsAppContent() {
           auditLogs={data.auditLogs}
           onNavigate={setActiveSection}
           onQuickCreateCitizen={() => {
-            setOpenCreateCitizen(true);
-            setActiveSection('citizens');
+            openRegister();
           }}
           onQuickCreateRequest={() => {
             setOpenCreateRequest(true);
@@ -259,17 +259,40 @@ function PomsAppContent() {
         />
       )}
 
-      {activeSection === 'citizens' && (
-        <CitizensView
-          citizens={data.citizens}
-          requests={data.requests}
+      {(activeSection === 'citizens' || activeSection === 'citizens360') && (
+        <CitizensHub
+          key={activeSection}
+          openRegno={c360Open}
+          onConsumeOpen={() => setC360Open(undefined)}
+          onRegister={openRegister}
+          refreshKey={c3Version}
+          startTab={activeSection === 'citizens' && searchCarryOver?.section === 'citizens' ? 'legacy' : undefined}
+          legacy={
+            <CitizensView
+              citizens={data.citizens}
+              requests={data.requests}
+              customDistricts={data.customDistricts}
+              onCustomDistrictsChange={data.setCustomDistricts}
+              loading={data.loadingData}
+              onRegisterNew={openRegister}
+              initialSearchQuery={searchCarryOver?.section === 'citizens' ? searchCarryOver.query : undefined}
+              onRefresh={data.refresh}
+            />
+          }
+        />
+      )}
+      {registerOpen && (
+        <RegisterWizard
           customDistricts={data.customDistricts}
           onCustomDistrictsChange={data.setCustomDistricts}
-          loading={data.loadingData}
-          openCreateInitially={openCreateCitizen}
-          onConsumeOpenCreate={() => setOpenCreateCitizen(false)}
-          initialSearchQuery={searchCarryOver?.section === 'citizens' ? searchCarryOver.query : undefined}
-          onRefresh={data.refresh}
+          onClose={() => setRegisterOpen(false)}
+          onCreated={(c) => {
+            setRegisterOpen(false);
+            void data.refresh();
+            setC3Version((v) => v + 1);
+            setC360Open(c.registrationNumber);
+            setActiveSection('citizens360');
+          }}
         />
       )}
 
@@ -290,7 +313,6 @@ function PomsAppContent() {
         />
       )}
 
-      {activeSection === 'citizens360' && <CitizensHub openRegno={c360Open} onConsumeOpen={() => setC360Open(undefined)} />}
       {activeSection === 'directory' && <DirectoryView />}
       {activeSection === 'health' && <HealthView />}
       {activeSection === 'outgoing' && <CorrespondenceView direction="outgoing" />}

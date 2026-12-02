@@ -139,13 +139,12 @@ export function ErpShell({
   const navItems: Array<NavItem & { superAdminOnly?: boolean }> = [
     { id: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard },
     {
-      id: 'citizens',
-      label: 'المواطنون',
+      id: 'citizens360',
+      label: 'المواطنون (Citizen 360)',
       icon: Users,
-      permission: 'citizens.view',
+      permission: 'c360.view',
       badge: pendingReviewCount > 0 ? pendingReviewCount : undefined,
     },
-    { id: 'citizens360', label: 'Citizen 360', icon: Users, permission: 'c360.view' },
     { id: 'requests', label: 'الطلبات (صادر / وارد)', icon: FileText, permission: 'requests.view' },
     { id: 'outgoing', label: 'الصادر', icon: Send, permission: 'archive.view' },
     { id: 'incoming', label: 'الوارد', icon: FileText, permission: 'archive.view' },
@@ -178,7 +177,7 @@ export function ErpShell({
     if (item.superAdminOnly) return isSuperAdmin;
     return !item.permission || hasPermission(item.permission);
   });
-  const currentLabel = visibleNav.find((n) => n.id === activeSection)?.label || 'لوحة التحكم';
+  const currentLabel = visibleNav.find((n) => n.id === activeSection || (activeSection === 'citizens' && n.id === 'citizens360'))?.label || 'لوحة التحكم';
 
   const globalResults = useMemo<GlobalSearchResult[]>(() => {
     const q = omniQuery.trim().toLowerCase();
@@ -397,7 +396,7 @@ export function ErpShell({
           <nav className="p-3 space-y-1">
             {visibleNav.map((item) => {
               const Icon = item.icon;
-              const isActive = activeSection === item.id;
+              const isActive = activeSection === item.id || (item.id === 'citizens360' && activeSection === 'citizens');
               return (
                 <button
                   key={item.id}

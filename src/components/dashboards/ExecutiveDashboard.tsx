@@ -220,7 +220,7 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
         {tile('منجزة', k.completed, `نسبة الإنجاز ${k.completion_rate}%`, CheckCircle2, 'border-emerald-200 bg-emerald-50 text-emerald-900', () => drill('الطلبات المنجزة', (r) => r.status === 'مكتمل'))}
         {tile('متأخرة', k.overdue, 'تجاوزت الموعد أو 7 أيام', Clock, 'border-amber-200 bg-amber-50 text-amber-900', () => drill('الطلبات المتأخرة', isOverdue))}
         {tile('عاجلة', k.urgent, 'عاجل / طارئ مفتوحة', Zap, 'border-rose-200 bg-rose-50 text-rose-900', () => drill('الطلبات العاجلة', (r) => !DONE.includes(r.status) && r.priority !== 'عادي'))}
-        {tile('متوسط المعالجة', k.avg_days === null ? '—' : `${k.avg_days} يوم`, 'للطلبات المكتملة', Activity, 'border-slate-200 text-slate-800')}
+        {tile('متوسط المعالجة', k.avg_days === null ? 'لا يوجد بعد' : `${k.avg_days} يوم`, k.avg_days === null ? 'يظهر بعد إنجاز أول طلب' : 'للطلبات المكتملة', Activity, 'border-slate-200 text-slate-800')}
         {tile('المواطنون', data.citizens.total, `اليوم ${data.citizens.today} · الشهر ${data.citizens.month}`, Users, 'border-slate-200 text-slate-800', () => onNavigate('citizens'))}
         {tile('الوزارات والجهات', data.counts.ministries_active, `من ${data.counts.ministries} مسجلة`, FileText, 'border-slate-200 text-slate-800', () => onNavigate('ministries'))}
         {tile('الوارد / الصادر', `${data.byDirection.find((d) => d.key === 'وارد')?.value || 0} / ${data.byDirection.find((d) => d.key === 'صادر')?.value || 0}`, 'وارد / صادر', Inbox, 'border-slate-200 text-slate-800', () => onNavigate('requests'))}
@@ -266,6 +266,9 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
     ),
     trend: card(
       'trend',
+      data.trend.every((t) => !t.created && !t.completed) ? (
+        <p className="py-10 text-center text-xs text-slate-500" data-testid="dash-empty-trend">لا توجد حركة طلبات خلال آخر 30 يوماً.</p>
+      ) : (
       <div className="h-56" dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data.trend.map((t) => ({ ...t, label: t.day.slice(5) }))}>
@@ -279,9 +282,13 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
           </LineChart>
         </ResponsiveContainer>
       </div>
+      )
     ),
     status: card(
       'status',
+      data.byStatus.length === 0 ? (
+        <p className="py-10 text-center text-xs text-slate-500" data-testid="dash-empty-status">لا توجد طلبات بعد لعرض توزيع الحالات.</p>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div className="h-48">
           <ResponsiveContainer width="100%" height="100%">
@@ -302,6 +309,7 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
           <p className="pt-2 text-[11px] text-slate-500">الأنواع: {data.byType.map((t) => `${t.key} ${t.value}`).join(' · ')}</p>
         </div>
       </div>
+      )
     ),
     ministries: card(
       'ministries',

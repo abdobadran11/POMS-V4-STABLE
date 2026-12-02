@@ -170,7 +170,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (perm: string) => {
       if (!employee || employee.status !== 'active') return false;
       if (employee.role === 'super_admin') return true;
-      return Array.isArray(employee.permissions) && employee.permissions.includes(perm);
+      const own = Array.isArray(employee.permissions) ? employee.permissions : [];
+      if (own.includes(perm)) return true;
+      // mirrors server/rbac.ts: Citizen 360 is the unified citizens screen
+      return (perm === 'c360.view' && own.includes('citizens.view')) || (perm === 'c360.edit' && own.includes('citizens.create'));
     },
     [employee]
   );
