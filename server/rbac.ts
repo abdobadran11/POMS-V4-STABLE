@@ -119,6 +119,9 @@ export const ALL_ENTERPRISE_PERMISSIONS: PermissionDef[] = [
   { key: 'health.view', label: 'الخدمات الصحية: عرض', group: 'الخدمات الصحية', verb: 'view' },
   { key: 'health.manage', label: 'الخدمات الصحية: إدارة الطلبات', group: 'الخدمات الصحية', verb: 'manage' },
   { key: 'health.availability', label: 'الخدمات الصحية: تسجيل التوافر المؤكد', group: 'الخدمات الصحية', verb: 'edit' },
+  { key: 'system.view', label: 'مركز النظام: عرض الحالة والتشخيص والدعم الفني', group: 'مركز النظام', verb: 'view' },
+  { key: 'system.manage', label: 'مركز النظام: الأجهزة والجلسات والتحديثات والوصول عن بُعد', group: 'مركز النظام', verb: 'manage' },
+  { key: 'remote.access', label: 'السماح بالدخول إلى النظام من خارج المكتب (يتطلب مصادقة ثنائية وجهازاً معتمداً)', group: 'مركز النظام', verb: 'view' },
   { key: 'chat.settings', label: 'إعدادات الدردشة الداخلية', group: 'الدردشة الداخلية', verb: 'manage' },
 ];
 

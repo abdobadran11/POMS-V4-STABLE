@@ -44,7 +44,7 @@ export interface ChatContext {
   getClientIp: (req: Request) => string;
   getUserAgent: (req: Request) => string;
   /** Verifies a bearer token exactly like the REST API does; returns the active employee or null. */
-  verifyToken: (token: string) => Promise<Emp | null>;
+  verifyToken: (token: string, incoming?: http.IncomingMessage) => Promise<Emp | null>;
   /** Same-origin / allowed-origin check used for CORS, reused for the WebSocket handshake. */
   isAllowedOrigin: (req: http.IncomingMessage) => boolean;
 }
@@ -1041,7 +1041,7 @@ export function attachChatRealtime(server: http.Server, ctx: Pick<ChatContext, '
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
-  wss.on('connection', (ws: WebSocket) => {
+  wss.on('connection', (ws: WebSocket, upgradeReq: http.IncomingMessage) => {
     let client: Client | null = null;
     // The token is sent as the first message (never in the URL, so it doesn't end up in proxy logs).
     const authTimer = setTimeout(() => ws.close(4001, 'auth timeout'), 10_000);
@@ -1055,7 +1055,7 @@ export function attachChatRealtime(server: http.Server, ctx: Pick<ChatContext, '
       }
       if (!client) {
         if (data.type !== 'auth' || typeof data.token !== 'string') return;
-        const emp = await ctx.verifyToken(data.token).catch(() => null);
+        const emp = await ctx.verifyToken(data.token, upgradeReq).catch(() => null);
         const settings = await getSettings();
         if (!emp || !hasPermission(emp, 'chat.use') || !settings.enabled) {
           send(ws, { type: 'auth_error' });
