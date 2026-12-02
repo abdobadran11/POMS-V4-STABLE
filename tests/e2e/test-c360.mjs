@@ -8,11 +8,11 @@ const results = []; const check = (n, c, d = '') => { results.push(!!c); console
 async function api(method, p, body, token, raw = false) { const h = { 'X-Requested-With': 'XMLHttpRequest', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }; const r = await fetch(BASE + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined }); if (raw) { const b = Buffer.from(await r.arrayBuffer()); return { status: r.status, text: b.toString('utf8').replace(/^\ufeff/, ''), bom: b[0] === 0xef && b[1] === 0xbb, headers: r.headers }; } const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; } return { status: r.status, data: d }; }
 const login = async (u, p) => (await api('POST', '/api/auth/login', { username: u, password: p })).data?.token;
 const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
-const pw = () => crypto.randomBytes(8).toString('hex'); const P = { boss: pw(), clerk: pw(), lim: pw(), health: pw(), nobody: pw(), arch: pw() };
+const pw = () => crypto.randomBytes(8).toString('hex'); const P = { boss: pw(), clerk: pw(), lim: pw(), health: pw(), nobody: pw(), outsider: pw(), arch: pw() };
 await api('POST', '/api/auth/setup-admin', { username: 'boss', password: P.boss, fullName: 'المدير العام' }); const A = await login('boss', P.boss); fs.writeFileSync(STATE, JSON.stringify({ user: 'boss', pass: P.boss }));
 const mkU = async (u, perms) => { const r = await api('POST', '/api/employees', { username: u, password: P[u], fullName: `موظف ${u}`, jobTitle: 'موظف', department: 'عام', role: 'employee', permissions: perms, status: 'active' }, A); if (r.status !== 200) throw new Error(JSON.stringify(r.data)); return login(u, P[u]); };
 const clerk = await mkU('clerk', ['citizens.view', 'citizens.create', 'c360.view', 'c360.edit', 'c360.stats', 'c360.export', 'requests.view', 'requests.update', 'directory.view']);
-const lim = await mkU('lim', ['citizens.view', 'c360.view', 'c360.stats']); const nobody = await mkU('nobody', ['citizens.view']);
+const lim = await mkU('lim', ['citizens.view', 'c360.view', 'c360.stats']); const nobody = await mkU('nobody', ['citizens.view']); const outsider = await mkU('outsider', ['requests.view']);
 const arch = await mkU('arch', ['citizens.view', 'archive.view', 'archive.edit', 'requests.update']); const hl = await mkU('health', ['citizens.view', 'health.view', 'health.manage', 'health.availability', 'directory.view', 'c360.view']);
 
 // ---- legacy data survived the migration
@@ -20,7 +20,8 @@ let r = await api('GET', '/api/c360/citizens/legacy-c1', undefined, A); check('l
 check('legacy request kept all fields; new org_id column defaults to empty', (await sql("SELECT title, status, org_id FROM requests WHERE id = 'legacy-r1'"))[0]?.org_id === '' && (await sql("SELECT title FROM requests WHERE id = 'legacy-r1'"))[0].title === 'طلب علاج قديم');
 check('seed: built-in classifications, sectors and organisation types exist', (await sql('SELECT count(*)::int n FROM cz_categories'))[0].n >= 9 && (await sql('SELECT count(*)::int n FROM dir_sectors'))[0].n === 7 && (await sql('SELECT count(*)::int n FROM dir_org_types'))[0].n >= 60);
 // ---- permissions
-check('no Citizen 360 permission → 403', (await api('GET', '/api/c360/categories', undefined, nobody)).status === 403 && (await api('POST', '/api/c360/search', {}, nobody)).status === 403);
+check('no Citizen 360 / citizens permission → 403', (await api('GET', '/api/c360/categories', undefined, outsider)).status === 403 && (await api('POST', '/api/c360/search', {}, outsider)).status === 403);
+check('citizens.view alone implies c360.view (unified screen) but not editing, statistics or settings', (await api('POST', '/api/c360/search', {}, nobody)).status === 200 && (await api('POST', '/api/c360/stats', { by: 'gender' }, nobody)).status === 403 && (await api('POST', '/api/c360/categories', { label: 'x', kind: 'text' }, nobody)).status === 403);
 check('creating categories needs c360.settings', (await api('POST', '/api/c360/categories', { label: 'x', kind: 'text' }, clerk)).status === 403);
 // ---- national id
 const nid = (await api('GET', '/api/c360/nid/29001011234567', undefined, A)).data; check('national ID → birth date + gender suggested (2 90-01-01, digit 13 even = female)', nid.valid && nid.birthDate === '1990-01-01' && nid.gender === 'female' && nid.age >= 30, nid);
@@ -90,7 +91,7 @@ r = await api('GET', `/api/c360/citizens/${cid[0]}/timeline`, undefined, clerk);
 r = await api('GET', `/api/c360/citizens/legacy-c1/timeline`, undefined, clerk); check('timeline includes the legacy request', r.data.timeline.some((t) => /طلب علاج قديم/.test(t.title)));
 r = await api('GET', `/api/c360/citizens/${cid[0]}`, undefined, clerk); check('profile: age from birth date, age group, completeness list', r.data.age >= 15 && r.data.ageGroup === 'طفل (أقل من 18)' && Array.isArray(r.data.missing), r.data);
 const reg = r.data.citizen.registrationNumber; const card = (await api('GET', `/api/c360/card/${encodeURIComponent(reg)}`, undefined, clerk)).data; check('electronic card: file number + QR path carries no personal data', card.fileNumber === reg && card.qrPath === `/#c360/${encodeURIComponent(reg)}` && !/\d{14}/.test(JSON.stringify(card.qrPath)), card);
-check('card endpoint requires sign-in and permission', (await api('GET', `/api/c360/card/${encodeURIComponent(reg)}`)).status === 401 && (await api('GET', `/api/c360/card/${encodeURIComponent(reg)}`, undefined, nobody)).status === 403);
+check('card endpoint requires sign-in and permission', (await api('GET', `/api/c360/card/${encodeURIComponent(reg)}`)).status === 401 && (await api('GET', `/api/c360/card/${encodeURIComponent(reg)}`, undefined, outsider)).status === 403);
 // ---- saved filters + export
 const sf = (await api('POST', '/api/c360/saved-filters', { name: 'خريجات يبحثن عن عمل', filter: { filters: [{ key: 'gender', values: ['female'] }] }, columns: ['name', 'education'] }, clerk)).data; check('saved filter stored for the user', (await api('GET', '/api/c360/saved-filters', undefined, clerk)).data.filters.some((f) => f.id === sf.id && f.mine)); check('other users do not see a private saved filter', !(await api('GET', '/api/c360/saved-filters', undefined, lim)).data.filters.some((f) => f.id === sf.id));
 check('saved filter can be deleted', (await api('DELETE', `/api/c360/saved-filters/${sf.id}`, undefined, clerk)).status === 200);

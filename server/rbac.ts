@@ -287,6 +287,10 @@ export function hasPermission(
   if (perm === 'requests.assign' && actor.permissions?.includes('requests.update')) {
     return true;
   }
+  // Citizen 360 is the unified citizens screen: whoever could view / register citizens keeps doing so there
+  // (sensitive data, statistics, export and settings stay separate permissions).
+  if (perm === 'c360.view' && actor.permissions?.includes('citizens.view')) return true;
+  if (perm === 'c360.edit' && actor.permissions?.includes('citizens.create')) return true;
 
   return false;
 }

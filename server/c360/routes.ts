@@ -100,6 +100,15 @@ export function registerC360Routes(app: Express, ctx: ChatContext) {
     await q('DELETE FROM cz_options WHERE id = $1', [req.params.id]); res.json({ ok: true }); }));
 
   // ------------------------------------------------------------------ national ID suggestion (reviewed by the user)
+  /** Duplicate check for the registration wizard: same national ID (blocks), same phone or same normalized name (warns). Needs both view and create. */
+  app.get('/api/c360/dup-check', requireAuth, need('citizens.view'), need('citizens.create'), ah(async (req, res) => {
+    const nid = str(req.query.nationalId, 20).replace(/\D/g, ''); const phone = str(req.query.phone, 20).replace(/\D/g, ''); const name = str(req.query.name, 120);
+    const pick = (r: any) => ({ id: r.id, registrationNumber: r.registration_number, fullName: r.full_name });
+    const byNid = /^\d{14}$/.test(nid) ? (await q('SELECT id, registration_number, full_name FROM citizens WHERE national_id = $1 LIMIT 1', [nid]))[0] : null;
+    const byPhone = /^\d{11}$/.test(phone) ? await q('SELECT id, registration_number, full_name FROM citizens WHERE phone = $1 OR whatsapp = $1 ORDER BY created_at LIMIT 5', [phone]) : [];
+    const byName = name.length >= 6 ? await q('SELECT id, registration_number, full_name FROM citizens WHERE public.poms_key(full_name) = public.poms_key($1) LIMIT 5', [name]) : [];
+    res.json({ nationalId: byNid ? pick(byNid) : null, phone: byPhone.map(pick), name: byName.map(pick) });
+  }));
   app.get('/api/c360/nid/:nid', ...base, ah(async (req, res) => { const r = parseNid(String(req.params.nid)); res.json({ ...r, age: r.valid ? ageOn(r.birthDate) : null }); }));
 
   // ------------------------------------------------------------------ per-citizen data

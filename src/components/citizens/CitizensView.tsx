@@ -47,6 +47,8 @@ interface CitizensViewProps {
   onCustomDistrictsChange: (next: Record<string, string[]>) => void;
   loading: boolean;
   openCreateInitially?: boolean;
+  /** Unified registration wizard (Citizen 360). When given, "new citizen" opens it instead of the legacy modal; editing stays here. */
+  onRegisterNew?: () => void;
   onConsumeOpenCreate?: () => void;
   initialSearchQuery?: string;
   onRefresh: () => Promise<void>;
@@ -66,6 +68,7 @@ export function CitizensView({
   onCustomDistrictsChange,
   loading,
   openCreateInitially,
+  onRegisterNew,
   onConsumeOpenCreate,
   initialSearchQuery,
   onRefresh,
@@ -145,6 +148,7 @@ export function CitizensView({
   }, [citizens, searchQuery, statusFilter, govFilter, ageRange]);
 
   const openCreateModal = () => {
+    if (onRegisterNew) { onRegisterNew(); return; }
     setEditingCitizen(null);
     setFullName('');
     setAge('');
@@ -480,7 +484,7 @@ export function CitizensView({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="بحث بالاسم، الرقم القومي، الهاتف، رقم التسجيل..."
+            aria-label="بحث بالاسم، الرقم القومي، الهاتف، رقم التسجيل..." placeholder="بحث بالاسم، الرقم القومي، الهاتف، رقم التسجيل..."
             className="w-full rounded-lg border border-slate-300 pr-9 pl-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
           />
         </div>

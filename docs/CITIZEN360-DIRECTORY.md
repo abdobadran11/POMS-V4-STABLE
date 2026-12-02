@@ -13,3 +13,12 @@ Categories flagged *sensitive* (marital, orphan status, needs) or with their own
 No medical decisions or prioritisation. Availability records need *source*, as-of time and the employee, are never overwritten (history kept), and anything older than 24 h is flagged *needs re-confirmation*.
 ## Correspondence
 Outgoing / incoming sections list **approved** archive documents with original number/date, organisation, request, citizen, replies (many incoming replies per outgoing letter). Suggestions (direction, organisation, request, citizen from OCR text) never link anything until a person approves; same-content files are reported (the archive already stores one blob per SHA-256). Bulk import of old archives: Smart Archive folder import, then classify in the pending queue.
+
+## Unified registration (Citizen 360 is the citizens screen)
+- Sidebar: one entry «المواطنون (Citizen 360)». The old list (edit / import / export / ID-card view) is kept as the tab «السجل التقليدي»; `#citizens` and search results still reach it. No second store: both read `citizens`.
+- `RegisterWizard` (`src/components/c360/RegisterWizard.tsx`) is the only registration form: opened from the Citizen 360 button, the legacy tab, the dashboard quick action. Stages: basic data → social → address → services → documents & review. Data is kept while moving between stages.
+- Core data goes through the unchanged `POST /api/citizens` (ID-card images, NID uniqueness 409, audit, folders); birth date / area / classifications follow via `/api/c360/citizens/:id/profile|values` and stay optional (a failure there never loses the registration).
+- Every active category the user may edit is rendered from the settings: group «الأساسية» → stage 1, a group whose name mentions احتياج/خدمات (or key `needs`) → stage 4, any other group → stage 2. A new category appears in the form, file, search, filters and statistics without code. A category marked required blocks only the final submit.
+- `GET /api/c360/dup-check`: same national ID blocks, same phone / same normalized name only warns.
+- `citizens.view` implies `c360.view` and `citizens.create` implies `c360.edit` (server + client). Statistics, export, sensitive data and settings remain separate permissions.
+- Tests: `tests/e2e/pw-register.mjs` (Chrome: wizard, new category, duplicates, ID image, hub/legacy/dashboard/statistics, receptionist permissions, phone width).

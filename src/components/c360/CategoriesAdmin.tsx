@@ -19,14 +19,14 @@ export function CategoriesAdmin({ onChanged }: { onChanged: () => void }) {
         <div className="c3-bar" style={{ marginTop: 8 }}>
           <input type="text" placeholder="اسم التصنيف" aria-label="اسم التصنيف" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
           <select aria-label="نوع الحقل" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          <input type="text" placeholder="المجموعة (اختياري)" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })} />
+          <input type="text" aria-label="المجموعة (اختياري)" placeholder="المجموعة (اختياري)" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })} />
           <label><input type="checkbox" checked={form.required} onChange={(e) => setForm({ ...form, required: e.target.checked })} /> مطلوب</label>
           <label><input type="checkbox" checked={form.sensitive} onChange={(e) => setForm({ ...form, sensitive: e.target.checked })} /> بيانات حساسة</label>
-          <input type="text" placeholder="صلاحية الاطلاع (اختياري)" value={form.viewPerm} onChange={(e) => setForm({ ...form, viewPerm: e.target.value })} />
-          <input type="text" placeholder="صلاحية التعديل (اختياري)" value={form.editPerm} onChange={(e) => setForm({ ...form, editPerm: e.target.value })} />
+          <input type="text" aria-label="صلاحية الاطلاع (اختياري)" placeholder="صلاحية الاطلاع (اختياري)" value={form.viewPerm} onChange={(e) => setForm({ ...form, viewPerm: e.target.value })} />
+          <input type="text" aria-label="صلاحية التعديل (اختياري)" placeholder="صلاحية التعديل (اختياري)" value={form.editPerm} onChange={(e) => setForm({ ...form, editPerm: e.target.value })} />
           <button type="button" className="c3-btn pri" data-testid="cat-add" disabled={!form.label.trim()} onClick={() => void run(async () => { await api('/api/c360/categories', 'POST', form); setForm({ ...form, label: '' }); })}>إضافة</button>
         </div>
-        <div className="c3-muted">البيانات الإضافية اختيارية. التصنيف الجديد يظهر تلقائياً في الملف والبحث والفلاتر والإحصائيات.</div>
+        <div className="c3-muted">البيانات الإضافية اختيارية. التصنيف الجديد يظهر تلقائياً في نموذج التسجيل والملف والبحث والفلاتر والإحصائيات (حسب الصلاحيات). مجموعة «الاحتياجات» تظهر في مرحلة الخدمات المطلوبة، والمجموعات الأخرى في مرحلة البيانات الاجتماعية.</div>
       </div>
       {data.categories.map((c, i) => (
         <div key={c.id} className="c3-card" style={{ marginBottom: 10, opacity: c.active ? 1 : 0.6 }} data-testid="cat-row">
@@ -40,8 +40,8 @@ export function CategoriesAdmin({ onChanged }: { onChanged: () => void }) {
             <button type="button" className="c3-btn bad" disabled={c.builtin || c.usage > 0} title={c.builtin ? 'تصنيف أساسي' : c.usage ? 'مرتبط ببيانات قائمة: عطّله بدلاً من الحذف' : ''} onClick={() => { if (window.confirm('حذف التصنيف؟')) void run(() => api(`/api/c360/categories/${c.id}`, 'DELETE'), 'تم الحذف'); }}>حذف</button>
           </div>
           <div className="c3-bar" style={{ marginBottom: 6 }}>
-            <span className="c3-muted">اطلاع:</span><input type="text" defaultValue={c.view_perm} placeholder="الافتراضي" style={{ width: 150 }} onBlur={(e) => { if (e.target.value !== c.view_perm) void run(() => api(`/api/c360/categories/${c.id}`, 'PUT', { viewPerm: e.target.value })); }} />
-            <span className="c3-muted">تعديل:</span><input type="text" defaultValue={c.edit_perm} placeholder="الافتراضي" style={{ width: 150 }} onBlur={(e) => { if (e.target.value !== c.edit_perm) void run(() => api(`/api/c360/categories/${c.id}`, 'PUT', { editPerm: e.target.value })); }} />
+            <span className="c3-muted">اطلاع:</span><input type="text" defaultValue={c.view_perm} aria-label="الافتراضي" placeholder="الافتراضي" style={{ width: 150 }} onBlur={(e) => { if (e.target.value !== c.view_perm) void run(() => api(`/api/c360/categories/${c.id}`, 'PUT', { viewPerm: e.target.value })); }} />
+            <span className="c3-muted">تعديل:</span><input type="text" defaultValue={c.edit_perm} aria-label="الافتراضي" placeholder="الافتراضي" style={{ width: 150 }} onBlur={(e) => { if (e.target.value !== c.edit_perm) void run(() => api(`/api/c360/categories/${c.id}`, 'PUT', { editPerm: e.target.value })); }} />
           </div>
           {(c.kind === 'single' || c.kind === 'multi') && (
             <div>
