@@ -6,7 +6,8 @@ const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return 
 const gate = read(o.gate); const win = read(o.windows);
 const SUITES = [['whatsapp', 'مجموعات WhatsApp'], ['auth', 'الحسابات وتسجيل الدخول'], ['chat', 'المحادثات الداخلية'], ['chat-restart', 'المحادثات بعد إعادة التشغيل'], ['ui', 'واجهة المحادثات (Chrome)'], ['archive', 'الأرشيف الذكي (API)'], ['ui-archive', 'واجهة الأرشيف (Chrome)'], ['completion', 'اكتمال الأرشيف: OCR والبحث والتصنيف'], ['pw-archive', 'الأرشيف (Playwright)'], ['nlu', 'فهم الأوامر الصوتية'], ['search', 'البحث الشامل'], ['pw-search', 'البحث الشامل (Chrome)'], ['post', 'تنقية نص البحث الصوتي'], ['network', 'الشبكة المحلية LAN (API)'], ['pw-network', 'الشبكة المحلية (Chrome)'], ['c360', 'Citizen 360 والدليل والصحة والصادر والوارد (API)'], ['pw-c360', 'Citizen 360 (Chrome)'], ['pw-register', 'تسجيل المواطن الموحد (Chrome)'], ['pw-theme', 'الثيم الفاتح/الداكن (Chrome)'], ['system-units', 'وحدات: الإصدارات، TOTP، التحقق من حزم التحديث'], ['system', 'مركز النظام: الأجهزة، الوصول عن بُعد، 2FA، التكرار، التحديث (API)'], ['pw-system', 'مركز النظام (Chrome)'], ['updater', 'منفّذ التحديث: نجاح، رفض، تراجع']];
 const rows = SUITES.map(([k, label]) => { const m = gate.match(new RegExp(`^${k.replace('-', '\\-')}\\s+(.*)$`, 'm')); return `| ${label} | \`${k}\` | ${m ? m[1].trim() : 'لم يُنفَّذ'} |`; });
-const winLines = win.split('\n').filter((l) => /^(PASS|FAIL) /.test(l)); const wp = winLines.filter((l) => l.startsWith('PASS')).length; const wf = winLines.filter((l) => l.startsWith('FAIL'));
+// check lines are `PASS <name>`; the installer's own post-install self test prints `PASS  <name>` (two spaces) and is counted separately
+const allLines = win.split('\n'); const selfTest = allLines.filter((l) => /^PASS  \S/.test(l)).length; const winLines = allLines.filter((l) => /^(PASS|FAIL) \S/.test(l)); const wp = winLines.filter((l) => l.startsWith('PASS')).length; const wf = winLines.filter((l) => l.startsWith('FAIL'));
 const md = `# تقرير الاختبارات — POMS Enterprise \`${o.version}\`
 **Commit:** \`${o.commit}\` · **تاريخ التقرير:** ${new Date().toISOString().slice(0, 10)}
 
@@ -20,7 +21,7 @@ ${rows.join('\n')}
 يشمل الفحص أيضاً: فحص الأنواع (TypeScript) والبناء وLint.
 
 ## ٢) اختبار التثبيت والتحديث على Windows نظيف (GitHub Actions — windows-latest)
-${win ? `**النتيجة:** ${wp} نجح · ${wf.length} فشل ${o['ci-url'] ? `· [سجل التشغيل](${o['ci-url']})` : ''}
+${win ? `**النتيجة:** ${wp} فحصاً نجح · ${wf.length} فشل (+ ${selfTest} سطر من الاختبار الذاتي لخدمات المثبّت) ${o['ci-url'] ? `· [سجل التشغيل](${o['ci-url']})` : ''}
 
 ${wf.length ? '**الفحوص الفاشلة:**\n' + wf.map((l) => `- ${l.replace(/^FAIL /, '')}`).join('\n') : 'لا توجد فحوص فاشلة.'}
 

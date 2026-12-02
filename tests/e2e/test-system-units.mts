@@ -52,4 +52,14 @@ check('path outside app/ scripts/ docs/ is refused', (await v(await make({ files
 check('not a zip is refused', !(await v(Buffer.from('this is not a zip'))).ok);
 check('missing listed file is refused', (await v(await make({ mutate: (z) => { z.remove('app/version.json'); } }))).errors.some((e) => /ناقص/.test(e)));
 
+// ---- production trusts ONLY the compiled-in keys: the test-key hook is ignored when NODE_ENV=production
+import { effectiveKeys } from '../../server/system/package.ts';
+{
+  const base = [{ id: 'real', publicKeyPem: 'x' }]; const f = `${process.env.TMPDIR ?? '/tmp'}/poms-test-keys-${process.pid}.json`; (await import('node:fs')).writeFileSync(f, JSON.stringify({ keys: [{ id: 'test', publicKeyPem: 'y' }] }));
+  const saved = { env: process.env.NODE_ENV, hook: process.env.POMS_TEST_TRUSTED_KEYS };
+  process.env.POMS_TEST_TRUSTED_KEYS = f; process.env.NODE_ENV = 'development'; check('dev/test builds may add a throw-away key through POMS_TEST_TRUSTED_KEYS', effectiveKeys(base).length === 2);
+  process.env.NODE_ENV = 'production'; check('production IGNORES POMS_TEST_TRUSTED_KEYS (only the compiled-in key is trusted)', effectiveKeys(base).length === 1);
+  delete process.env.POMS_TEST_TRUSTED_KEYS; process.env.NODE_ENV = 'development'; check('without the hook only the compiled-in keys are used', effectiveKeys(base).length === 1);
+  process.env.NODE_ENV = saved.env; if (saved.hook) process.env.POMS_TEST_TRUSTED_KEYS = saved.hook; (await import('node:fs')).rmSync(f, { force: true });
+}
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

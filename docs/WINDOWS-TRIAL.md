@@ -22,5 +22,8 @@ Branch `feature/windows-office-trial`. Everything here is for a **trial inside t
 ## Tests
 `tests/e2e/run-system.sh` (units 30, API 110, Chrome 42, updater 23) + the existing suites (`run-all.sh`). Windows: `.github/workflows/windows-trial.yml` + `windows/ci/test-trial.ps1` run the real installers on a clean `windows-latest` runner.
 
+## Release 4.1.0-trial.1
+GitHub pre-release `v4.1.0-trial.1` (private repository). SHA256 of every asset is in the release notes and in `SHA256SUMS.txt`. The CI Windows run that tested these installers (built with a throw-away CI key; the production build trusts only the real key) ended with 82 checks passed, 0 failed.
+
 ## Not covered
 Real office hardware, Windows 10 specifically, real remote access from an outside network (needs a Tailscale account), scanner, microphone, SmartScreen behaviour, Authenticode signing (no certificate).
