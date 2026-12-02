@@ -94,7 +94,7 @@ export function registerSystemRoutes(app: Express, ctx: ChatContext, o: { port: 
   }));
   app.post('/api/remote/users/:id', ...manage, ah(async (req, res) => { // grant / withdraw the remote.access permission of one employee
     if (!superOnly(req, res)) return; const grant = !!req.body?.allow; const r = (await q<{ permissions: string[]; uid: string; full_name: string; role: string }>('SELECT permissions, uid, full_name, role FROM employees WHERE id = $1', [req.params.id]))[0]; if (!r) return res.status(404).json({ error: 'الموظف غير موجود.' });
-    const set = new Set(r.permissions ?? []); if (grant) set.add('remote.access'); else set.delete('remote.access'); await q('UPDATE employees SET permissions = $2, updated_at = now() WHERE id = $1', [req.params.id, [...set]]);
+    const set = new Set(r.permissions ?? []); if (grant) set.add('remote.access'); else set.delete('remote.access'); await q('UPDATE employees SET permissions = $2::jsonb, updated_at = now() WHERE id = $1', [req.params.id, JSON.stringify([...set])]);
     if (!grant) { const n = await revokeSessions(`employee_id = $1 AND via = 'remote'`, [req.params.id]); void n; } await audit(req, grant ? 'منح صلاحية الدخول من الخارج' : 'سحب صلاحية الدخول من الخارج', req.params.id, r.full_name); res.json({ ok: true });
   }));
 

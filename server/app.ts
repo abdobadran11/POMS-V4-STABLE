@@ -852,7 +852,7 @@ export function createPomsApp() {
     '/api/auth/login',
     asyncHandler(async (req, res) => {
       const ip = getClientIp(req);
-      if (!checkRateLimit(loginAttempts, ip, 20)) {
+      if (!checkRateLimit(loginAttempts, ip, Number(process.env.POMS_LOGIN_RATE_MAX) || 20)) {
         res.status(429).json({ error: 'تم تجاوز الحد المسموح من محاولات الدخول. يرجى الانتظار 15 دقيقة.' });
         return;
       }

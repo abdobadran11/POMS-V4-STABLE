@@ -64,7 +64,10 @@ export async function identifyDevice(req: Request, res: Response, emp: { id: str
   const token = crypto.randomBytes(24).toString('hex'); const id = rid(); isNew = true;
   await q('INSERT INTO sys_devices (id, employee_id, employee_uid, key_hash, name, kind, user_agent, last_ip, last_via) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [id, emp.id, emp.uid, sha(token), nameOf(ua), kindOf(ua), ua, ip, via]);
   const secure = req.secure || String(req.headers['x-forwarded-proto'] ?? '') === 'https' || originOf(req) === 'remote';
-  res.append('Set-Cookie', `${DEVICE_COOKIE}=${token}; Path=/; Max-Age=${60 * 60 * 24 * 730}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`);
+  const devCookie = `${DEVICE_COOKIE}=${token}; Path=/; Max-Age=${60 * 60 * 24 * 730}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+  // the session cookie is written later with setHeader('Set-Cookie') which would replace ours: keep the device cookie in every later Set-Cookie of this response
+  const orig = res.setHeader.bind(res); res.setHeader = ((name: string, value: any) => (String(name).toLowerCase() === 'set-cookie' ? orig(name, [...(Array.isArray(value) ? value : [String(value)]).filter((c: string) => !c.startsWith(`${DEVICE_COOKIE}=`)), devCookie]) : orig(name, value))) as typeof res.setHeader;
+  res.setHeader('Set-Cookie', devCookie);
   return { device: { id, employee_id: emp.id, approved: false, revoked_at: null, name: nameOf(ua), kind: kindOf(ua) }, isNew };
 }
 
@@ -112,13 +115,14 @@ export async function loginGate(req: Request, res: Response, emp: { id: string; 
     const key = `${emp.id}|${req.socket.remoteAddress}`; const f = remoteFails.get(key); if (f && f.until > Date.now() && f.n >= 5) return deny(429, 'remote_rate_limited', 'محاولات كثيرة. حاول بعد 15 دقيقة.');
     if (!rs.enabled) return deny(403, 'remote_disabled', 'الوصول من خارج المكتب غير مفعّل.');
     if (!hasPermission(emp as any, 'remote.access')) return deny(403, 'remote_not_allowed', 'حسابك غير مصرح له بالدخول من خارج المكتب.');
+    if (rs.requireTotp && !(await hasTotp(emp.id))) return deny(403, 'totp_not_enrolled', 'فعّل المصادقة الثنائية من داخل المكتب أولاً (مركز النظام ← أمان حسابي) ثم أعد المحاولة من الخارج.');
+    // device approval is checked BEFORE the code is asked for/consumed, so a pending device never burns a one-time code
+    if (rs.requireDeviceApproval && !device.approved) return deny(403, 'device_pending', 'هذا الجهاز جديد وينتظر اعتماد مدير النظام (مركز النظام ← الأجهزة والجلسات).');
     if (rs.requireTotp) {
-      if (!(await hasTotp(emp.id))) return deny(403, 'totp_not_enrolled', 'فعّل المصادقة الثنائية من داخل المكتب أولاً (مركز النظام ← أمان حسابي) ثم أعد المحاولة من الخارج.');
       if (!totpCode) { await logLogin(req, { username: emp.username, employeeId: emp.id, deviceId: device.id, result: 'totp_required' }); return { ok: false, status: 401, code: 'totp_required', error: 'أدخل رمز المصادقة الثنائية.' }; }
       if (!(await verifyTotpFor(emp.id, totpCode))) { const n = (f && f.until > Date.now() ? f.n : 0) + 1; remoteFails.set(key, { n, until: Date.now() + 15 * 60000 }); return deny(401, 'totp_failed', 'رمز المصادقة الثنائية غير صحيح.'); }
       totpOk = true;
     }
-    if (rs.requireDeviceApproval && !device.approved) return deny(403, 'device_pending', 'هذا الجهاز جديد وينتظر اعتماد مدير النظام (مركز النظام ← الأجهزة والجلسات).');
   } else {
     if (pol.requireApprovalLocal && !device.approved) return deny(403, 'device_pending', 'هذا الجهاز ينتظر اعتماد مدير النظام.');
     // someone who enrolled a second factor keeps using it locally only if they send a code; it is never forced inside the office
@@ -157,12 +161,16 @@ export function idempotency() {
     const key = String(req.headers['idempotency-key'] ?? '');
     if (!key || !/^[A-Za-z0-9._:-]{8,100}$/.test(key) || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || !req.path.startsWith('/api/')) return next();
     const auth = String(req.headers.authorization ?? ''); const scope = sha(auth || String(req.headers.cookie ?? '') || 'anon').slice(0, 40); const id = `${scope}|${key}`;
+    // claim the key synchronously (before any await) so simultaneous duplicates queue behind the first request instead of racing it
+    const prev = inflight.get(id); let done: () => void = () => undefined;
+    if (!prev) inflight.set(id, new Promise<void>((r) => { done = r; }));
+    const release = () => { if (!prev) { inflight.delete(id); done(); } };
     try {
-      const prev = inflight.get(id); if (prev) await prev;
+      if (prev) await prev;
       const r = (await q<{ method: string; path: string; status: number; body: string }>('SELECT method, path, status, body FROM sys_idempotency WHERE employee_id = $1 AND key = $2', [scope, key]))[0];
-      if (r) { if (r.method !== req.method || r.path !== req.path) { res.status(422).json({ error: 'مفتاح التكرار مستخدم لعملية مختلفة.', code: 'idempotency_conflict' }); return; } res.setHeader('Idempotent-Replay', 'true'); res.status(r.status).type('application/json').send(r.body); return; }
-    } catch { return next(); }
-    let done!: () => void; inflight.set(id, new Promise<void>((r) => { done = r; }));
+      if (r) { release(); if (r.method !== req.method || r.path !== req.path) { res.status(422).json({ error: 'مفتاح التكرار مستخدم لعملية مختلفة.', code: 'idempotency_conflict' }); return; } res.setHeader('Idempotent-Replay', 'true'); res.status(r.status).type('application/json').send(r.body); return; }
+    } catch { release(); return next(); }
+    if (prev) { /* the first attempt produced no storable answer (5xx / non-JSON): this request is allowed to try for itself */ inflight.set(id, new Promise<void>((r) => { done = r; })); }
     const chunks: Buffer[] = []; let size = 0; const wr = res.write.bind(res); const en = res.end.bind(res);
     (res as any).write = (c: any, ...a: any[]) => { if (c && size < 262144) { const b = Buffer.isBuffer(c) ? c : Buffer.from(c); size += b.length; chunks.push(b); } return wr(c, ...a); };
     (res as any).end = (c?: any, ...a: any[]) => {
