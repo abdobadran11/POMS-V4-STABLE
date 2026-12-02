@@ -90,9 +90,9 @@ bash "$E2E/run-network.sh" "$OUT/network-run" > "$OUT/network-run.log" 2>&1 || r
 cp -f "$OUT/network-run/network.txt" "$OUT/network.txt" 2>/dev/null; cp -f "$OUT/network-run/pw-network.txt" "$OUT/pw-network.txt" 2>/dev/null
 
 bash "$E2E/run-c360.sh" "$OUT/c360-run" > "$OUT/c360-run.log" 2>&1 || rc=1 # Citizen 360 / directory / health / correspondence: API + real Chrome (own throwaway cluster, legacy rows migrated)
-cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-c360.txt" "$OUT/pw-c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-register.txt" "$OUT/pw-register.txt" 2>/dev/null
+cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-c360.txt" "$OUT/pw-c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-register.txt" "$OUT/pw-register.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-theme.txt" "$OUT/pw-theme.txt" 2>/dev/null
 
-for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu search pw-search post network pw-network c360 pw-c360 pw-register; do
+for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu search pw-search post network pw-network c360 pw-c360 pw-register pw-theme; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "results: $OUT"

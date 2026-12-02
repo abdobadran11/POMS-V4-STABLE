@@ -212,7 +212,7 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
           <option value="name:asc">الاسم ↑</option><option value="name:desc">الاسم ↓</option><option value="date:desc">الأحدث</option><option value="date:asc">الأقدم</option><option value="size:desc">الأكبر</option><option value="size:asc">الأصغر</option><option value="type:asc">النوع</option>
         </select>
         <div className="flex gap-1">{([['grid', LayoutGrid, 'شبكة'], ['list', List, 'قائمة'], ['details', Table, 'تفاصيل']] as const).map(([k, Ic, l]) => <button key={k} className={`dms-btn ${mode === k ? 'dms-btn-primary' : ''}`} aria-label={`عرض ${l}`} onClick={() => { setMode(k); lsSet('dms_mode', k); }}><Ic size={15} /></button>)}</div>
-        <button className="dms-btn" aria-label="الوضع الليلي" onClick={onToggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
+        <button className="dms-btn" aria-label="الوضع الليلي" aria-pressed={dark} onClick={onToggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
         {can('archive.folders') && <button className="dms-btn" disabled={!canWrite} onClick={() => setDialog({ kind: 'newfolder' })}><FolderPlus size={15} />مجلد جديد</button>}
         {can('archive.upload') && <><button className="dms-btn" disabled={!canWrite} onClick={() => fileInput.current?.click()}><Upload size={15} />رفع ملفات</button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) void uploadFiles(e.target.files); e.target.value = ''; }} />

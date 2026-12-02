@@ -6,13 +6,15 @@ import { Drawer, Tabs, api, dt, dtt, useLoad, useNotify } from './ui';
 
 interface Val { key: string; label: string; kind: string; group: string; required: boolean; sensitive: boolean; canEdit: boolean; value: unknown; options?: { value: string; label: string; active: boolean }[] }
 interface Profile { citizen: { id: string; registrationNumber: string; fullName: string; nationalId: string; phone: string; whatsapp: string; governorate: string; center: string; village: string; address: string; createdAt: string }; profile: { birthDate: string | null; birthSource: string; area: string; notes: string }; age: number | null; ageGroup: string | null; values: Val[]; missing: string[]; nidSuggestion: { birthDate: string; gender: string } | null; counts: { requests: number; events: number } }
-type Tab = 'basic' | 'social' | 'requests' | 'outgoing' | 'incoming' | 'docs' | 'visit' | 'appointment' | 'followup' | 'orgs' | 'complaint' | 'family' | 'timeline' | 'card';
+export const PROFILE_TABS = ['basic', 'social', 'requests', 'outgoing', 'incoming', 'docs', 'visit', 'appointment', 'followup', 'orgs', 'complaint', 'family', 'timeline', 'card'] as const;
+export type ProfileTab = (typeof PROFILE_TABS)[number];
 const KIND_AR: Record<string, string> = { registered: 'تسجيل', incoming: 'وارد/طلب', outgoing: 'صادر', completed: 'إنجاز', visit: 'زيارة', appointment: 'موعد', followup: 'متابعة', complaint: 'شكوى', suggestion: 'مقترح', document: 'مستند', health: 'خدمة صحية', audit: 'إجراء' };
 const GENDER_AR: Record<string, string> = { male: 'ذكر', female: 'أنثى' };
 
-export function CitizenProfile({ citizenId, onClose }: { citizenId: string; onClose: () => void }) {
+type Tab = ProfileTab;
+export function CitizenProfile({ citizenId, onClose, initialTab = 'basic' }: { citizenId: string; onClose: () => void; initialTab?: ProfileTab }) {
   const { hasPermission } = useAuth(); const n = useNotify(); const { data: p, reload } = useLoad<Profile>(`/api/c360/citizens/${citizenId}`); const cats = useLoad<{ categories: (Val & { id: string; options: { value: string; label: string; active: boolean }[] })[] }>('/api/c360/categories');
-  const [tab, setTab] = useState<Tab>('basic'); const [draft, setDraft] = useState<Record<string, unknown>>({}); const [birth, setBirth] = useState<string | null>(null); const [fromNid, setFromNid] = useState(false);
+  const [tab, setTab] = useState<Tab>(initialTab); const [draft, setDraft] = useState<Record<string, unknown>>({}); const [birth, setBirth] = useState<string | null>(null); const [fromNid, setFromNid] = useState(false);
   const canEdit = hasPermission('c360.edit'); const canSens = hasPermission('c360.sensitive');
   useEffect(() => { setDraft({}); setBirth(null); setFromNid(false); }, [p?.citizen.id]);
   if (!p) return <Drawer title="ملف المواطن" onClose={onClose}><div className="c3-muted">جارٍ التحميل…</div></Drawer>;

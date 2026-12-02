@@ -120,6 +120,20 @@ try {
   await page.getByTestId('tab-review').click(); await page.getByTestId('reg-submit').click(); await page.waitForSelector('[data-testid=profile-basic]', { timeout: 20000 });
   check('receptionist registers a citizen with only the core data (extras optional)', /مواطن الاستقبال/.test(await page.getByTestId('drawer').innerText()));
   await page.keyboard.press('Escape');
+  // ---- registration number in the legacy list opens the unified file INSIDE Citizen 360 (as the receptionist: citizens.view only)
+  await go('citizens'); await page.getByTestId('tab-legacy').click(); await page.getByTestId('legacy-open-unified').first().waitFor({ timeout: 15000 });
+  const linkTxt = (await page.getByTestId('legacy-open-unified').first().innerText()).trim(); await page.getByTestId('legacy-open-unified').first().click(); await page.getByTestId('profile-basic').waitFor({ timeout: 15000 });
+  check('registration number in the legacy list opens the unified Citizen 360 file', (await page.getByTestId('drawer').innerText()).includes(linkTxt), linkTxt);
+  check('…inside Citizen 360 (the hub with its tabs stays underneath, no section switch)', await page.getByTestId('tab-legacy').count() === 1 && new URL(page.url()).hash.startsWith('#citizens'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400); check('closing the file returns to the legacy list', await page.getByTestId('legacy-open-unified').first().isVisible());
+  // deep link with an initial tab
+  await go(`c360/${encodeURIComponent(linkTxt)}/social`); await page.getByTestId('profile-social').waitFor({ timeout: 15000 }); check('deep link #c360/<file>/social opens the file on the social tab (initialTab)', await page.getByTestId('profile-social').isVisible());
+  await go(`c360/${encodeURIComponent(linkTxt)}/nonsense`); await page.getByTestId('profile-basic').waitFor({ timeout: 15000 }); check('an unknown tab in the deep link falls back to the basic tab', await page.getByTestId('profile-basic').isVisible());
+  await page.keyboard.press('Escape');
+  // no c360 permission at all → no link in the legacy list (and the section is closed)
+  const u2 = `out${seq}`; await login(USER, PASS); await call('POST', '/api/employees', { username: u2, password: up, fullName: 'موظف طلبات', jobTitle: 'x', department: 'عام', role: 'employee', permissions: ['requests.view'], status: 'active' });
+  await login(u2, up); check('no citizens permission → Citizen 360 API closed (403)', (await call('POST', '/api/c360/search', { pageSize: 1 })).status === 403);
+  await login(USER, PASS);
   // ---- phone width
   await page.setViewportSize({ width: 390, height: 844 }); await go('citizens360'); await page.getByTestId('c360-register').waitFor({ timeout: 15000 }); await page.getByTestId('c360-register').click(); await page.getByTestId('register-wizard').waitFor();
   check('phone width: wizard has no horizontal page scroll', (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 2); await page.screenshot({ path: path.join(OUT, 'reg-phone.png') });

@@ -1,3 +1,4 @@
+import { ThemeToggle } from '../../context/ThemeContext';
 import { GlobalSearch, type OpenRef } from '../search/GlobalSearch';
 import React, { useMemo, useState } from 'react';
 import {
@@ -503,6 +504,7 @@ export function ErpShell({
 
           <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton compact />
+            <ThemeToggle />
             {/* Send Task Quick Button */}
             <button
               type="button"

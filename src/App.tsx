@@ -33,6 +33,7 @@ import { usePomsData } from './hooks/usePomsData';
 import { AppSection } from './types/poms';
 import { CitizensHub } from './components/c360/CitizensHub';
 import { RegisterWizard } from './components/c360/RegisterWizard';
+import { PROFILE_TABS, type ProfileTab } from './components/c360/CitizenProfile';
 import { DirectoryView } from './components/c360/DirectoryView';
 import { HealthView } from './components/c360/HealthView';
 import { CorrespondenceView } from './components/c360/CorrespondenceView';
@@ -79,7 +80,9 @@ function PomsAppContent() {
   const [openCreateMinistry, setOpenCreateMinistry] = useState(false);
   const [openUploadArchive, setOpenUploadArchive] = useState(false);
   const [openCreateEmployee, setOpenCreateEmployee] = useState(false);
-  const [c360Open, setC360Open] = useState<string | undefined>(() => { const m = /^#c360\/(.+)$/.exec(window.location.hash); return m ? decodeURIComponent(m[1]) : undefined; });
+  const [c360Open, setC360Open] = useState<string | undefined>(() => { const m = /^#c360\/([^/]+)/.exec(window.location.hash); return m ? decodeURIComponent(m[1]) : undefined; });
+  /** deep link #c360/<file-number>/<tab> opens the file on that tab (e.g. social, docs, timeline) */
+  const [c360Tab] = useState<ProfileTab | undefined>(() => { const m = /^#c360\/[^/]+\/([a-z]+)/.exec(window.location.hash); return m && (PROFILE_TABS as readonly string[]).includes(m[1]) ? (m[1] as ProfileTab) : undefined; });
   const [openTarget, setOpenTarget] = useState<{ section: AppSection; requestId?: string; documentId?: string; folderId?: string; nonce: number } | null>(null);
   const [searchCarryOver, setSearchCarryOver] = useState<{ section: AppSection; query: string } | null>(null);
 
@@ -263,11 +266,12 @@ function PomsAppContent() {
         <CitizensHub
           key={activeSection}
           openRegno={c360Open}
+          openTab={c360Tab}
           onConsumeOpen={() => setC360Open(undefined)}
           onRegister={openRegister}
           refreshKey={c3Version}
           startTab={activeSection === 'citizens' && searchCarryOver?.section === 'citizens' ? 'legacy' : undefined}
-          legacy={
+          legacy={(openProfile) => (
             <CitizensView
               citizens={data.citizens}
               requests={data.requests}
@@ -275,10 +279,11 @@ function PomsAppContent() {
               onCustomDistrictsChange={data.setCustomDistricts}
               loading={data.loadingData}
               onRegisterNew={openRegister}
+              onOpenUnifiedProfile={hasPermission('c360.view') ? (id) => openProfile(id) : undefined}
               initialSearchQuery={searchCarryOver?.section === 'citizens' ? searchCarryOver.query : undefined}
               onRefresh={data.refresh}
             />
-          }
+          )}
         />
       )}
       {registerOpen && (

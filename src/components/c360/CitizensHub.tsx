@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Save, Search, Star, UserPlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { CategoriesAdmin, type CatDef } from './CategoriesAdmin';
-import { CitizenProfile } from './CitizenProfile';
+import { CitizenProfile, type ProfileTab } from './CitizenProfile';
 import { Shell, Tabs, api, download, useLoad, useNotify } from './ui';
 
 interface F { values?: string[]; mode?: string; min?: string; max?: string; from?: string; to?: string; text?: string; missing?: boolean }
@@ -11,9 +11,9 @@ interface Base { q: string; governorate: string; center: string; village: string
 const EMPTY: Base = { q: '', governorate: '', center: '', village: '', incomplete: false, ageMin: '', ageMax: '', hasOpenRequest: false };
 interface Stat { by: string; total: number; missing: number; incompleteBirth: number; groups: { value: string; label: string; count: number; citizens?: number }[]; note: string }
 
-export function CitizensHub({ openRegno, onConsumeOpen, onRegister, legacy, startTab, refreshKey }: { openRegno?: string; onConsumeOpen?: () => void; onRegister?: () => void; legacy?: React.ReactNode; startTab?: 'legacy'; refreshKey?: number }) {
+export function CitizensHub({ openRegno, onConsumeOpen, onRegister, legacy, startTab, refreshKey, openTab: deepTab }: { openTab?: ProfileTab; openRegno?: string; onConsumeOpen?: () => void; onRegister?: () => void; legacy?: (openProfile: (id: string, tab?: ProfileTab) => void) => React.ReactNode; startTab?: 'legacy'; refreshKey?: number }) {
   const { hasPermission } = useAuth(); const n = useNotify(); const canStats = hasPermission('c360.stats'); const canExport = hasPermission('c360.export'); const canAdmin = hasPermission('c360.settings');
-  const [tab, setTab] = useState<'search' | 'stats' | 'admin' | 'legacy'>(startTab ?? 'search'); const cats = useLoad<{ categories: CatDef[] }>('/api/c360/categories'); const saved = useLoad<{ filters: { id: string; name: string; filter: { base: Base; fs: Record<string, F> }; columns: string[]; mine: boolean }[] }>('/api/c360/saved-filters');
+  const [openTab, setOpenTab] = useState<ProfileTab>('basic'); const [tab, setTab] = useState<'search' | 'stats' | 'admin' | 'legacy'>(startTab ?? 'search'); const cats = useLoad<{ categories: CatDef[] }>('/api/c360/categories'); const saved = useLoad<{ filters: { id: string; name: string; filter: { base: Base; fs: Record<string, F> }; columns: string[]; mine: boolean }[] }>('/api/c360/saved-filters');
   const [base, setBase] = useState<Base>(EMPTY); const [fs, setFs] = useState<Record<string, F>>({}); const [cols, setCols] = useState<string[]>([]); const [sort, setSort] = useState('created'); const [dir, setDir] = useState<'asc' | 'desc'>('desc'); const [page, setPage] = useState(1);
   const [res, setRes] = useState<{ total: number; rows: Row[]; pageSize: number } | null>(null); const [busy, setBusy] = useState(false); const [open, setOpen] = useState<string | null>(null); const [stat, setStat] = useState<Stat | null>(null); const [by, setBy] = useState('gender'); const [saveName, setSaveName] = useState('');
   const cdefs = cats.data?.categories ?? []; const filterable = cdefs.filter((c) => c.in_filters);
@@ -23,7 +23,7 @@ export function CitizensHub({ openRegno, onConsumeOpen, onRegister, legacy, star
   const run = useCallback(async () => { setBusy(true); try { setRes(await api('/api/c360/search', 'POST', { ...body, sort, dir, page, pageSize: 25 })); } catch (e) { n.bad(e); } finally { setBusy(false); } }, [body, sort, dir, page]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void run(); }, [run, refreshKey]);
   useEffect(() => { if (tab !== 'stats' || !canStats) return; void api<Stat>('/api/c360/stats', 'POST', { ...body, by }).then(setStat).catch((e) => { setStat(null); n.bad(e); }); }, [tab, by, body, canStats]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (openRegno) { void api<{ citizenId: string }>(`/api/c360/card/${encodeURIComponent(openRegno)}`).then((c) => { setOpen(c.citizenId); onConsumeOpen?.(); }).catch((e) => { n.bad(e); onConsumeOpen?.(); }); } }, [openRegno]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (openRegno) { void api<{ citizenId: string }>(`/api/c360/card/${encodeURIComponent(openRegno)}`).then((c) => { setOpenTab(deepTab ?? 'basic'); setOpen(c.citizenId); onConsumeOpen?.(); }).catch((e) => { n.bad(e); onConsumeOpen?.(); }); } }, [openRegno]); // eslint-disable-line react-hooks/exhaustive-deps
   const setF = (k: string, patch: F) => { setPage(1); setFs((p) => ({ ...p, [k]: { ...p[k], ...patch } })); };
   const toggleV = (k: string, v: string, multi: boolean) => { const cur = fs[k]?.values ?? []; setF(k, { missing: false, values: cur.includes(v) ? cur.filter((x) => x !== v) : multi ? [...cur, v] : [v] }); };
   const drill = (value: string) => { if (['governorate', 'center', 'village'].includes(by)) setBase({ ...base, [by]: value }); else setFs({ ...fs, [by]: { values: [value] } }); setPage(1); setTab('search'); };
@@ -78,9 +78,9 @@ export function CitizensHub({ openRegno, onConsumeOpen, onRegister, legacy, star
             {stat && stat.missing > 0 && <div className="row" style={{ cursor: 'default' }}><span className="c3-warn">غير مسجل</span><div className="b" style={{ width: `${(stat.missing / Math.max(1, stat.total)) * 100}%`, background: 'var(--c3-warn)' }} /><b>{stat.missing}</b></div>}</div>
           <div className="c3-muted" style={{ marginTop: 6 }}>{stat?.note} اضغط على أي سطر لعرض السجلات المسموح لك بها. الإحصائيات تُستخدم لتخطيط الخدمات فقط.</div>
         </div>)}
-      {tab === 'legacy' && legacy}
+      {tab === 'legacy' && legacy?.((id, t) => { setOpenTab(t ?? 'basic'); setOpen(id); })}
       {tab === 'admin' && canAdmin && <CategoriesAdmin onChanged={() => cats.reload()} />}
-      {open && <CitizenProfile citizenId={open} onClose={() => { setOpen(null); void run(); }} />}
+      {open && <CitizenProfile citizenId={open} initialTab={openTab} onClose={() => { setOpen(null); setOpenTab('basic'); void run(); }} />}
     </Shell>
   );
 }
