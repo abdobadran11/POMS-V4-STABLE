@@ -40,7 +40,7 @@ cp "$VCREDIST" "$ST/runtime/vc_redist.x64.exe"; cp "$WINSW" "$ST/services/poms-a
 for s in common install control backup-db restore-db stop-services uninstall post-test; do cp "$ROOT/scripts/$s.ps1" "$ST/scripts/"; done
 cp "$BW/scripts/apply-update.mjs" "$ST/scripts/"
 # Windows PowerShell 5.1 reads a script WITHOUT a byte-order mark as ANSI: any script with Arabic text must start with the UTF-8 BOM, or the text is corrupted / the parser fails.
-for f in "$ST"/scripts/*.ps1 "$ROOT"/installer/*.ps1 "$ROOT"/scripts/client-*.ps1; do if LC_ALL=C grep -q -P '[\x80-\xFF]' "$f" && ! head -c3 "$f" | grep -q -P '^\xEF\xBB\xBF'; then echo "ERROR: $f has non-ASCII text but no UTF-8 BOM (Windows PowerShell 5.1 would misread it)" >&2; exit 1; fi; done
+for f in "$ST"/scripts/*.ps1 "$ROOT"/installer/*.ps1 "$ROOT"/scripts/client-*.ps1; do if LC_ALL=C grep -q -P '[\x80-\xFF]' "$f" && ! [ "$(head -c3 "$f" | od -An -tx1 | tr -d ' \n')" = efbbbf ]; then echo "ERROR: $f has non-ASCII text but no UTF-8 BOM (Windows PowerShell 5.1 would misread it)" >&2; exit 1; fi; done
 cp "$ROOT/docs/دليل_التشغيل_ويندوز.html" "$ST/"
 # integrity manifest (program files only: server bundle, web app, migrations) used by the diagnostics screen
 ( cd "$ST/app" && node -e '
