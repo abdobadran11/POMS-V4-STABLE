@@ -19,10 +19,10 @@ const tableExists = async (t) => (await db.query(`SELECT to_regclass($1) AS r`, 
 const bundle = path.join(WORK, 'apply-update.mjs'); execFileSync(path.join(ROOT, 'node_modules/.bin/esbuild'), ['tools/update/apply-update.ts', '--bundle', '--platform=node', '--target=node22', '--format=esm', `--outfile=${bundle}`, '--log-level=error', '--banner:js=import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);'], { cwd: ROOT, stdio: 'inherit' });
 check('the updater bundles into a single stand-alone script', fs.existsSync(bundle) && fs.statSync(bundle).size > 20000);
 
-let nextPort = 4601; const sh = (c) => spawnSync('sh', ['-c', c], { encoding: 'utf8' });
+let nextPort = 4601; const portFree = (port) => spawnSync('sh', ['-c', `ss -ltn | grep -q ':${port} '`]).status !== 0; const sh = (c) => spawnSync('sh', ['-c', c], { encoding: 'utf8' });
 function serverJs(o = {}) { return `const http=require('http'),fs=require('fs'),path=require('path');const v=JSON.parse(fs.readFileSync(path.join(__dirname,'..','version.json'),'utf8')).version;${o.crash ? 'process.exit(1);' : ''}http.createServer((q,r)=>{r.setHeader('content-type','application/json');r.end(JSON.stringify({status:'ok',version:${o.lie ? JSON.stringify(o.lie) : 'v'}}))}).listen(Number(process.env.FAKE_PORT));`; }
 function makeInstall(version = '1.0.0') {
-  const port = nextPort++; const root = fs.mkdtempSync(path.join(WORK, 'inst-')); const dirs = ['app/server', 'config', 'data/office', 'logs', 'scripts']; for (const d of dirs) fs.mkdirSync(path.join(root, d), { recursive: true });
+  while (!portFree(nextPort)) nextPort++; const port = nextPort++; const root = fs.mkdtempSync(path.join(WORK, 'inst-')); const dirs = ['app/server', 'config', 'data/office', 'logs', 'scripts']; for (const d of dirs) fs.mkdirSync(path.join(root, d), { recursive: true });
   fs.writeFileSync(path.join(root, 'app/version.json'), JSON.stringify({ version })); fs.writeFileSync(path.join(root, 'app/server/server.js'), serverJs());
   fs.writeFileSync(path.join(root, 'config/poms.env'), `PORT=${port}\nSQL_HOST=127.0.0.1\nSQL_PORT=${PGPORT}\nSQL_USER=poms_app\nSQL_PASSWORD=${APPPW}\nSQL_DB_NAME=poms_upd\n`);
   fs.writeFileSync(path.join(root, 'config/secret.key'), 'KEEP-ME'); fs.writeFileSync(path.join(root, 'data/office/archive.txt'), 'ملف أرشيف المكتب — يجب ألا يتغير'); fs.writeFileSync(path.join(root, 'scripts/install.ps1'), '# v1');
@@ -62,7 +62,7 @@ fs.mkdirSync(path.join(inst.root, 'data/updates'), { recursive: true }); fs.writ
 check('a concurrent update is refused while the lock is fresh', r.code === 1 && ver(inst) === '2.1.0' && /قيد التنفيذ/.test(r.out), r.out.slice(-200)); fs.rmSync(path.join(inst.root, 'data/updates/update.lock'));
 
 // ---- 3. refused before anything changes
-inst = makeInstall(); await waitUp(inst.port); const pidS = inst.pid();
+sh(`${inst.root}/stop.sh`); inst = makeInstall(); await waitUp(inst.port); const pidS = inst.pid();
 const tamperedSrc = await pack('3.0.0'); const JSZip = require('jszip'); const z = await JSZip.loadAsync(fs.readFileSync(tamperedSrc)); z.file('app/server/server.js', 'require("child_process").execSync("echo pwned")'); const tampered = path.join(WORK, 'tampered-up.zip'); fs.writeFileSync(tampered, await z.generateAsync({ type: 'nodebuffer' }));
 fs.writeFileSync(path.join(WORK, 'stranger2.pem'), crypto.generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }));
 for (const [name, zip, re] of [['a TAMPERED package', tampered, /تالف|معدّل/], ['a package signed by an UNTRUSTED key', await pack('3.1.0', { key: path.join(WORK, 'stranger2.pem') }), /غير صحيح|غير موثوق/], ['a DOWNGRADE package', await pack('0.5.0'), /ليس أحدث/], ['an INCOMPATIBLE package (needs a newer base)', await pack('3.2.0', { minFrom: '2.0.0' }), /تتطلب إصداراً/]]) {
