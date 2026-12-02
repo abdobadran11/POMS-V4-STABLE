@@ -4,9 +4,9 @@
 param([string]$Artifacts = '.')
 $ErrorActionPreference = 'Continue'
 $A = (Resolve-Path $Artifacts).Path; $Root = 'C:\POMS'; $Data = 'C:\POMS-Data'; $Port = 3000; $HttpsPort = 3343
-$script:fails = 0; $script:passes = 0; $script:log = @()
-function Stage([string]$n) { Write-Host "`n========== $n ==========" -ForegroundColor Cyan; $script:log += "== $n" }
-function Check([string]$name, $cond, [string]$detail = '') { if ($cond) { $script:passes++; $m = "PASS $name" } else { $script:fails++; $m = "FAIL $name  $detail" }; Write-Host $m -ForegroundColor $(if ($cond) { 'Green' } else { 'Red' }); $script:log += $m }
+$script:fails = 0; $script:passes = 0; $script:rep = @()
+function Stage([string]$n) { Write-Host "`n========== $n ==========" -ForegroundColor Cyan; $script:rep += "== $n" }
+function Check([string]$name, $cond, [string]$detail = '') { if ($cond) { $script:passes++; $m = "PASS $name" } else { $script:fails++; $m = "FAIL $name  $detail" }; Write-Host $m -ForegroundColor $(if ($cond) { 'Green' } else { 'Red' }); $script:rep += $m }
 function Api([string]$method, [string]$path, $body = $null, [string]$token = '', [string]$base = "http://127.0.0.1:$Port") {
     $h = @{ 'X-Requested-With' = 'XMLHttpRequest' }; if ($token) { $h['Authorization'] = "Bearer $token" }
     try { $p = @{ Uri = "$base$path"; Method = $method; Headers = $h; UseBasicParsing = $true; TimeoutSec = 60 }; if ($null -ne $body) { $p.Body = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 8 -Compress)); $p.ContentType = 'application/json; charset=utf-8' }
@@ -15,6 +15,7 @@ function Api([string]$method, [string]$path, $body = $null, [string]$token = '',
 }
 function Wait-Health([string]$expectVersion = '', [int]$seconds = 150) { $end = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $end) { $r = Api 'GET' '/api/health'; if ($r.Status -eq 200 -and $r.Data.status -eq 'ok' -and (-not $expectVersion -or $r.Data.version -eq $expectVersion)) { return $r.Data }; Start-Sleep -Seconds 3 }; return $null }
 function Run-Exe([string]$exe, [string[]]$arguments) { $p = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru; return $p.ExitCode }
+function Sha256Hex([byte[]]$b) { $h = [Security.Cryptography.SHA256]::Create(); ([BitConverter]::ToString($h.ComputeHash($b))).Replace('-', '') }
 function Svc([string]$n) { (Get-Service $n -ErrorAction SilentlyContinue).Status }
 $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)' } | Select-Object -First 1).IPAddress
 Write-Host "runner private IPv4: $ip"
@@ -43,7 +44,7 @@ Check 'Start-menu and desktop shortcuts exist' ((Test-Path "$env:ProgramData\Mic
 Check 'Client installer is offered by the server (offline distribution)' ((Api 'GET' '/downloads/POMS-Client-Setup.exe').Status -eq 200)
 Check 'post-install self test passed (its log lines are in the installer output)' ((Test-Path "$Root\scripts\post-test.ps1"))
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\post-test.ps1" | Tee-Object -Variable pt | Out-Null; Check 'post-test.ps1 exits 0' ($LASTEXITCODE -eq 0) ($pt -join ' | ')
-$script:log += $pt
+$script:rep += $pt
 
 Stage '2. Accounts, identity, control center (real Windows data)'
 $id = (Api 'GET' '/api/system/identity').Data; Check 'identity: product, server id, office name, version' ($id.product -eq 'POMS Enterprise' -and $id.serverId -and $id.office -eq 'مكتب الاختبار' -and $id.version -eq $baseVer) ($id | ConvertTo-Json -Compress)
@@ -62,6 +63,7 @@ Stage '3. Local network HTTPS (bundled openssl) and Client installer'
 $net = $null; for ($i = 0; $i -lt 40; $i++) { $net = (Api 'GET' '/api/network/status' $null $T).Data; if ($net.httpsReady) { break }; Start-Sleep -Seconds 3 }
 Check 'LAN mode: HTTPS certificate issued with the bundled openssl (httpsReady)' ($net.httpsReady -eq $true) ($net | ConvertTo-Json -Compress -Depth 3)
 Check 'LAN mode: CA certificate present and name-constrained' ((Test-Path "$Data\office\tls\ca.crt") -and ((& "$Root\runtime\openssl\openssl.exe" x509 -in "$Data\office\tls\ca.crt" -noout -text) -join "`n") -match 'Name Constraints')
+$lanIf = $net.interfaces | Where-Object { $_.httpsActive } | Select-Object -First 1; if ($lanIf) { $ip = $lanIf.address }; Write-Host "LAN address used by the server: $ip"
 $lan = $null; try { $c = New-Object Net.Sockets.TcpClient; $c.Connect($ip, $HttpsPort); $lan = $true; $c.Close() } catch { $lan = $false }; Check "HTTPS listener answers on the private address ($ip`:$HttpsPort)" $lan
 $fp = (Api 'GET' '/api/system/identity').Data.caSha256; Check 'identity publishes the CA fingerprint' ($fp -match '^[0-9A-F]{2}(:[0-9A-F]{2}){31}$') $fp
 # wrong fingerprint: refused, nothing trusted
@@ -69,7 +71,7 @@ $code = Run-Exe (Join-Path $A 'POMS-Client-Setup.exe') @('/S', "/SERVER=$ip", '/
 Check 'Client install with a WRONG fingerprint is refused (no certificate trusted, no config)' ($code -ne 0 -and -not (Test-Path "$env:ProgramData\POMS-Client\client.json")) "exit $code"
 $code = Run-Exe (Join-Path $A 'POMS-Client-Setup.exe') @('/S', "/SERVER=$ip", "/FINGERPRINT=$fp"); Check 'Client install with the confirmed fingerprint succeeds' ($code -eq 0) "exit $code"
 $cj = Get-Content "$env:ProgramData\POMS-Client\client.json" -Raw | ConvertFrom-Json; Check 'client config pins the server id and the CA fingerprint' ($cj.serverId -eq $id.serverId -and $cj.caSha256 -and $cj.server -eq "https://$ip`:$HttpsPort")
-Check 'the office CA is in the Windows trust store (so Chrome trusts the local HTTPS)' ($null -ne (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $_.GetCertHashString('SHA256') -eq $cj.caSha256 }))
+Check 'the office CA is in the Windows trust store (so Chrome trusts the local HTTPS)' ($null -ne (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { (Sha256Hex $_.RawData) -eq $cj.caSha256 }))
 Check 'client shortcuts created (desktop, start menu, settings)' ((Test-Path "$env:PUBLIC\Desktop\POMS Enterprise.lnk") -or (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\POMS Enterprise\POMS Enterprise.lnk"))
 $lc = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\POMS Client\client-launch.ps1" -Check | Out-String).Trim(); Check 'launcher verifies the server identity over pinned HTTPS (-Check OK)' ($lc -match '^OK') $lc
 $orig = Get-Content "$env:ProgramData\POMS-Client\client.json" -Raw; ($orig -replace [regex]::Escape($cj.serverId), '00000000-0000-0000-0000-000000000000') | Set-Content "$env:ProgramData\POMS-Client\client.json" -Encoding UTF8
@@ -90,7 +92,7 @@ $c2 = Api 'GET' '/api/c360/search' $null $T; $found = Api 'POST' '/api/c360/sear
 Check 'archive/office files survived the update' ((Get-Content "$Data\office\ci-marker.txt" -Raw -ErrorAction SilentlyContinue) -match 'archive-marker')
 Check 'previous program is kept for rollback (app.prev)' (Test-Path "$Root\app.prev\version.json")
 Check 'secrets and settings untouched (same SESSION_SECRET)' ((Get-Content "$Root\config\poms.env" -Raw) -eq $env_)
-Start-Sleep -Seconds 8; $log = (Api 'GET' '/api/update/log' $null $T).Data.rows; Check 'update log shows the successful update (imported from the updater result)' (($log | Where-Object { $_.result -eq 'success' -and $_.to -eq $v2 }).Count -ge 1) (($log | ConvertTo-Json -Compress))
+Start-Sleep -Seconds 8; $updRows = (Api 'GET' '/api/update/log' $null $T).Data.rows; Check 'update log shows the successful update (imported from the updater result)' (($updRows | Where-Object { $_.result -eq 'success' -and $_.to -eq $v2 }).Count -ge 1) (($updRows | ConvertTo-Json -Compress))
 Check 'a pre-update database dump exists' ((Get-ChildItem "$Data\db-backups" -Filter 'pre-update-*.dump' -ErrorAction SilentlyContinue).Count -ge 1)
 
 Stage '5. Update with POMS-Update.exe (EXE path)'
@@ -129,9 +131,9 @@ $jobs = 1..5 | ForEach-Object { $n = $_; Start-Job -ScriptBlock { param($u, $p, 
 $res = $jobs | Wait-Job -Timeout 180 | Receive-Job; Check 'five simultaneous sessions each completed 30 requests without failure' (($res | Measure-Object -Sum).Sum -eq 150) ($res -join ',')
 
 Stage '9. Client removal'
-$code = Run-Exe "$env:ProgramFiles\POMS Client\uninstall.exe" @('/S'); Start-Sleep -Seconds 5; Check 'client uninstall removes its config and the trusted office CA' ($code -eq 0 -and -not (Test-Path "$env:ProgramData\POMS-Client\client.json") -and -not (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $_.GetCertHashString('SHA256') -eq $cj.caSha256 }))
+$code = Run-Exe "$env:ProgramFiles\POMS Client\uninstall.exe" @('/S'); Start-Sleep -Seconds 5; Check 'client uninstall removes its config and the trusted office CA' ($code -eq 0 -and -not (Test-Path "$env:ProgramData\POMS-Client\client.json") -and -not (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { (Sha256Hex $_.RawData) -eq $cj.caSha256 }))
 Check 'server was untouched by the client uninstall' ($null -ne (Wait-Health $baseVer 30))
 
 "`n==== RESULT: $($script:passes) passed, $($script:fails) failed ====" | Tee-Object -Variable summary | Write-Host
-$script:log += $summary; $script:log | Set-Content (Join-Path $A 'windows-test-results.txt') -Encoding UTF8
+$script:rep += $summary; $script:rep | Set-Content (Join-Path $A 'windows-test-results.txt') -Encoding UTF8
 exit ([Math]::Min($script:fails, 100))

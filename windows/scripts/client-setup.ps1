@@ -4,7 +4,7 @@
 #   -Action Install -Server <url> -ServerId <id> -CaSha256 <fingerprint> [-Version x]   downloads the office CA, REFUSES it unless its SHA-256 equals the fingerprint the user confirmed,
 #                                      adds it to the Windows trust store (it is name-constrained to private addresses) and saves the connection settings (pinned server id + CA)
 param(
-    [Parameter(Mandatory)][ValidateSet('Discover', 'Probe', 'Install')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Discover', 'Probe', 'Install', 'Uninstall')][string]$Action,
     [string]$Server = '', [string]$ServerId = '', [string]$CaSha256 = '', [string]$Version = '', [string]$OutFile = '', [int]$Port = 3000, [switch]$SkipTrust
 )
 $ErrorActionPreference = 'Stop'
@@ -15,6 +15,7 @@ function Normalize-Address([string]$a) {
     $u = [Uri]$a; $p = if ($a -match '^https?://[^/]+:\d+') { $u.Port } elseif ($u.Scheme -eq 'https') { 443 } else { $Port }
     return "$($u.Scheme)://$($u.Host):$p"
 }
+function Sha256Hex([byte[]]$bytes) { $h = [Security.Cryptography.SHA256]::Create(); try { return ([BitConverter]::ToString($h.ComputeHash($bytes))).Replace('-', '') } finally { $h.Dispose() } }
 function Get-Json([string]$url, [int]$timeout = 6) { return Invoke-RestMethod -Uri $url -TimeoutSec $timeout -UseBasicParsing }
 function Write-Out([hashtable]$kv) { $lines = foreach ($k in $kv.Keys) { "$k=$($kv[$k])" }; if ($OutFile) { [IO.File]::WriteAllLines($OutFile, [string[]]$lines, (New-Object Text.UTF8Encoding($false))) } else { $lines } }
 
@@ -48,7 +49,7 @@ switch ($Action) {
         $pem = Join-Path $ConfigDir 'poms-ca.crt'
         Invoke-WebRequest -Uri "$http/poms-ca.crt" -OutFile $pem -UseBasicParsing -TimeoutSec 15
         $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2 $pem
-        $have = ($cert.GetCertHashString('SHA256')).ToUpper(); $want = ($CaSha256 -replace '[^0-9A-Fa-f]', '').ToUpper()
+        $have = (Sha256Hex $cert.RawData).ToUpper(); $want = ($CaSha256 -replace '[^0-9A-Fa-f]', '').ToUpper()
         if ($have -ne $want) { Remove-Item $pem -Force; throw "بصمة الشهادة ($have) لا تطابق البصمة المؤكدة. لم تُثبَّت الشهادة." }
         if (-not $SkipTrust) {
             # LocalMachine\Root: the certificate authority is NAME-CONSTRAINED by the server (private IP ranges / localhost only), so it cannot vouch for any internet site.
@@ -57,5 +58,14 @@ switch ($Action) {
         $cfg = [ordered]@{ server = $(if ($cert -and $u.Scheme -eq 'https') { $addr } else { "https://$($u.Host):$($u.Port + 343)" }); httpServer = $http; serverId = $ServerId; caSha256 = $want; installedVersion = $Version; savedAt = (Get-Date).ToString('o') }
         [IO.File]::WriteAllText($ConfigFile, ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
         Write-Output "OK $($cfg.server)"
+    }
+    'Uninstall' {
+        # removes the office CA that THIS client added (matched by the pinned fingerprint) and the saved connection
+        if (Test-Path $ConfigFile) {
+            $fp = ([string](Get-Content $ConfigFile -Raw | ConvertFrom-Json).caSha256).ToUpper()
+            foreach ($c in (Get-ChildItem Cert:\LocalMachine\Root)) { if ((Sha256Hex $c.RawData) -eq $fp) { Remove-Item -LiteralPath $c.PSPath -ErrorAction SilentlyContinue } }
+        }
+        Remove-Item $ConfigDir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Output 'OK removed'
     }
 }

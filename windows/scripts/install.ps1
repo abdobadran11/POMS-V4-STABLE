@@ -208,7 +208,13 @@ try {
     $psqlApp = { param($sqlText) $env:PGPASSWORD = $envValues['SQL_PASSWORD']; try { Invoke-Native $psql @('-w', '-h', '127.0.0.1', '-p', "$PgPort", '-U', $appUser, '-d', $appDb, '-v', 'ON_ERROR_STOP=1', '-Atc', $sqlText) } finally { Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue } }
     if ($isNewConfig) {
         if (-not $NoLan) { & $psqlApp "INSERT INTO network_settings (id, lan_enabled, https_enabled) VALUES (1, true, true) ON CONFLICT (id) DO UPDATE SET lan_enabled = true, https_enabled = true" }
-        if ($env:POMS_OFFICE_NAME) { $on = $env:POMS_OFFICE_NAME.Replace("'", "''"); & $psqlApp "INSERT INTO sys_settings (key, value) VALUES ('office', jsonb_build_object('name', '$on')) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()" }
+        if ($env:POMS_OFFICE_NAME) {
+            # Arabic text must NOT travel on a native command line (Windows PowerShell 5.1 converts it to the ANSI code page): write a UTF-8 SQL file and let psql read it.
+            $on = $env:POMS_OFFICE_NAME.Replace("'", "''"); $sqlFile = Join-Path $env:TEMP ("poms-office-{0}.sql" -f [guid]::NewGuid())
+            [IO.File]::WriteAllText($sqlFile, "INSERT INTO sys_settings (key, value) VALUES ('office', jsonb_build_object('name', '$on')) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();", (New-Object Text.UTF8Encoding($false)))
+            $env:PGPASSWORD = $envValues['SQL_PASSWORD']; $env:PGCLIENTENCODING = 'UTF8'
+            try { Invoke-Native $psql @('-w', '-h', '127.0.0.1', '-p', "$PgPort", '-U', $appUser, '-d', $appDb, '-v', 'ON_ERROR_STOP=1', '-q', '-f', $sqlFile) } finally { Remove-Item Env:\PGPASSWORD, Env:\PGCLIENTENCODING -ErrorAction SilentlyContinue; Remove-Item $sqlFile -Force -ErrorAction SilentlyContinue }
+        }
     }
     if ($env:POMS_ADMIN_USER -and $env:POMS_ADMIN_PASS) {
         Write-Step 'Creating the first administrator account'

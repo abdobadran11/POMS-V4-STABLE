@@ -10,10 +10,23 @@ $cfg = Get-Content $ConfigFile -Raw | ConvertFrom-Json
 $pinned = ([string]$cfg.caSha256).ToUpper()
 
 # TLS: accept the certificate only when it chains to the CA whose fingerprint was confirmed at installation.
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor ([Net.SecurityProtocolType]'Tls13')
-[Net.ServicePointManager]::ServerCertificateValidationCallback = [Net.Security.RemoteCertificateValidationCallback]{ param($s, $c, $ch, $e)
-    if ($e -eq [Net.Security.SslPolicyErrors]::None) { return $true }
-    try { return ($ch.ChainElements[$ch.ChainElements.Count - 1].Certificate.GetCertHashString('SHA256').ToUpper() -eq $pinned) } catch { return $false } }
+# Certificate validation runs on .NET threads that have no PowerShell runspace, so it is compiled C# (a script block would silently fail there).
+Add-Type -TypeDefinition @"
+using System; using System.Net; using System.Net.Security; using System.Security.Cryptography; using System.Security.Cryptography.X509Certificates;
+public static class PomsTls {
+  public static string Pinned = "";
+  public static bool Validate(object sender, X509Certificate cert, X509Chain chain, SslPolicyErrors errors) {
+    if (errors == SslPolicyErrors.None) return true;
+    try {
+      var root = chain.ChainElements[chain.ChainElements.Count - 1].Certificate;
+      using (var sha = SHA256.Create()) { return string.Equals(BitConverter.ToString(sha.ComputeHash(root.RawData)).Replace("-", ""), Pinned, StringComparison.OrdinalIgnoreCase); }
+    } catch { return false; }
+  }
+}
+"@
+[PomsTls]::Pinned = ($pinned -replace '[^0-9A-Fa-f]', '')
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[Net.ServicePointManager]::ServerCertificateValidationCallback = [Net.Security.RemoteCertificateValidationCallback][PomsTls].GetMethod('Validate').CreateDelegate([Net.Security.RemoteCertificateValidationCallback])
 
 $attempt = 0
 while ($true) {

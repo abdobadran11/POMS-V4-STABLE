@@ -296,8 +296,8 @@ FunctionEnd
 
 Section "Uninstall"
   SetShellVarContext all
-  ; the office CA stays in the trust store only if the user wants it; it is removed here together with the saved connection (it was added by this installer)
-  nsExec::ExecToLog '${PS} -Command "$$p = Join-Path $$env:ProgramData ''POMS-Client\client.json''; if (Test-Path $$p) { $$fp = (Get-Content $$p -Raw | ConvertFrom-Json).caSha256; Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $$_.GetCertHashString(''SHA256'') -eq $$fp } | Remove-Item -ErrorAction SilentlyContinue }; Remove-Item (Join-Path $$env:ProgramData ''POMS-Client'') -Recurse -Force -ErrorAction SilentlyContinue"'
+  ; the office CA that this client added (pinned fingerprint) and the saved connection are removed
+  nsExec::ExecToLog '${PS} -File "$INSTDIR\client-setup.ps1" -Action Uninstall'
   Pop $0
   Delete "$INSTDIR\poms.ico"
   Delete "$INSTDIR\client-launch.ps1"

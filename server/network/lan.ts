@@ -87,7 +87,7 @@ export function createLanController(o: LanOptions) {
     if (proto === 'https') return o.app;
     return (req, res) => { // plain HTTP on the LAN: setup page + CA + health only; everything else goes to HTTPS (when it is ready)
       const p = (req.url ?? '/').split('?')[0];
-      if (!httpsReady || p === '/poms-ca.crt' || p === '/lan-setup' || p === '/api/health') return o.app(req, res);
+      if (!httpsReady || p === '/poms-ca.crt' || p === '/lan-setup' || p === '/api/health' || p === '/api/system/identity' || p === '/downloads/POMS-Client-Setup.exe') return o.app(req, res);
       res.writeHead(302, { Location: `https://${ip}:${o.httpsPort}${req.url ?? '/'}`, 'Cache-Control': 'no-store' }); res.end();
     };
   }
