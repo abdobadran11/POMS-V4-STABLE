@@ -22,3 +22,9 @@ Outgoing / incoming sections list **approved** archive documents with original n
 - `GET /api/c360/dup-check`: same national ID blocks, same phone / same normalized name only warns.
 - `citizens.view` implies `c360.view` and `citizens.create` implies `c360.edit` (server + client). Statistics, export, sensitive data and settings remain separate permissions.
 - Tests: `tests/e2e/pw-register.mjs` (Chrome: wizard, new category, duplicates, ID image, hub/legacy/dashboard/statistics, receptionist permissions, phone width).
+
+## System theme and deep links
+- One light/dark theme for the whole app (`src/context/ThemeContext.tsx`, key `poms_theme`; old `poms_c3_dark` / `dms_dark` are migrated once). The toggle lives in the top bar (and on the login / portal screens); Citizen 360 pages do not repeat it; the archive toolbar and the search panel keep theirs, bound to the same state.
+- Dark mode is screen-only (`@media screen`): printing stays white. Letter paper (`.print-sheet`) stays white with dark ink; QR images get a white frame (scanners need a light quiet zone); no CSS filter is applied to images, so ID-card photos keep their pixels.
+- Registration number in the legacy list opens the unified file inside Citizen 360. `CitizenProfile` takes `initialTab`; deep link `#c360/<file-number>/<tab>` (basic, social, docs, timeline, card, …).
+- Tests: `tests/e2e/pw-theme.mjs` (contrast scan per screen in light and dark, QR, paper, print, persistence) and the added checks in `pw-register.mjs`.
