@@ -59,8 +59,8 @@ export async function planImport(rows: InRow[], opts: { allowCreateRegions?: boo
 }
 
 export interface ImportSummary { batchId: string | null; created: number; updated: number; conflicts: number; unchanged: number; duplicates: number; errors: number; results: RowResult[] }
-export async function applyImport(rows: InRow[], by: { uid: string; fileName?: string; format?: string }, regions: { name: string; kind: string; parent?: string; lat?: number; lng?: number; source_name?: string; source_url?: string }[] = []): Promise<ImportSummary> {
-  const batchId = crypto.randomUUID(); const today = new Date().toISOString().slice(0, 10);
+async function applyPass(rows: InRow[], by: { uid: string; fileName?: string; format?: string }, regions: { name: string; kind: string; parent?: string; lat?: number; lng?: number; source_name?: string; source_url?: string }[], batchId: string): Promise<ImportSummary> {
+  const today = new Date().toISOString().slice(0, 10);
   // regions first (idempotent: same parent + name is never duplicated)
   for (const r of regions) { const L = await lookups(); const parent = r.parent ? findRegion(L, r.parent) : null; if (r.parent && !parent) continue; const ex = L.regions.find((x) => x.parent_id === parent && normalizeArabic(x.name) === normalizeArabic(r.name));
     if (!ex) await q('INSERT INTO dir_regions (id, name, kind, parent_id, lat, lng, source_name, source_url) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [`reg_${crypto.randomBytes(5).toString('hex')}`, r.name, r.kind, parent, r.lat ?? null, r.lng ?? null, r.source_name ?? '', r.source_url ?? '']); }
@@ -68,7 +68,7 @@ export async function applyImport(rows: InRow[], by: { uid: string; fileName?: s
   // orgs are inserted in file order inside one transaction so a parent row can precede its branches; plan is recomputed once per pass for parents created in this file
   const first = await planImport(rows); const summary: ImportSummary = { batchId, created: 0, updated: 0, conflicts: 0, unchanged: 0, duplicates: 0, errors: 0, results: [] };
   await tx(async (c) => {
-    await q('INSERT INTO dir_import_batches (id, file_name, format, created_by_uid) VALUES ($1,$2,$3,$4)', [batchId, by.fileName ?? '', by.format ?? '', by.uid], c);
+    await q('INSERT INTO dir_import_batches (id, file_name, format, created_by_uid) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING', [batchId, by.fileName ?? '', by.format ?? '', by.uid], c);
     for (const p of first.plans) {
       const r = p.res; const n = p.norm;
       if (r.action === 'error' && /الجهة الأم/.test(r.message ?? '') && p.row.parent) { const par = (await q<any>('SELECT id FROM dir_orgs WHERE name_key = $1 AND org_kind = $2', [nameKey(String(p.row.parent)), 'institution'], c)); if (par.length === 1) { const again = await planImport([p.row]); Object.assign(p, again.plans[0]); } }
@@ -99,6 +99,17 @@ export async function applyImport(rows: InRow[], by: { uid: string; fileName?: s
     await q('UPDATE dir_import_batches SET summary = $2 WHERE id = $1', [batchId, JSON.stringify({ created: summary.created, updated: summary.updated, conflicts: summary.conflicts, unchanged: summary.unchanged, duplicates: summary.duplicates, errors: summary.errors })], c);
   });
   return summary;
+}
+
+type RegionIn = { name: string; kind: string; parent?: string; lat?: number; lng?: number; source_name?: string; source_url?: string };
+/** Applies rows in one batch. Rows that name a parent organisation (branches, schools of an education office…) are applied in a second pass so the parent can come from the same file. */
+export async function applyImport(rows: InRow[], by: { uid: string; fileName?: string; format?: string }, regions: RegionIn[] = []): Promise<ImportSummary> {
+  const batchId = crypto.randomUUID(); const idx = rows.map((_, i) => i); const first = idx.filter((i) => !rows[i].parent); const second = idx.filter((i) => rows[i].parent);
+  if (!second.length || !first.length) return applyPass(rows, by, regions, batchId);
+  const a = await applyPass(first.map((i) => rows[i]), by, regions, batchId); const b = await applyPass(second.map((i) => rows[i]), by, [], batchId);
+  const results = [...a.results.map((r, k) => ({ ...r, index: first[k] })), ...b.results.map((r, k) => ({ ...r, index: second[k] }))].sort((x, y) => x.index - y.index);
+  const sum: ImportSummary = { batchId, created: a.created + b.created, updated: a.updated + b.updated, conflicts: a.conflicts + b.conflicts, unchanged: a.unchanged + b.unchanged, duplicates: a.duplicates + b.duplicates, errors: a.errors + b.errors, results };
+  await q('UPDATE dir_import_batches SET summary = $2 WHERE id = $1', [batchId, JSON.stringify({ created: sum.created, updated: sum.updated, conflicts: sum.conflicts, unchanged: sum.unchanged, duplicates: sum.duplicates, errors: sum.errors })]); return sum;
 }
 
 /** Undoes a batch: created organisations are removed (only when nothing references them), updated ones return to their previous values. */
