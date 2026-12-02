@@ -31,7 +31,7 @@ try {
   check('unified search bar is in the header (dashboard)', true); check('no microphone access before the user presses the button (no background recording)', (await page.evaluate(() => window.__gum)) === 0);
   for (const s of ['citizens', 'requests', 'archive', 'settings']) { await page.goto(BASE + '/#' + s); await page.reload(); await bar(page).waitFor({ timeout: 15000 }); }
   check('search bar available on every page (citizens, requests, archive, settings)', true);
-  await page.goto(BASE + '/#dashboard'); await page.reload(); await page.waitForTimeout(1500); await page.mouse.click(700, 500); await page.keyboard.press('Control+K');
+  await page.goto(BASE + '/#dashboard'); await page.reload(); await page.waitForTimeout(1500); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Control+K');
   check('Ctrl+K focuses the search bar', await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'بحث شامل', null, { timeout: 3000 }).then(() => true, () => false));
   await page.keyboard.type('أحمد'); await page.waitForSelector('.gs-sec[data-section=citizens]', { timeout: 8000 });
   const sections = await page.$$eval('.gs-sec', (e) => e.map((x) => ({ n: x.getAttribute('data-section'), c: x.querySelector('.gs-count')?.textContent })));
