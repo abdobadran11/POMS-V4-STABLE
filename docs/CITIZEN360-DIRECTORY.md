@@ -1,0 +1,15 @@
+# Citizen 360 · Service Directory · Health services · Correspondence
+Migration `0009_citizen360_directory.sql` (additive; no table dropped; `requests.org_id` added with default ''). Code: `server/c360`, `server/directory` (importer, routes, health, corr), UI `src/components/c360`. Tests: `tests/e2e/run-c360.sh` (API + Chrome, part of `run-all.sh`).
+
+## Extending without code (all data-driven)
+- **New classification / custom field:** Citizen 360 → *إعدادات التصنيفات* (needs `c360.settings`): kind text/number/date/single/multi, required, sensitive, own view/edit permission, order, enable/disable. It appears at once in the file, filters, statistics, search, export. Categories or options that hold data cannot be deleted (disable them). Age group is computed from the birth date (edit its ranges via option meta).
+- **New sector / organisation type / region (governorate → village) / service type / channel / status / custom organisation field / health service kind:** Directory → *الإدارة والقوائم* (needs `directory.manage`).
+- **New organisations:** the form, or *استيراد وتصدير* (xlsx/csv/json: map columns → preview → apply; duplicates by normalised name+region+parent; existing records only get empty fields filled; differing values become *conflicts* to review; every batch can be rolled back). Seed: `tools/directory/seed.sh [file.json]` (dev DB).
+- **Ministries** stay in their table and are mirrored automatically into the directory (`ministry_id` link), so nothing is duplicated.
+
+## Privacy / security rules enforced on the server
+Categories flagged *sensitive* (marital, orphan status, needs) or with their own permission are invisible to others in lists, filters, statistics, exports, profile and timeline (a filter on a hidden category is ignored, a statistic on it answers 400). Family links show relatives only with recorded consent. Sensitive reads, exports and health-request reads are audited. National ID → birth date/gender is only a *suggestion* the user confirms; nothing else is inferred. Card QR = app link with the file number only. Documents shown in tabs/timelines are filtered by the archive ACL and confidentiality. Statistics are aggregate planning tools; categories must never be used for political/electoral targeting or discrimination in services.
+## Health services
+No medical decisions or prioritisation. Availability records need *source*, as-of time and the employee, are never overwritten (history kept), and anything older than 24 h is flagged *needs re-confirmation*.
+## Correspondence
+Outgoing / incoming sections list **approved** archive documents with original number/date, organisation, request, citizen, replies (many incoming replies per outgoing letter). Suggestions (direction, organisation, request, citizen from OCR text) never link anything until a person approves; same-content files are reported (the archive already stores one blob per SHA-256). Bulk import of old archives: Smart Archive folder import, then classify in the pending queue.

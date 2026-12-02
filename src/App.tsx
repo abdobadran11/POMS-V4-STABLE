@@ -31,12 +31,22 @@ import { QuickChatPanel } from './components/chat/QuickChat';
 import { ExecutiveDashboard } from './components/dashboards/ExecutiveDashboard';
 import { usePomsData } from './hooks/usePomsData';
 import { AppSection } from './types/poms';
+import { CitizensHub } from './components/c360/CitizensHub';
+import { DirectoryView } from './components/c360/DirectoryView';
+import { HealthView } from './components/c360/HealthView';
+import { CorrespondenceView } from './components/c360/CorrespondenceView';
+import { DashWidgets } from './components/c360/DashWidgets';
 
 const VALID_SECTIONS: AppSection[] = [
   'dashboard',
   'citizens',
   'requests',
   'ministries',
+  'citizens360',
+  'directory',
+  'health',
+  'outgoing',
+  'incoming',
   'archive',
   'letters',
   'employees',
@@ -49,7 +59,7 @@ const VALID_SECTIONS: AppSection[] = [
 ];
 
 function getInitialSectionFromHash(): AppSection {
-  const hash = window.location.hash.replace(/^#/, '') as AppSection;
+  const hash = window.location.hash.replace(/^#/, '').replace(/^c360\/.*/, 'citizens360') as AppSection;
   return VALID_SECTIONS.includes(hash) ? hash : 'dashboard';
 }
 
@@ -66,6 +76,7 @@ function PomsAppContent() {
   const [openCreateMinistry, setOpenCreateMinistry] = useState(false);
   const [openUploadArchive, setOpenUploadArchive] = useState(false);
   const [openCreateEmployee, setOpenCreateEmployee] = useState(false);
+  const [c360Open, setC360Open] = useState<string | undefined>(() => { const m = /^#c360\/(.+)$/.exec(window.location.hash); return m ? decodeURIComponent(m[1]) : undefined; });
   const [openTarget, setOpenTarget] = useState<{ section: AppSection; requestId?: string; documentId?: string; folderId?: string; nonce: number } | null>(null);
   const [searchCarryOver, setSearchCarryOver] = useState<{ section: AppSection; query: string } | null>(null);
 
@@ -167,6 +178,7 @@ function PomsAppContent() {
       notifications={data.notifications}
       onRefreshNotifications={data.refreshNotifications}
     >
+      {activeSection === 'dashboard' && <DashWidgets onNavigate={setActiveSection} />}
       {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
         <ExecutiveDashboard
           requests={data.requests}
@@ -277,6 +289,12 @@ function PomsAppContent() {
           onRefresh={data.refresh}
         />
       )}
+
+      {activeSection === 'citizens360' && <CitizensHub openRegno={c360Open} onConsumeOpen={() => setC360Open(undefined)} />}
+      {activeSection === 'directory' && <DirectoryView />}
+      {activeSection === 'health' && <HealthView />}
+      {activeSection === 'outgoing' && <CorrespondenceView direction="outgoing" />}
+      {activeSection === 'incoming' && <CorrespondenceView direction="incoming" />}
 
       {activeSection === 'ministries' && (
         <MinistriesView

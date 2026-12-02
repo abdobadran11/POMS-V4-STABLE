@@ -11,6 +11,9 @@ Last update: 2026-12-01 · branch `feature/lan-voice-hardening` → `develop`. `
 ## Tests (all green before merge)
 whatsapp 45 · auth 28 · chat 62+5 · ui 20 · archive 143 · ui-archive 25 · completion 33 · pw-archive 34 · nlu 33 · search 63 · pw-search 32 · post 20 · network 38 · pw-network 17. Run: `tests/e2e/run-all.sh`, or one suite (`run-search.sh`, `run-network.sh`, `run-archive.sh`).
 
+## Citizen 360 + Service Directory (branch feature/citizen360-directory)
+See `docs/CITIZEN360-DIRECTORY.md` and `data/directory/README.md`. Migration 0009 (next free: 0010). Dev directory seeded with 31 organisations / 19 regions from public sources (none officially verified; NOT a complete census). Tests: `tests/e2e/run-c360.sh`.
+
 ## Voice models (this VM: 8 cores, no AVX)
 Egyptian dialect, 3 long clips (25–29 s), prompt on: base WER 0.84 (noisy 1.00), 0.8× real time, 180 MB · small WER 0.70 (noisy 0.90), 3.6× real time, 370 MB. Short commands (6 s): base ≈5 s, small ≈19 s. **Default stays base**; choose small in Settings on stronger CPUs. No recordings of real office commands exist yet: record with `tools/voice/record-set.html` and run `tools/voice/bench.mts`.
 
