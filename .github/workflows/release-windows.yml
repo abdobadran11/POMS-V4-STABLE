@@ -1,0 +1,40 @@
+name: Windows release build (reusable) — installers + unsigned stage
+
+# Builds POMS-Server-Setup.exe and POMS-Client-Setup.exe from a ref and uploads them together with the assembled install tree (stage.tgz).
+# The UPDATE package is signed OFFLINE by the maintainer (the Ed25519 private key never goes to GitHub): run tools/release/publish.sh with the artifact of this run.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch / tag / commit to build'
+        required: true
+        default: 'develop'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis p7zip-full zip
+      - uses: actions/cache@v4
+        with:
+          path: windows/offline-packages
+          key: poms-offline-packages-v2-${{ hashFiles('windows/fetch-packages.sh') }}
+      - run: |
+          windows/fetch-packages.sh
+          cp windows/WinSW-LICENSE.txt windows/offline-packages/winsw/LICENSE.txt
+      - run: npm ci
+      - name: Build (unsigned)
+        run: windows/build-release.sh --no-sign
+      - name: Collect
+        run: |
+          mkdir -p out && cp windows/output/POMS-Server-Setup.exe windows/output/POMS-Client-Setup.exe out/
+          tar -C windows/staging -czf out/stage.tgz app scripts "دليل_التشغيل_ويندوز.html"
+          node -p "require('./package.json').version" > out/version.txt; git rev-parse --short=12 HEAD > out/commit.txt
+          (cd out && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with: { name: poms-windows-release-build, path: out, retention-days: 14 }
