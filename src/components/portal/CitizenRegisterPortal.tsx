@@ -1,3 +1,4 @@
+import { ThemeToggle } from '../../context/ThemeContext';
 import React, { useEffect, useState } from 'react';
 import {
   UserPlus,
@@ -193,6 +194,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
 
   return (
     <div className="min-h-screen bg-[#F5F7FA]">
+      <ThemeToggle className="fixed bottom-4 end-4 z-40" />
       <header className="bg-[#0F2C59] text-white border-b border-[#C5A253]/40">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">

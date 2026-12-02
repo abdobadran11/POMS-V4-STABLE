@@ -1,3 +1,4 @@
+import { useTheme } from '../../context/ThemeContext';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, Mic, Moon, RotateCcw, Search, Square, Sun, X } from 'lucide-react';
 import { Filters, Hit, Interpretation, SearchResponse, searchApi } from './searchApi';
@@ -11,14 +12,14 @@ function Mark({ text, tokens }: { text: string; tokens: string[] }) {
   const toks = tokens.filter((t) => t.length > 1); if (!toks.length) return <>{text}</>;
   const re = new RegExp(`(${toks.map(loose).join('|')})`, 'giu'); return <>{text.split(re).map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : <React.Fragment key={i}>{p}</React.Fragment>))}</>;
 }
-const lsGet = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
 export interface OpenRef { section: string; [k: string]: unknown }
 
 export function GlobalSearch({ onOpen }: { onOpen: (ref: OpenRef) => void }) {
   const [text, setText] = useState(''); const [open, setOpen] = useState(false); const [mobile, setMobile] = useState(false);
   const [res, setRes] = useState<SearchResponse | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [intent, setIntent] = useState<Interpretation | null>(null); const [full, setFull] = useState(false); const [more, setMore] = useState<Record<string, Hit[]>>({});
-  const [dark, setDark] = useState(() => lsGet('dms_dark') === '1'); const [voice, setVoice] = useState<{ enabled: boolean; available: boolean; maxSeconds: number; reason?: string | null } | null>(null); const [fix, setFix] = useState(false); const { hasPermission } = useAuth();
+  const { dark, toggle: toggleDark } = useTheme();
+  const [voice, setVoice] = useState<{ enabled: boolean; available: boolean; maxSeconds: number; reason?: string | null } | null>(null); const [fix, setFix] = useState(false); const { hasPermission } = useAuth();
   const [vs, setVs] = useState<VoiceState>('idle'); const [secs, setSecs] = useState(0); const [verr, setVerr] = useState(''); const [review, setReview] = useState(false); const [notes, setNotes] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null); const abort = useRef<AbortController | null>(null); const rec = useRef(new Recorder()); const tick = useRef<number | null>(null); const lastQuery = useRef<{ q: string; sources?: string[]; filters?: Filters; browse?: boolean } | null>(null);
   const mic = useMemo(() => micSupport(), []); const submitting = useRef(false); // an Enter-submitted search must not be overwritten by a late live suggestion
@@ -76,11 +77,10 @@ export function GlobalSearch({ onOpen }: { onOpen: (ref: OpenRef) => void }) {
   };
   const sections = res ? Object.entries(res.sections) : [];
   const panelOpen = open && (text.trim().length > 0 || vs !== 'idle' || verr || review || intent);
-  const toggleDark = () => { const n = !dark; setDark(n); try { window.localStorage.setItem('dms_dark', n ? '1' : '0'); } catch { /* ignore */ } };
 
   const panel = (
     <div className={`gs-panel ${dark ? 'gs-dark' : ''}`} role="dialog" aria-label="نتائج البحث" onMouseDown={(e) => e.preventDefault()}>
-      <div className="gs-head"><span className="gs-muted">Ctrl+K</span><button type="button" className="gs-icon" aria-label="الوضع الليلي" onClick={toggleDark}>{dark ? <Sun size={14} /> : <Moon size={14} />}</button>{mobile && <button type="button" className="gs-icon" aria-label="إغلاق" onClick={close}><X size={14} /></button>}</div>
+      <div className="gs-head"><span className="gs-muted">Ctrl+K</span><button type="button" className="gs-icon" aria-label="الوضع الليلي" aria-pressed={dark} onClick={toggleDark}>{dark ? <Sun size={14} /> : <Moon size={14} />}</button>{mobile && <button type="button" className="gs-icon" aria-label="إغلاق" onClick={close}><X size={14} /></button>}</div>
       {vs === 'recording' && <div className="gs-voice" role="status"><span className="gs-pulse" /> <b>جارٍ التسجيل… {secs} ث</b><span className="gs-muted"> (الحد {voice?.maxSeconds ?? 20} ث)</span>
         <button type="button" className="gs-btn gs-primary" onClick={() => void finishVoice()}><Square size={13} />إيقاف وتحويل لنص</button><button type="button" className="gs-btn" onClick={cancelVoice}>إلغاء</button></div>}
       {vs === 'processing' && <div className="gs-voice" role="status"><Loader2 className="gs-spin" size={16} /> جارٍ تحويل الصوت إلى نص على الخادم المحلي…</div>}

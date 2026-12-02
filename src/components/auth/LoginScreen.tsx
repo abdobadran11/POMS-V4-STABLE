@@ -1,3 +1,4 @@
+import { ThemeToggle } from '../../context/ThemeContext';
 import React, { useState } from 'react';
 import {
   ShieldCheck,
@@ -111,6 +112,7 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
 
   return (
     <div className="min-h-screen bg-[#F5F7FA] flex flex-col lg:flex-row">
+      <ThemeToggle className="fixed bottom-4 end-4 z-40" />
       {/* Right Visual Panel */}
       <div className="lg:w-7/12 relative bg-[#0F2C59] text-white flex flex-col justify-between p-8 lg:p-14 overflow-hidden">
         {!bannerError ? (

@@ -1,3 +1,4 @@
+import { useTheme } from '../../../context/ThemeContext';
 import React, { useEffect, useState } from 'react';
 import './dms.css';
 import { useAuth } from '../../../context/AuthContext';
@@ -9,17 +10,15 @@ import { ScannerCenter } from './ScannerCenter';
 import { SmartArchive, type ExplorerFilter } from './SmartArchive';
 
 type Tab = 'explorer' | 'dashboard' | 'scanner' | 'classify' | 'admin' | 'classic';
-const lsGet = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
 
 /** Smart Archive hub: the new explorer + dashboard + scanner + classification + admin, with the previous archive screen kept as a tab. */
 export function ArchiveHub({ openDocumentId, openFolderId, openNonce, ...props }: React.ComponentProps<typeof ArchiveView> & { openDocumentId?: string; openFolderId?: string; openNonce?: number }) {
   const { hasPermission: can } = useAuth();
   const [tab, setTab] = useState<Tab>('explorer');
-  const [dark, setDark] = useState(() => { const v = lsGet('dms_dark'); return v ? v === '1' : false; });
+  const { dark, toggle } = useTheme();
   const [filter, setFilter] = useState<ExplorerFilter | undefined>();
   const [bump, setBump] = useState(0);
   useEffect(() => { if (openDocumentId || openFolderId) { setTab('explorer'); setFilter({ folderId: openFolderId ?? null, openDocId: openDocumentId, nonce: openNonce ?? Date.now() }); } }, [openDocumentId, openFolderId, openNonce]);
-  const toggle = () => setDark((d) => { try { window.localStorage.setItem('dms_dark', d ? '0' : '1'); } catch { /* ignore */ } return !d; });
   const tabs: [Tab, string, boolean][] = [['explorer', 'المستكشف', true], ['dashboard', 'لوحة الأرشيف', true], ['scanner', 'الاسكنر', can('archive.scan')], ['classify', 'التصنيف الذكي', can('archive.edit')], ['admin', 'الإدارة', can('archive.admin')], ['classic', 'الأرشيف التقليدي', true]];
   return (
     <div className={`dms-root ${dark ? 'dms-dark' : ''} rounded-xl p-2`} style={{ minHeight: '78vh' }} dir="rtl">
@@ -31,7 +30,7 @@ export function ArchiveHub({ openDocumentId, openFolderId, openNonce, ...props }
       {tab === 'scanner' && <ScannerCenter onSaved={() => setBump((b) => b + 1)} />}
       {tab === 'classify' && <ClassifyReview onChanged={() => setBump((b) => b + 1)} />}
       {tab === 'admin' && <AdminPanel />}
-      {tab === 'classic' && <div className="bg-[#F5F7FA] rounded-lg p-2" style={{ color: '#0F172A' }}><ArchiveView {...props} /></div>}
+      {tab === 'classic' && <div className="bg-[#F5F7FA] rounded-lg p-2"><ArchiveView {...props} /></div>}
     </div>
   );
 }

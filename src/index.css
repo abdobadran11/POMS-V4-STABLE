@@ -46,3 +46,106 @@
     max-width: 100% !important;
   }
 }
+
+.poms-theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border: 1px solid var(--color-slate-300);
+  border-radius: .5rem;
+  background: var(--poms-panel, #fff);
+  color: var(--poms-ink, #0f2c59);
+  cursor: pointer;
+}
+
+@media screen {
+  :root[data-poms-theme="dark"] {
+    color-scheme: dark;
+    --poms-bg: #0b1220;
+    --poms-panel: #131e31;
+    --poms-panel-raised: #1c2a41;
+    --poms-ink: #e6edf7;
+    --poms-link: #b2cbfa;
+    --color-slate-50: #162236;
+    --color-slate-100: #1c2a41;
+    --color-slate-200: #2d3d56;
+    --color-slate-300: #526681;
+    --color-slate-400: #9bacc4;
+    --color-slate-500: #a5b4ca;
+    --color-slate-600: #b6c5d9;
+    --color-slate-700: #c6d4e5;
+    --color-slate-800: #d7e2ef;
+    --color-slate-900: #e6edf7;
+    --color-gray-50: var(--color-slate-50);
+    --color-gray-100: var(--color-slate-100);
+    --color-gray-200: var(--color-slate-200);
+    --color-gray-300: var(--color-slate-300);
+    --color-gray-500: var(--color-slate-500);
+    --color-gray-600: var(--color-slate-600);
+    --color-gray-700: var(--color-slate-700);
+    --color-gray-800: var(--color-slate-800);
+    --color-gray-900: var(--color-slate-900);
+    background: var(--poms-bg);
+    color: var(--poms-ink);
+  }
+
+  [data-poms-theme="dark"] body {
+    background: var(--poms-bg);
+    color: var(--poms-ink);
+  }
+
+  [data-poms-theme="dark"] :where(.bg-white) { background-color: var(--poms-panel); }
+  [data-poms-theme="dark"] :where(.bg-\[\#F5F7FA\]) { background-color: var(--poms-bg); }
+  [data-poms-theme="dark"] :where(.text-\[\#0F2C59\], .text-\[\#0A1E3D\], .text-black) { color: var(--poms-link); }
+  [data-poms-theme="dark"] :where(.bg-\[\#C5A253\].text-\[\#0F2C59\], .bg-\[\#C5A253\].text-\[\#0A1E3D\]) { color: #0f2c59; }
+  [data-poms-theme="dark"] :where(.text-slate-100, .text-slate-200, .text-slate-300) { color: #c6d4e5; }
+  [data-poms-theme="dark"] :where(.bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950) { background-color: var(--poms-panel-raised); }
+  [data-poms-theme="dark"] :where(.bg-\[\#0F2C59\]\/5, .bg-\[\#0F2C59\]\/10, .bg-\[\#0F2C59\]\/15, .hover\:bg-\[\#0F2C59\]\/10:hover, .hover\:bg-\[\#0F2C59\]\/15:hover) { background-color: var(--poms-panel-raised); }
+  [data-poms-theme="dark"] :where(.border-\[\#0F2C59\], .focus\:border-\[\#0F2C59\]:focus) { border-color: #7290ba; }
+
+  [data-poms-theme="dark"] :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea) {
+    background-color: var(--poms-panel);
+  }
+
+  [data-poms-theme="dark"] .recharts-cartesian-grid line { stroke: var(--color-slate-200); }
+  [data-poms-theme="dark"] .recharts-cartesian-axis-tick-value { fill: var(--color-slate-500); }
+  [data-poms-theme="dark"] .recharts-line-curve[stroke="#0F2C59"] { stroke: #83b0ed; }
+  [data-poms-theme="dark"] .recharts-bar [fill="#0F2C59"] { fill: #83b0ed; }
+  [data-poms-theme="dark"] .recharts-default-tooltip {
+    background-color: var(--poms-panel) !important;
+    border-color: var(--color-slate-300) !important;
+  }
+  [data-poms-theme="dark"] .recharts-tooltip-item { color: var(--poms-ink) !important; }
+
+  /* Preserve the meaning of status badges, notices, and validation messages. */
+  [data-poms-theme="dark"] :where(.bg-amber-100, .bg-amber-50, .bg-amber-50\/25, .bg-amber-50\/60, .bg-amber-50\/75, .hover\:bg-amber-100:hover, .hover\:bg-amber-50:hover) { background-color: color-mix(in srgb, var(--color-amber-400) 16%, var(--poms-panel)); }
+  [data-poms-theme="dark"] :where(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900) { color: var(--color-amber-300); }
+  [data-poms-theme="dark"] :where(.bg-emerald-50, .bg-emerald-50\/40, .hover\:bg-emerald-100:hover, .hover\:bg-emerald-50:hover) { background-color: color-mix(in srgb, var(--color-emerald-400) 16%, var(--poms-panel)); }
+  [data-poms-theme="dark"] :where(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900) { color: var(--color-emerald-300); }
+  [data-poms-theme="dark"] :where(.bg-red-100, .bg-red-50, .bg-red-50\/30, .bg-red-50\/60, .bg-red-50\/80, .hover\:bg-red-100:hover, .hover\:bg-red-50:hover) { background-color: color-mix(in srgb, var(--color-red-400) 16%, var(--poms-panel)); }
+  [data-poms-theme="dark"] :where(.text-red-600, .text-red-700, .text-red-800) { color: var(--color-red-300); }
+  [data-poms-theme="dark"] :where(.bg-rose-100, .bg-rose-50, .hover\:bg-rose-100:hover) { background-color: color-mix(in srgb, var(--color-rose-400) 16%, var(--poms-panel)); }
+  [data-poms-theme="dark"] :where(.text-rose-700, .text-rose-800, .text-rose-900) { color: var(--color-rose-300); }
+  [data-poms-theme="dark"] :where(.bg-sky-50) { background-color: color-mix(in srgb, var(--color-sky-400) 16%, var(--poms-panel)); }
+  [data-poms-theme="dark"] :where(.text-sky-500, .text-sky-900) { color: var(--color-sky-300); }
+}
+
+/* Surfaces that must stay light in dark mode: letter paper, QR codes (scanners need a light quiet zone) and ID-card photos. */
+@media screen {
+  [data-poms-theme="dark"] .print-sheet {
+    --color-slate-50: #f8fafc; --color-slate-100: #f1f5f9; --color-slate-200: #e2e8f0; --color-slate-300: #cbd5e1; --color-slate-400: #94a3b8;
+    --color-slate-500: #62748e; --color-slate-600: #45556c; --color-slate-700: #314158; --color-slate-800: #1d293d; --color-slate-900: #0f172b;
+    --color-gray-50: #f9fafb; --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; --color-gray-300: #d1d5db; --color-gray-500: #6a7282; --color-gray-600: #4a5565; --color-gray-700: #364153; --color-gray-800: #1e2939; --color-gray-900: #101828;
+    background-color: #fff; color: #0f172b;
+  }
+  [data-poms-theme="dark"] .print-sheet :where(.bg-white) { background-color: #fff; }
+  [data-poms-theme="dark"] .print-sheet :where(.text-\[\#0F2C59\], .text-\[\#0A1E3D\], .text-black) { color: #0f2c59; }
+  [data-poms-theme="dark"] img[alt*="QR"] { background: #fff; padding: .5rem; border-radius: .5rem; }
+}
+
+@media screen {
+  /* recharts paints legend text with the series colour inline: keep it readable on the dark panel */
+  [data-poms-theme="dark"] .recharts-legend-item-text { color: var(--poms-ink) !important; }
+}
