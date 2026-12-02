@@ -1,4 +1,4 @@
-# Validates the first-administrator values passed by the installer through environment variables (never on the command line). Prints an Arabic error, or nothing when valid.
+﻿# Validates the first-administrator values passed by the installer through environment variables (never on the command line). Prints an Arabic error, or nothing when valid.
 $u = $env:POMS_ADMIN_USER; $p = $env:POMS_ADMIN_PASS; $c = $env:POMS_ADMIN_PASS2
 if ($u -notmatch '^[A-Za-z][A-Za-z0-9_.-]{2,39}$') { Write-Output 'اسم المستخدم: من 3 إلى 40 حرفاً، يبدأ بحرف إنجليزي، ويحتوي أحرفاً إنجليزية وأرقاماً و ( _ . - ) فقط.'; exit 1 }
 if ($p.Length -lt 8) { Write-Output 'كلمة المرور يجب ألا تقل عن 8 أحرف.'; exit 1 }

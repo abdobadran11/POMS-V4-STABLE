@@ -1,4 +1,4 @@
-# End-to-end test of the POMS Enterprise office-trial installers on a CLEAN Windows machine (GitHub Actions windows runner). Run elevated with PowerShell 7 from the folder that holds the CI artifacts:
+﻿# End-to-end test of the POMS Enterprise office-trial installers on a CLEAN Windows machine (GitHub Actions windows runner). Run elevated with PowerShell 7 from the folder that holds the CI artifacts:
 #   POMS-Server-Setup.exe, POMS-Client-Setup.exe, ci\ci2.zip, ci\POMS-Update-ci3.exe, ci\ci4-crash.zip, ci\ci5-migrate.zip, ci\tampered.zip, ci\untrusted.zip
 # Soft assertions: every check prints PASS/FAIL and the script continues, so one run shows ALL problems. Exit code = number of failures (capped).
 param([string]$Artifacts = '.')

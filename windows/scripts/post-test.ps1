@@ -1,4 +1,4 @@
-# Post-install self test: services, database, web server, LAN/HTTPS, firewall, scheduled backup. Prints one line per check (PASS/FAIL/INFO) and exits 1 when something is broken.
+﻿# Post-install self test: services, database, web server, LAN/HTTPS, firewall, scheduled backup. Prints one line per check (PASS/FAIL/INFO) and exits 1 when something is broken.
 . "$PSScriptRoot\common.ps1"
 $ErrorActionPreference = 'Continue'
 $envValues = Read-PomsEnv; $Port = [int]($envValues['PORT']); if (-not $Port) { $Port = 3000 }

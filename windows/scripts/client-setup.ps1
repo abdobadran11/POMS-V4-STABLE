@@ -1,4 +1,4 @@
-# POMS Client helper used by the installer and by the settings shortcut.
+﻿# POMS Client helper used by the installer and by the settings shortcut.
 #   -Action Discover                  scans the local network (/24 of every private adapter) for POMS servers on the given port; prints one "host|name|version" line per server found
 #   -Action Probe   -Server <addr>    normalises the address, reads the PUBLIC identity (product, server id, version, certificate fingerprint) and writes KEY=VALUE lines to -OutFile
 #   -Action Install -Server <url> -ServerId <id> -CaSha256 <fingerprint> [-Version x]   downloads the office CA, REFUSES it unless its SHA-256 equals the fingerprint the user confirmed,

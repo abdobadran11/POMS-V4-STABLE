@@ -1,4 +1,4 @@
-# Change the server this client connects to. Shows what the server says about itself and asks the user to confirm the certificate fingerprint before anything is trusted.
+﻿# Change the server this client connects to. Shows what the server says about itself and asks the user to confirm the certificate fingerprint before anything is trusted.
 Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
 $ConfigFile = Join-Path $env:ProgramData 'POMS-Client\client.json'; $helper = Join-Path $PSScriptRoot 'client-setup.ps1'

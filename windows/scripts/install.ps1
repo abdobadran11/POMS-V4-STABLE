@@ -1,4 +1,4 @@
-# POMS V4 - first install and upgrade. Safe to run again: existing data, secrets and settings are kept.
+﻿# POMS V4 - first install and upgrade. Safe to run again: existing data, secrets and settings are kept.
 param(
     [int]$Port = 3000,
     [int]$PgPort = 5433,

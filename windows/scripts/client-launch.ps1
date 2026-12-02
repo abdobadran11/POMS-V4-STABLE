@@ -1,4 +1,4 @@
-# Opens POMS in Google Chrome (--app) AFTER verifying the server: the saved server id must match and, over HTTPS, the certificate chain must end in the pinned office CA.
+﻿# Opens POMS in Google Chrome (--app) AFTER verifying the server: the saved server id must match and, over HTTPS, the certificate chain must end in the pinned office CA.
 # Nothing is sent to a server that fails the check (no login page is even shown). Messages are in Arabic for the user; -Check only tests and prints.
 param([switch]$Check)
 $ErrorActionPreference = 'Stop'
