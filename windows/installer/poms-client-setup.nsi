@@ -303,7 +303,12 @@ FunctionEnd
 Section "Uninstall"
   SetShellVarContext all
   ; the office CA that this client added (pinned fingerprint) and the saved connection are removed
-  nsExec::ExecToLog '${PS} -File "$INSTDIR\client-setup.ps1" -Action Uninstall'
+  nsExec::ExecToStack '${PS} -File "$INSTDIR\client-setup.ps1" -Action Uninstall'
+  Pop $0
+  Pop $1
+  FileOpen $2 "$TEMP\poms-client-uninstall.log" w
+  FileWrite $2 "exit=$0 output=$1$\r$\n"
+  FileClose $2
   Pop $0
   Delete "$INSTDIR\poms.ico"
   Delete "$INSTDIR\client-launch.ps1"

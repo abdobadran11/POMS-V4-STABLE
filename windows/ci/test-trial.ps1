@@ -136,7 +136,7 @@ Stage '9. Client removal'
 $code = Run-Exe "$env:ProgramFiles\POMS Client\uninstall.exe" @('/S')   # the NSIS uninstaller relaunches itself from %TEMP%, so poll for the result
 for ($i = 0; $i -lt 40 -and (Test-Path "$env:ProgramData\POMS-Client\client.json"); $i++) { Start-Sleep -Seconds 2 }
 Check 'client uninstall: exit code 0' ($code -eq 0) "exit $code"
-Check 'client uninstall removes the saved connection' (-not (Test-Path "$env:ProgramData\POMS-Client\client.json"))
+Check 'client uninstall removes the saved connection' (-not (Test-Path "$env:ProgramData\POMS-Client\client.json")) "uninstall log: $(Get-Content (Join-Path $env:TEMP 'poms-client-uninstall.log') -Raw -ErrorAction SilentlyContinue)"
 Check 'client uninstall removes the office CA it had trusted' (-not (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { (Sha256Hex $_.RawData) -eq $cj.caSha256 }))
 Check 'client program files are removed' (-not (Test-Path "$env:ProgramFiles\POMS Client\client-launch.ps1"))
 Check 'server was untouched by the client uninstall' ($null -ne (Wait-Health $baseVer 30))

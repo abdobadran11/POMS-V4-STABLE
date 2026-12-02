@@ -60,12 +60,18 @@ switch ($Action) {
         Write-Output "OK $($cfg.server)"
     }
     'Uninstall' {
-        # removes the office CA that THIS client added (matched by the pinned fingerprint) and the saved connection
-        if (Test-Path $ConfigFile) {
-            $fp = ([string](Get-Content $ConfigFile -Raw | ConvertFrom-Json).caSha256).ToUpper()
-            foreach ($c in (Get-ChildItem Cert:\LocalMachine\Root)) { if ((Sha256Hex $c.RawData) -eq $fp) { Remove-Item -LiteralPath $c.PSPath -ErrorAction SilentlyContinue } }
+        # removes the office CA that THIS client added (matched by the pinned fingerprint) and the saved connection; every step is independent so one failure never blocks the others
+        $ErrorActionPreference = 'Continue'
+        $fp = ''
+        try { if (Test-Path $ConfigFile) { $fp = ([string](Get-Content $ConfigFile -Raw | ConvertFrom-Json).caSha256).ToUpper() } } catch { Write-Output "config unreadable: $($_.Exception.Message)" }
+        if ($fp) {
+            try {
+                $store = New-Object Security.Cryptography.X509Certificates.X509Store 'Root', 'LocalMachine'; $store.Open('ReadWrite')
+                foreach ($c in @($store.Certificates)) { if ((Sha256Hex $c.RawData) -eq $fp) { $store.Remove($c); Write-Output "removed CA $($c.Thumbprint)" } }
+                $store.Close()
+            } catch { Write-Output "CA removal failed: $($_.Exception.Message)" }
         }
-        Remove-Item $ConfigDir -Recurse -Force -ErrorAction SilentlyContinue
-        Write-Output 'OK removed'
+        try { Remove-Item $ConfigDir -Recurse -Force -ErrorAction Stop; Write-Output 'removed connection settings' } catch { Write-Output "settings removal failed: $($_.Exception.Message)" }
+        Write-Output 'OK'
     }
 }
