@@ -4,7 +4,7 @@
  */
 
 import type { OpenRef } from './components/search/GlobalSearch';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -15,29 +15,30 @@ import { ErpShell } from './components/layout/ErpShell';
 import { RoleDashboard } from './components/dashboards/RoleDashboard';
 import { CitizensView } from './components/citizens/CitizensView';
 import { RequestsView } from './components/requests/RequestsView';
-import { MinistriesView } from './components/ministries/MinistriesView';
-import { ArchiveHub } from './components/archive/smart/ArchiveHub';
-import { LetterBuilderView } from './components/letters/LetterBuilderView';
-import { EmployeesView } from './components/employees/EmployeesView';
-import { ReportsView } from './components/reports/ReportsView';
-import { TrashView } from './components/trash/TrashView';
-import { SettingsView } from './components/settings/SettingsView';
 import { WhatsAppProvider } from './components/whatsapp/WhatsAppContext';
-import { WhatsAppSettingsView } from './components/whatsapp/WhatsAppSettingsView';
 import { ChatProvider } from './components/chat/ChatContext';
 import { ChatWindow } from './components/chat/ChatWindow';
-import { ChatReviewView } from './components/chat/ChatReviewView';
 import { QuickChatPanel } from './components/chat/QuickChat';
 import { ExecutiveDashboard } from './components/dashboards/ExecutiveDashboard';
 import { usePomsData } from './hooks/usePomsData';
+// heavy sections load on first use (code splitting): the first screen opens faster on modest office PCs
+const ArchiveHub = lazy(() => import('./components/archive/smart/ArchiveHub').then((m) => ({ default: m.ArchiveHub })));
+const LetterBuilderView = lazy(() => import('./components/letters/LetterBuilderView').then((m) => ({ default: m.LetterBuilderView })));
+const EmployeesView = lazy(() => import('./components/employees/EmployeesView').then((m) => ({ default: m.EmployeesView })));
+const ReportsView = lazy(() => import('./components/reports/ReportsView').then((m) => ({ default: m.ReportsView })));
+const TrashView = lazy(() => import('./components/trash/TrashView').then((m) => ({ default: m.TrashView })));
+const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })));
+const WhatsAppSettingsView = lazy(() => import('./components/whatsapp/WhatsAppSettingsView').then((m) => ({ default: m.WhatsAppSettingsView })));
+const ChatReviewView = lazy(() => import('./components/chat/ChatReviewView').then((m) => ({ default: m.ChatReviewView })));
+const RegisterWizard = lazy(() => import('./components/c360/RegisterWizard').then((m) => ({ default: m.RegisterWizard })));
+const SystemCenter = lazy(() => import('./components/system/SystemCenter').then((m) => ({ default: m.SystemCenter })));
+const DirectoryView = lazy(() => import('./components/c360/DirectoryView').then((m) => ({ default: m.DirectoryView })));
+const HealthView = lazy(() => import('./components/c360/HealthView').then((m) => ({ default: m.HealthView })));
+const CorrespondenceView = lazy(() => import('./components/c360/CorrespondenceView').then((m) => ({ default: m.CorrespondenceView })));
+const MinistriesView = lazy(() => import('./components/ministries/MinistriesView').then((m) => ({ default: m.MinistriesView })));
 import { AppSection } from './types/poms';
 import { CitizensHub } from './components/c360/CitizensHub';
-import { RegisterWizard } from './components/c360/RegisterWizard';
-import { SystemCenter } from './components/system/SystemCenter';
 import { PROFILE_TABS, type ProfileTab } from './components/c360/CitizenProfile';
-import { DirectoryView } from './components/c360/DirectoryView';
-import { HealthView } from './components/c360/HealthView';
-import { CorrespondenceView } from './components/c360/CorrespondenceView';
 import { DashWidgets } from './components/c360/DashWidgets';
 
 const VALID_SECTIONS: AppSection[] = [
@@ -186,6 +187,7 @@ function PomsAppContent() {
       notifications={data.notifications}
       onRefreshNotifications={data.refreshNotifications}
     >
+      <Suspense fallback={<div role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-500" data-testid="section-loading">جارٍ التحميل…</div>}>
       {activeSection === 'dashboard' && <DashWidgets onNavigate={setActiveSection} refreshKey={c3Version} />}
       {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
         <ExecutiveDashboard
@@ -425,6 +427,7 @@ function PomsAppContent() {
       {activeSection === 'chat_review' && <ChatReviewView employees={data.employees} requests={data.requests} />}
 
       <QuickChatPanel employees={data.employees} requests={data.requests} archiveDocs={data.archiveDocs} secretariats={data.secretariats} />
+      </Suspense>
     </ErpShell>
     </WhatsAppProvider>
     </ChatProvider>

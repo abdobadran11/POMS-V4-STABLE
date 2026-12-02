@@ -11,3 +11,9 @@ Rules: no main / production DB / live system; signing PRIVATE key lives in `~/PO
 - [ ] UI: «مركز النظام» (control center, devices, remote access wizard, updates, diagnostics, support, my security) + connection badge + Idempotency-Key client + login 2FA step.
 - [ ] Windows: installer pages (office, admin, network, remote), Server/Client/Update EXEs, openssl for LAN HTTPS, remove public tunnel, client launcher with pinned CA, build script, CI workflow on windows-latest.
 - [ ] Release: tag, GitHub pre-release + SHA256, desktop folder `POMS-WINDOWS-OFFICE-TRIAL`, PDFs, final report.
+
+## Update (2026-12-02, later)
+- [x] API/Chrome/updater suites green (system 110, pw-system 42, updater 23, units 30). Support grants (time-limited remote support). Low-disk alert. Lazy-loaded sections.
+- [x] Windows: poms-server-setup.nsi / poms-client-setup.nsi / poms-update.nsi, client scripts, build-release.sh (built once locally: Server 97 MB, Client 0.4 MB, Update 54 MB), openssl bundled, no cloudflared in the release.
+- [x] CI workflow `windows-trial.yml` (+ `windows/ci/*`) pushed on the feature branch; iterate on its failures.
+- [ ] After CI green: full gate -> merge develop -> production-signed build -> GitHub pre-release -> Desktop folder POMS-WINDOWS-OFFICE-TRIAL -> PDFs (tools/release/make-docs.mjs) -> report.
