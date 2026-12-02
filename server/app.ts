@@ -7,6 +7,10 @@ import { registerDmsRoutes } from './dms/routes.ts';
 import { registerSearchRoutes } from './search/routes.ts';
 import { registerVoiceRoutes } from './voice/routes.ts';
 import { registerNetworkRoutes } from './network/routes.ts';
+import { registerC360Routes } from './c360/routes.ts';
+import { registerDirectoryRoutes } from './directory/routes.ts';
+import { registerHealthRoutes } from './directory/health.ts';
+import { registerCorrRoutes } from './directory/corr.ts';
 import { getLanController, tlsDirPath, httpsPortNum } from './network/lan.ts';
 import { archiveGenerated, letterToDocx } from './dms/auto.ts';
 import type { Request, Response, NextFunction } from 'express';
@@ -5549,6 +5553,10 @@ export function createPomsApp() {
   registerDmsRoutes(app, chatCtx);
   registerSearchRoutes(app, chatCtx);
   registerVoiceRoutes(app, chatCtx);
+  registerC360Routes(app, chatCtx);
+  registerDirectoryRoutes(app, chatCtx);
+  registerHealthRoutes(app, chatCtx);
+  registerCorrRoutes(app, chatCtx);
   registerNetworkRoutes(app, chatCtx, { tlsDir: tlsDirPath(), port: PORT, httpsPort: httpsPortNum() });
   const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);
 

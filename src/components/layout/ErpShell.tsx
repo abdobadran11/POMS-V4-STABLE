@@ -145,7 +145,12 @@ export function ErpShell({
       permission: 'citizens.view',
       badge: pendingReviewCount > 0 ? pendingReviewCount : undefined,
     },
+    { id: 'citizens360', label: 'Citizen 360', icon: Users, permission: 'c360.view' },
     { id: 'requests', label: 'الطلبات (صادر / وارد)', icon: FileText, permission: 'requests.view' },
+    { id: 'outgoing', label: 'الصادر', icon: Send, permission: 'archive.view' },
+    { id: 'incoming', label: 'الوارد', icon: FileText, permission: 'archive.view' },
+    { id: 'directory', label: 'دليل المؤسسات والخدمات', icon: Building2, permission: 'directory.view' },
+    { id: 'health', label: 'الخدمات الصحية', icon: ShieldAlert, permission: 'health.view' },
     { id: 'ministries', label: 'الوزارات والجهات', icon: Building2, permission: 'ministries.view' },
     { id: 'archive', label: 'الأرشيف والمجلد المحلي', icon: Archive, permission: 'archive.view' },
     {
