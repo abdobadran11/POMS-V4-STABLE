@@ -1,0 +1,107 @@
+// System center in REAL Google Chrome (Playwright): control center tiles, devices, remote-access wizard, update center (upload / verification errors / apply), diagnostics,
+// support, 2FA enrolment, remote login with the second factor (the proxy header is added to every request of one browser context), connection badge and the idempotent retry of a
+// registration whose answer was lost on the network.   node pw-system.mjs <base> <screenshots-dir> <state.json> <work-dir>
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const { Client } = require('pg');
+const [BASE, OUT, STATE, WORK, PGURL] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
+const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
+const hotp = (secretB32, counter) => { const B = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = 0, v = 0; const out = []; for (const c of secretB32) { v = (v << 5) | B.indexOf(c); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } } const buf = Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(counter)); const h = crypto.createHmac('sha1', Buffer.from(out)).update(buf).digest(); const o = h[h.length - 1] & 15; return String(((h[o] & 0x7f) << 24 | h[o + 1] << 16 | h[o + 2] << 8 | h[o + 3]) % 1e6).padStart(6, '0'); };
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] });
+const mkCtx = async (extra = {}) => { const c = await browser.newContext({ viewport: { width: 1366, height: 950 }, locale: 'ar-EG', reducedMotion: 'reduce', acceptDownloads: true, ...extra }); await c.route('**/*', (r) => { const u = r.request().url(); if (/^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u) || /^(data|blob|about):/.test(u)) return r.continue(); external.push(u); return r.abort(); }); return c; };
+const external = []; const errors = [];
+const ctx = await mkCtx(); const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+let TOKEN = ''; const call = (method, p, body, tok = TOKEN) => page.evaluate(async ([m, u, b, t]) => { const r = await fetch(u, { method: m, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch { /* empty */ } return { status: r.status, data: j }; }, [method, p, body ?? null, tok]);
+const go = async (hash) => { await page.goto(`${BASE}/#${hash}`); await page.reload(); await page.waitForTimeout(800); };
+try {
+  check(`runs on real Google Chrome ${browser.version()}`, /Chrome/.test(await page.evaluate(() => navigator.userAgent)));
+  await page.goto(BASE + '/'); const lg = await page.evaluate(async ([u, p]) => { const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: u, password: p }) }); return r.json(); }, [USER, PASS]); TOKEN = lg.token;
+  // ---- control center
+  await go('system'); await page.getByTestId('sys-overview').waitFor({ timeout: 20000 });
+  const nav = await page.locator('nav, aside').first().innerText(); check('sidebar has the system center entry', /مركز النظام/.test(nav));
+  const tiles = await page.locator('[data-testid^=tile-]').count(); check('control center shows all indicator tiles (13+)', tiles >= 13, tiles);
+  const body = await page.innerText('[data-testid=sys-overview]'); check('no raw undefined / NaN in the control center', !/undefined|NaN|\bnull\b/.test(body), body.match(/undefined|NaN|null/)?.[0]);
+  check('the database tile reflects the real state (تعمل) with a size', /تعمل/.test(await page.getByTestId('tile-database').innerText()) && /(ميجابايت|كيلوبايت|جيجابايت)/.test(await page.getByTestId('tile-database').innerText()));
+  check('remote is shown as disabled (default)', /معطّل/.test(await page.getByTestId('tile-remote').innerText()));
+  await page.getByTestId('tile-server').click(); await page.getByTestId('tile-detail').waitFor(); check('clicking a tile opens its details (version, uptime, platform)', /الإصدار/.test(await page.getByTestId('tile-detail').innerText()) && /مدة التشغيل/.test(await page.getByTestId('tile-detail').innerText())); await page.keyboard.press('Escape');
+  await page.getByTestId('tile-errors').click(); await page.getByTestId('tile-detail').waitFor(); check('the errors tile shows the captured log lines (or an explicit empty state)', (await page.getByTestId('tile-detail').innerText()).length > 20); await page.keyboard.press('Escape');
+  await page.screenshot({ path: path.join(OUT, 'sys-overview.png') });
+  // ---- connection badge + offline behaviour
+  const badge = page.getByTestId('conn-badge'); check('connection badge shows connected', (await badge.getAttribute('data-state')) === 'online' && /متصل/.test(await badge.innerText().catch(() => 'متصل')));
+  // ---- devices
+  await page.getByTestId('tab-devices').click(); await page.getByTestId('sys-devices').waitFor(); await page.waitForSelector('[data-testid=device-row]', { timeout: 10000 });
+  const devCount = await page.locator('[data-testid=device-row]').count(); check('devices tab lists devices with owner, type, approval', devCount >= 1 && /معتمد|ينتظر/.test(await page.getByTestId('sys-devices').innerText()), devCount);
+  // use the clerk's device (never the administrator's own, whose revocation would end this very session)
+  await sql(`UPDATE sys_devices SET approved = false, revoked_at = NULL WHERE employee_uid = (SELECT uid FROM employees WHERE username = 'clerk')`); await page.getByTestId('tab-search').click().catch(() => undefined); await go('system'); await page.getByTestId('tab-devices').click(); await page.waitForSelector('[data-testid=device-row]', { timeout: 10000 });
+  const row = page.locator('[data-testid=device-row]', { hasText: 'موظف clerk' }).first(); check('a device of another user shows as waiting for approval', /ينتظر الاعتماد/.test(await row.innerText()));
+  await row.getByRole('button', { name: 'اعتماد' }).click(); await page.waitForTimeout(800); check('it can be approved from the screen (database updated)', (await sql(`SELECT approved FROM sys_devices WHERE employee_uid = (SELECT uid FROM employees WHERE username = 'clerk') LIMIT 1`))[0].approved === true);
+  await page.locator('[data-testid=device-row]', { hasText: 'موظف clerk' }).first().getByRole('button', { name: 'إلغاء الاعتماد' }).click(); await page.waitForTimeout(800);
+  check('it can be revoked from the screen (database updated, shown as ملغى)', (await sql(`SELECT count(*) FROM sys_devices WHERE revoked_at IS NOT NULL AND employee_uid = (SELECT uid FROM employees WHERE username = 'clerk')`))[0].count > 0 && /ملغى/.test(await page.getByTestId('sys-devices').innerText()));
+  check('login history is shown with Arabic result labels', /ناجح/.test(await page.getByTestId('sys-devices').innerText()));
+  // ---- remote access wizard
+  await page.getByTestId('tab-remote').click(); await page.getByTestId('sys-remote').waitFor(); check('remote access wizard: starts disabled with explanatory steps', /معطّل/.test(await page.getByTestId('remote-state').innerText()) && /Tailscale/.test(await page.getByTestId('sys-remote').innerText()));
+  await page.getByTestId('remote-enable').click(); await page.getByTestId('remote-live').waitFor({ timeout: 10000 }); check('enabling publishes through the (fake) Tailscale and shows the private address + QR', /\.ts\.net/.test(await page.getByTestId('remote-live').innerText()) && (await page.getByTestId('remote-live').locator('img').count()) === 1);
+  check('the screen states the cost / account requirement honestly', /حساب Tailscale/.test(await page.getByTestId('sys-remote').innerText()));
+  await page.screenshot({ path: path.join(OUT, 'sys-remote.png') });
+  // ---- 2FA enrolment in the UI (admin) + remote login with the second factor through a header-carrying browser context
+  await call('POST', '/api/employees', { username: 'remui', password: 'RemUi-pass-9x!', fullName: 'موظف بعيد', jobTitle: 'x', department: 'عام', role: 'employee', permissions: ['citizens.view', 'citizens.create', 'remote.access'], status: 'active' });
+  const lo = (await page.evaluate(async () => (await (await fetch('/api/auth/login', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: 'remui', password: 'RemUi-pass-9x!' }) })).json()).token)); const su = (await call('POST', '/api/me/2fa/setup', {}, lo)).data; const cf = (await call('POST', '/api/me/2fa/confirm', { code: hotp(su.secret, Math.floor(Date.now() / 30000)) }, lo)).data;
+  await page.getByTestId('tab-security').click(); await page.getByTestId('sys-security').waitFor(); await page.getByTestId('2fa-start').click(); await page.getByTestId('2fa-secret').waitFor(); const sec = await page.getByTestId('2fa-secret').innerText();
+  await page.getByLabel('رمز التحقق المكوّن من 6 أرقام').fill(hotp(sec.trim(), Math.floor(Date.now() / 30000))); await page.getByRole('button', { name: 'تأكيد وتفعيل' }).click(); await page.getByTestId('2fa-recovery').waitFor({ timeout: 8000 });
+  check('2FA enrolment from the UI: QR + secret, confirmation with a code, one-time recovery codes shown', (await page.getByTestId('2fa-recovery').innerText()).split('\n').filter((l) => /^[0-9a-f]{10}$/.test(l.trim())).length === 8);
+  const rctx = await mkCtx({ extraHTTPHeaders: { 'Tailscale-User-Login': 'remui@example.com', 'Tailscale-User-Name': 'Remote User' } }); const rp = await rctx.newPage(); rp.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+  await rp.goto(BASE + '/'); await rp.locator('input[autocomplete="username"], input[placeholder*="admin"]').first().fill('remui'); await rp.locator('input[type=password]').first().fill('RemUi-pass-9x!'); await rp.getByRole('button', { name: /دخول إلى المنظومة/ }).click();
+  await rp.waitForSelector('text=ينتظر اعتماد مدير النظام', { timeout: 10000 }).catch(() => undefined); check('remote login from a NEW device is held for approval with a clear Arabic message', /ينتظر اعتماد مدير النظام/.test(await rp.locator('body').innerText()));
+  await sql(`UPDATE sys_devices SET approved = true WHERE employee_uid = (SELECT uid FROM employees WHERE username = 'remui')`);
+  await rp.getByRole('button', { name: /دخول إلى المنظومة/ }).click(); await rp.getByTestId('login-totp').waitFor({ timeout: 10000 }); check('after approval the login asks for the second-factor code', await rp.getByTestId('login-totp').isVisible());
+  await rp.getByTestId('login-totp').fill('123456'); await rp.getByRole('button', { name: /دخول إلى المنظومة/ }).click(); await rp.waitForSelector('text=رمز المصادقة الثنائية غير صحيح', { timeout: 8000 }).catch(() => undefined); check('a wrong code is refused with a clear message', /غير صحيح/.test(await rp.locator('body').innerText()));
+  await rp.getByTestId('login-totp').fill(cf.recoveryCodes[0]); await rp.getByRole('button', { name: /دخول إلى المنظومة/ }).click(); await rp.getByTestId('conn-badge').waitFor({ timeout: 15000 }); check('a recovery code completes the remote login and the app opens', await rp.getByTestId('conn-badge').isVisible());
+  check('the remote user does NOT see administration (system.view/manage) tabs', await (async () => { await rp.goto(`${BASE}/#system`); await rp.reload(); await rp.getByTestId('sys-security').waitFor({ timeout: 10000 }); return (await rp.getByTestId('tab-devices').count()) === 0 && (await rp.getByTestId('tab-updates').count()) === 0; })());
+  await rctx.close();
+  // ---- lost-response retry: the server creates the citizen, the browser never sees the answer, retries with the SAME key → exactly one record
+  await call('POST', '/api/remote/settings', { enabled: false }); await page.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
+  const nid = `2900101${String(Math.floor(1e6 + Math.random() * 8999999))}`.slice(0, 14).padEnd(14, '3'); let seen = 0; const keys = new Set();
+  await page.route('**/api/citizens', async (route) => { if (route.request().method() !== 'POST') return route.continue(); seen++; keys.add(route.request().headers()['idempotency-key']); if (seen === 1) { await route.fetch(); return route.abort('failed'); } return route.continue(); });
+  await go('citizens360'); await page.getByTestId('c360-register').click(); await page.getByTestId('register-wizard').waitFor(); await page.getByTestId('reg-name').fill('مواطن الانقطاع والتكرار'); await page.getByTestId('reg-nid').fill(nid); await page.getByTestId('reg-phone').fill('01012345600'); await page.getByTestId('reg-age').fill('31');
+  await page.getByTestId('tab-review').click(); await page.getByTestId('reg-submit').click(); await page.getByTestId('profile-basic').waitFor({ timeout: 25000 });
+  check('a lost answer is retried automatically with the same Idempotency-Key and the registration still succeeds', seen >= 2 && keys.size === 1 && /مواطن الانقطاع والتكرار/.test(await page.getByTestId('drawer').innerText()), { seen, keys: keys.size });
+  check('…and exactly ONE citizen exists (no duplicate from the retry)', Number((await sql(`SELECT count(*) FROM citizens WHERE national_id = $1`, [nid]))[0].count) === 1);
+  await page.unroute('**/api/citizens'); await page.keyboard.press('Escape');
+  // ---- offline: the badge tells the truth, a save is NOT reported as done, and it recovers
+  await go('citizens360'); await page.getByTestId('c360-register').click(); await page.getByTestId('register-wizard').waitFor(); await page.getByTestId('reg-name').fill('مواطن أثناء الانقطاع'); await page.getByTestId('reg-nid').fill(`2900102${String(Math.floor(1e6 + Math.random() * 8999999))}`.slice(0, 14)); await page.getByTestId('reg-phone').fill('01012345611'); await page.getByTestId('reg-age').fill('29'); await page.getByTestId('tab-review').click();
+  await ctx.setOffline(true); await page.getByTestId('reg-submit').click(); await page.waitForSelector('[data-testid=reg-error]', { timeout: 20000 });
+  check('while offline the failure is shown (nothing is reported as saved) and the typed data stays on screen', /لم يتم تأكيد الحفظ|انقطع الاتصال/.test(await page.getByTestId('reg-error').innerText()) && (await page.getByTestId('register-wizard').count()) === 1);
+  check('the badge reports the lost connection', ['offline', 'reconnecting'].includes(await badge.getAttribute('data-state')), await badge.getAttribute('data-state'));
+  check('no record was created while offline', Number((await sql(`SELECT count(*) FROM citizens WHERE full_name = 'مواطن أثناء الانقطاع'`))[0].count) === 0);
+  await ctx.setOffline(false); await page.getByTestId('reg-submit').click(); await page.getByTestId('profile-basic').waitFor({ timeout: 20000 }); check('after reconnecting the same form saves with one click (data was kept)', Number((await sql(`SELECT count(*) FROM citizens WHERE full_name = 'مواطن أثناء الانقطاع'`))[0].count) === 1);
+  await page.waitForFunction(() => document.querySelector('[data-testid=conn-badge]')?.getAttribute('data-state') === 'online', null, { timeout: 25000 }).catch(() => undefined); check('the badge returns to connected', (await badge.getAttribute('data-state')) === 'online');
+  await page.keyboard.press('Escape');
+  // ---- update center
+  await go('system'); await page.getByTestId('tab-updates').click(); await page.getByTestId('sys-updates').waitFor(); check('update center shows the current version', /4\.1\.0/.test(await page.getByTestId('upd-current').innerText()));
+  await call('DELETE', '/api/update/staged'); await page.reload(); await page.getByTestId('tab-updates').click(); await page.getByTestId('sys-updates').waitFor();
+  await page.getByTestId('upd-check').click(); await page.waitForSelector('[data-testid=upd-last-check]:has-text("تعذر")', { timeout: 25000 }); check('checking without GitHub access gives a clear Arabic message (offline-safe)', /تعذر|المستودع|الرمز|أحدث/.test(await page.getByTestId('upd-last-check').innerText()));
+  const stage = fs.mkdtempSync(path.join(WORK, 'pwstage-')); fs.mkdirSync(path.join(stage, 'app/server'), { recursive: true }); fs.writeFileSync(path.join(stage, 'app/server/server.js'), '// 9.9.0'); fs.writeFileSync(path.join(stage, 'app/version.json'), '{"version":"9.9.0"}'); fs.writeFileSync(path.join(WORK, 'pw-notes.txt'), 'تحسينات تجريبية للاختبار.');
+  const zipOk = path.join(WORK, 'POMS-Update-9.9.0.zip'); execFileSync('node', [new URL('../../tools/release/make-update.mjs', import.meta.url).pathname, '--stage', stage, '--version', '9.9.0', '--out', zipOk, '--key', path.join(WORK, 'testkey.pem'), '--key-id', 'test', '--notes-file', path.join(WORK, 'pw-notes.txt')], { stdio: 'pipe' });
+  const bad = path.join(WORK, 'bad-update.zip'); fs.writeFileSync(bad, Buffer.concat([fs.readFileSync(zipOk).subarray(0, 400), Buffer.from('CORRUPTED'), fs.readFileSync(zipOk).subarray(409)]));
+  await page.getByTestId('upd-file').setInputFiles(bad); await page.waitForSelector('[role=alert]', { timeout: 15000 }); check('a corrupted package is refused with a clear message and nothing is staged', (await page.locator('[role=alert]').first().innerText()).length > 10 && /لا توجد حزمة جاهزة/.test(await page.getByTestId('upd-staged').innerText()));
+  await page.getByTestId('upd-file').setInputFiles(zipOk); await page.waitForSelector('[data-testid=upd-staged]:has-text("9.9.0")', { timeout: 15000 }); const stg = await page.getByTestId('upd-staged').innerText();
+  check('a signed package shows version, SHA256, signature ✓, integrity ✓, compatibility ✓ and the Arabic notes', /9\.9\.0/.test(stg) && /[0-9a-f]{64}/.test(stg) && /التوقيع الرقمي/.test(stg) && /توافق/.test(stg) && /تحسينات تجريبية/.test(stg));
+  await page.screenshot({ path: path.join(OUT, 'sys-updates.png') });
+  page.once('dialog', (d) => d.accept()); const callsBefore = fs.existsSync(path.join(WORK, 'updater-called.txt')) ? fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') : ''; await page.getByTestId('upd-apply').click(); await page.waitForTimeout(2500);
+  check('"install now" takes the mandatory backup and hands over to the updater', fs.existsSync(path.join(WORK, 'updater-called.txt')) && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8').includes('POMS-Update-9.9.0.zip') && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') !== callsBefore);
+  // ---- diagnostics + support
+  await page.getByTestId('tab-diagnostics').click(); await page.getByTestId('sys-diagnostics').waitFor(); await page.waitForSelector('[data-testid=diag-db]', { timeout: 20000 }); const dtxt = await page.getByTestId('sys-diagnostics').innerText();
+  check('diagnostics page lists the checks in Arabic with statuses', ['اتصال قاعدة البيانات', 'المنافذ', 'مساحة التخزين', 'صلاحيات الملفات'].every((x) => dtxt.includes(x)) && /سليم/.test(dtxt));
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.getByTestId('diag-report').click()]); const rep = fs.readFileSync(await dl.path(), 'utf8');
+  check('exported diagnostic report is JSON without passwords / tokens / citizen data', rep.startsWith('{') && !/RemUi-pass|Bearer\s+\w{10,}|مواطن الانقطاع|مواطن أثناء/.test(rep) && !rep.includes(nid) && /checks/.test(rep));
+  await page.getByTestId('tab-support').click(); await page.getByTestId('sys-support').waitFor(); check('support tab: version info, known issues and the remote-support policy (no hidden account)', /المشكلات المعروفة/.test(await page.getByTestId('sys-support').innerText()) && /لا يوجد حساب مطور مخفي/.test(await page.getByTestId('sys-support').innerText()));
+  // ---- dark mode + phone
+  await page.setViewportSize({ width: 390, height: 844 }); await go('system'); await page.getByTestId('sys-overview').waitFor({ timeout: 15000 }); check('phone width: control center has no horizontal page scroll', (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 2); await page.screenshot({ path: path.join(OUT, 'sys-phone.png') });
+  await page.evaluate(() => localStorage.setItem('poms_theme', 'dark')); await go('system'); await page.getByTestId('sys-overview').waitFor(); check('dark mode applies to the control center', (await page.locator('html').getAttribute('data-poms-theme')) === 'dark');
+  check('no external (internet) requests were made', external.length === 0, external); check('no page errors', errors.length === 0, errors);
+} catch (e) { check('browser suite finished without an exception', false, String(e).slice(0, 500)); await page.screenshot({ path: path.join(OUT, 'sys-fail.png'), fullPage: true }).catch(() => undefined); }
+await browser.close(); await pg.end(); const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

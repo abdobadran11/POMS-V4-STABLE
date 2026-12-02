@@ -1,4 +1,5 @@
 import { ThemeToggle } from '../../context/ThemeContext';
+import { ConnectionBadge } from '../system/ConnectionBadge';
 import { GlobalSearch, type OpenRef } from '../search/GlobalSearch';
 import React, { useMemo, useState } from 'react';
 import {
@@ -11,6 +12,7 @@ import {
   UserCog,
   BarChart2,
   Settings,
+  ServerCog,
   KeyRound,
   LogOut,
   MessageCircle,
@@ -171,6 +173,7 @@ export function ErpShell({
     { id: 'messenger', label: 'الدردشة الداخلية', icon: MessageSquare, permission: 'chat.use' },
     { id: 'whatsapp', label: 'إعدادات واتساب', icon: MessageCircle, permission: 'whatsapp.view' },
     { id: 'chat_review', label: 'سجل المراسلات', icon: ShieldCheck, permission: 'chat.review' },
+    { id: 'system', label: 'مركز النظام', icon: ServerCog },
     { id: 'settings', label: 'الإعدادات والتدقيق', icon: Settings, permission: 'settings.manage' },
   ];
 
@@ -504,6 +507,7 @@ export function ErpShell({
 
           <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton compact />
+            <ConnectionBadge />
             <ThemeToggle />
             {/* Send Task Quick Button */}
             <button

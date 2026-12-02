@@ -1,83 +1,28 @@
-# POMS V4 control panel (opened from the Start Menu shortcut, runs elevated).
+# POMS control panel (text menu): service status / start / stop / restart, backup now, open the Control Center, connection info.
 . "$PSScriptRoot\common.ps1"
-$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`""
-    exit 0
-}
+Assert-Admin
+$envValues = Read-PomsEnv; $Port = [int]($envValues['PORT']); if (-not $Port) { $Port = 3000 }
 
 function Show-Status {
-    $envValues = Read-PomsEnv
-    $port = $envValues['PORT']
-    Write-Host ''
-    foreach ($name in @($PgServiceName, $AppServiceName, $TunnelServiceName)) {
-        $svc = Get-ServiceSafe $name
-        $state = if ($svc) { $svc.Status } else { 'Not installed' }
-        Write-Host ("  {0,-16} {1}" -f $name, $state)
+    Write-Host ''; Write-Host '--- POMS services ---' -ForegroundColor Cyan
+    foreach ($name in @($PgServiceName, $AppServiceName)) {
+        $svc = Get-ServiceSafe $name; $state = if ($svc) { "$($svc.Status) (start: $($svc.StartType))" } else { 'not installed' }; Write-Host ("  {0,-18} {1}" -f $name, $state)
     }
-    Write-Host ''
-    Write-Host "  This computer : http://localhost:$port"
-    if ($envValues['HOST'] -eq '0.0.0.0') {
-        foreach ($ip in Get-LanAddresses) { Write-Host "  Office network: http://${ip}:$port" }
-    }
-    & (Join-Path $PSScriptRoot 'online.ps1') -Status | ForEach-Object { Write-Host "  $_" }
+    try { $h = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 5; Write-Host "  Web server: OK (version $($h.version))" -ForegroundColor Green } catch { Write-Host '  Web server: NOT RESPONDING' -ForegroundColor Red }
+    Write-Host "  Data folder: $PomsData"
 }
-
+function Open-App { $c = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1; if ($c) { Start-Process $c "--app=http://localhost:$Port/#system" } else { Write-Host 'Google Chrome is not installed (the official browser). Open http://localhost:' $Port '/#system manually.' -ForegroundColor Yellow } }
 while ($true) {
-    Clear-Host
-    Write-Host '==============================================' -ForegroundColor Cyan
-    Write-Host '   POMS V4 - Control Panel'                      -ForegroundColor Cyan
-    Write-Host '==============================================' -ForegroundColor Cyan
     Show-Status
-    Write-Host ''
-    Write-Host '  1) Open POMS in the browser'
-    Write-Host '  2) Restart POMS'
-    Write-Host '  3) Stop POMS'
-    Write-Host '  4) Start POMS'
-    Write-Host '  5) Back up the database now'
-    Write-Host '  6) Internet access: temporary link (no account)'
-    Write-Host '  7) Internet access: permanent link (Cloudflare token)'
-    Write-Host '  8) Internet access: turn OFF'
-    Write-Host '  9) Open logs folder'
-    Write-Host '  R) Reset administrator password (emergency)'
-    Write-Host '  C) Connection addresses + QR codes for staff devices'
-    Write-Host '  0) Exit'
-    $choice = Read-Host 'Choose'
-    try {
-        switch ($choice) {
-            '1' { Start-Process "http://localhost:$((Read-PomsEnv)['PORT'])" }
-            '2' { Restart-Service $PgServiceName -Force; Start-Service $AppServiceName; if (Get-ServiceSafe $TunnelServiceName) { Start-Service $TunnelServiceName } }
-            '3' { Stop-ServiceSafe $TunnelServiceName; Stop-ServiceSafe $AppServiceName }
-            '4' { Start-Service $PgServiceName; Start-Service $AppServiceName; if (Get-ServiceSafe $TunnelServiceName) { Start-Service $TunnelServiceName } }
-            '5' { & (Join-Path $PSScriptRoot 'backup-db.ps1') }
-            '6' { & (Join-Path $PSScriptRoot 'online.ps1') -Quick }
-            '7' {
-                $token = Read-Host 'Paste the Cloudflare tunnel token'
-                $url = Read-Host 'Public address (e.g. https://poms.example.com)'
-                & (Join-Path $PSScriptRoot 'online.ps1') -Token $token -PublicUrl $url
-            }
-            '8' { & (Join-Path $PSScriptRoot 'online.ps1') -Disable }
-            '9' { Start-Process explorer.exe $PomsLogs }
-            { $_ -in 'C', 'c' } {
-                $cfg = Read-PomsEnv
-                $page = Join-Path $PomsRoot 'connection-info.html'
-                & $NodeExe (Join-Path $PomsApp 'server\lan-info.js') $cfg['PORT'] $page $(if ($cfg['HOST'] -eq '0.0.0.0') { 'lan' } else { 'local' })
-                Start-Process $page
-            }
-            { $_ -in 'R', 'r' } {
-                Write-Host ''
-                Write-Host 'This creates a temporary password for a system administrator account.' -ForegroundColor Yellow
-                $user = Read-Host 'Administrator username (leave empty if there is only one administrator)'
-                $env:DOTENV_CONFIG_PATH = $PomsEnvFile
-                $resetArgs = @((Join-Path $PomsApp 'server\reset-admin-password.js'))
-                if ($user.Trim()) { $resetArgs += $user.Trim() }
-                Push-Location $PomsApp
-                try { & $NodeExe @resetArgs } finally { Pop-Location }
-            }
-            '0' { exit 0 }
-        }
-    } catch {
-        Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host ''; Write-Host '1) Open the Control Center   2) Restart POMS   3) Stop POMS   4) Start POMS   5) Backup database now   6) Connection info   0) Exit'
+    switch (Read-Host 'Choose') {
+        '1' { Open-App }
+        '2' { Stop-ServiceSafe $AppServiceName; Restart-Service $PgServiceName -Force; Start-Service $AppServiceName }
+        '3' { Stop-ServiceSafe $AppServiceName }
+        '4' { Start-Service $PgServiceName; Start-Service $AppServiceName }
+        '5' { & (Join-Path $PSScriptRoot 'backup-db.ps1') }
+        '6' { $f = Join-Path $PomsRoot 'connection-info.html'; if (Test-Path $f) { Start-Process $f } else { Write-Host 'Not available yet.' } }
+        '0' { exit 0 }
+        default { }
     }
-    Read-Host 'Press Enter to continue' | Out-Null
 }

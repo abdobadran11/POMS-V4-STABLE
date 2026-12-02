@@ -8,7 +8,7 @@ interface AuthContextValue {
   needsSetup: boolean;
   envPasscodeActive: boolean;
   authError: string | null;
-  loginWithCredentials: (username: string, password: string) => Promise<void>;
+  loginWithCredentials: (username: string, password: string, totp?: string) => Promise<void>;
   setupInitialAdmin: (params: {
     username: string;
     password: string;
@@ -100,12 +100,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, [employee?.uid]);
 
-  const loginWithCredentials = useCallback(async (username: string, password: string) => {
+  const loginWithCredentials = useCallback(async (username: string, password: string, totp?: string) => {
     setAuthError(null);
     try {
       const res = await apiRequest<{ token: string; employee: Employee }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, ...(totp ? { totp } : {}) }),
       });
       setMemoryAuthToken(res.token);
       setEmployee(res.employee);

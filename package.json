@@ -1,7 +1,7 @@
 {
   "name": "poms-v4-trial",
   "private": true,
-  "version": "0.0.0",
+  "version": "4.1.0-trial.1",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -32,7 +32,6 @@
     "drizzle-orm": "^0.45.4",
     "eslint": "^10.15.0",
     "express": "^4.21.2",
-    "firebase": "^13.4.0",
     "firebase-admin": "^14.5.1",
     "jszip": "^3.10.2",
     "lucide-react": "^0.546.0",

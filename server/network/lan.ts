@@ -50,7 +50,7 @@ export async function ensureCerts(dir: string, ips: string[], force = false): Pr
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     let meta: { san?: string[]; notAfter?: number } = {}; try { meta = JSON.parse(fs.readFileSync(t.meta, 'utf8')); } catch { /* first run */ }
     if (!force && fs.existsSync(t.cert) && fs.existsSync(t.key) && fs.existsSync(t.ca) && JSON.stringify(meta.san) === JSON.stringify(san) && (meta.notAfter ?? 0) - Date.now() > 30 * 86400000) return { ok: true, changed: false };
-    const ssl = (args: string[]) => run('openssl', args, { cwd: dir, timeout: 30000 });
+    const ssl = (args: string[]) => run(process.env.POMS_OPENSSL || 'openssl', args, { cwd: dir, timeout: 30000 });
     if (!fs.existsSync(t.caKey) || !fs.existsSync(t.ca)) {
       await ssl(['genrsa', '-out', t.caKey, '3072']);
       await ssl(['req', '-x509', '-new', '-key', t.caKey, '-sha256', '-days', '3650', '-subj', '/CN=POMS Local CA/O=POMS', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-addext', `nameConstraints=${CA_CONSTRAINTS}`, '-out', t.ca]);
@@ -87,7 +87,7 @@ export function createLanController(o: LanOptions) {
     if (proto === 'https') return o.app;
     return (req, res) => { // plain HTTP on the LAN: setup page + CA + health only; everything else goes to HTTPS (when it is ready)
       const p = (req.url ?? '/').split('?')[0];
-      if (!httpsReady || p === '/poms-ca.crt' || p === '/lan-setup' || p === '/api/health') return o.app(req, res);
+      if (!httpsReady || p === '/poms-ca.crt' || p === '/lan-setup' || p === '/api/health' || p === '/api/system/identity' || p === '/downloads/POMS-Client-Setup.exe') return o.app(req, res);
       res.writeHead(302, { Location: `https://${ip}:${o.httpsPort}${req.url ?? '/'}`, 'Cache-Control': 'no-store' }); res.end();
     };
   }

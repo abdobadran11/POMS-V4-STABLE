@@ -1,4 +1,4 @@
-# End-to-end test of the POMS V4 Windows installer on a clean Windows machine (GitHub Actions windows runner).
+﻿# End-to-end test of the POMS V4 Windows installer on a clean Windows machine (GitHub Actions windows runner).
 # Run elevated with PowerShell 7 from the repository root. Each stage throws on failure.
 $ErrorActionPreference = 'Stop'
 $Installer = (Resolve-Path '.\POMS-V4-Setup-x64.exe').Path

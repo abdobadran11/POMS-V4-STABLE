@@ -16,7 +16,7 @@ $PomsLogs      = Join-Path $PomsRoot 'logs'
 $PomsServices  = Join-Path $PomsRoot 'services'
 $PgBin         = Join-Path $PomsRoot 'runtime\pgsql\bin'
 $NodeExe       = Join-Path $PomsRoot 'runtime\node\node.exe'
-$CloudflaredExe = Join-Path $PomsRoot 'runtime\cloudflared\cloudflared.exe'
+$OpensslBin    = Join-Path $PomsRoot 'runtime\openssl'
 
 $PgServiceName     = 'POMS-PostgreSQL'
 $AppServiceName    = 'POMS-App'

@@ -1,0 +1,71 @@
+name: Windows trial release — build + install/update tests
+
+# Builds the installers on Linux (makensis) with a throw-away CI signing key that only THIS build trusts, then installs / updates / rolls back / uninstalls them on a clean Windows runner.
+# Nothing here publishes anything; real releases are built by windows/build-release.sh with the office's own signing key (kept outside the repository).
+on:
+  push:
+    branches: ['feature/windows-office-trial']
+    paths: ['windows/**', 'server/system/**', 'tools/update/**', 'tools/release/**', 'scripts/lan-info.ts', 'server/network/**', '.github/workflows/windows-trial.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis p7zip-full zip
+      - name: Third-party Windows runtimes (cached)
+        uses: actions/cache@v4
+        with:
+          path: windows/offline-packages
+          key: poms-offline-packages-v2-${{ hashFiles('windows/fetch-packages.sh') }}
+      - name: Download runtimes
+        run: |
+          windows/fetch-packages.sh
+          cp windows/WinSW-LICENSE.txt windows/offline-packages/winsw/LICENSE.txt
+      - run: npm ci
+      - name: Build installers + CI update scenarios
+        run: windows/ci/make-ci-packages.sh
+      - name: Stage artifacts
+        run: |
+          mkdir -p artifacts/ci
+          cp windows/output/POMS-Server-Setup.exe windows/output/POMS-Client-Setup.exe artifacts/
+          cp windows/output/ci/*.zip windows/output/ci/POMS-Update-ci3.exe artifacts/ci/
+          node -p "require('./package.json').version" > artifacts/version.txt
+          (cd artifacts && sha256sum *.exe ci/* > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with: { name: poms-windows-trial, path: artifacts, retention-days: 7 }
+
+  windows-test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: poms-windows-trial, path: artifacts }
+      - name: Verify checksums
+        shell: pwsh
+        run: |
+          Set-Location artifacts
+          foreach ($line in Get-Content SHA256SUMS.txt) { $h, $f = $line -split '\s+', 2; $a = (Get-FileHash $f.Trim() -Algorithm SHA256).Hash.ToLower(); if ($a -ne $h) { throw "checksum mismatch: $f" } }
+      - name: Install, update, roll back, uninstall (clean Windows)
+        shell: pwsh
+        run: ./windows/ci/test-trial.ps1 -Artifacts artifacts
+      - name: Collect logs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ci-logs | Out-Null
+          if (Test-Path artifacts\windows-test-results.txt) { Copy-Item artifacts\windows-test-results.txt ci-logs\ }
+          if (Test-Path C:\POMS\logs) { Copy-Item C:\POMS\logs ci-logs\poms-logs -Recurse }
+          if (Test-Path C:\POMS-Data\pgdata\log) { Copy-Item C:\POMS-Data\pgdata\log ci-logs\pg-logs -Recurse }
+          if (Test-Path C:\POMS-Data\updates) { Copy-Item C:\POMS-Data\updates ci-logs\updates -Recurse -Exclude *.zip }
+          Get-Service POMS-* -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-String | Set-Content ci-logs\services.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: poms-windows-logs, path: ci-logs, if-no-files-found: ignore }

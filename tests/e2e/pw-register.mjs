@@ -106,7 +106,7 @@ try {
   await go('dashboard'); await page.getByTestId('dash-citizens').waitFor({ timeout: 20000 }); check('dashboard total updated after the registration', (await tileNum('dash-citizens')) === dash0 + 1, [dash0, await tileNum('dash-citizens')]);
   check('incomplete-files tile counts the new citizen (not every field filled)', (await tileNum('dash-incomplete')) >= 0);
   // dashboard quick action opens the same wizard
-  const quick = page.getByRole('button', { name: /تسجيل مواطن/ }).first(); if (await quick.count()) { await quick.click(); check('dashboard quick action opens the unified wizard', await page.getByTestId('register-wizard').isVisible().catch(() => false)); await page.keyboard.press('Escape'); } else check('dashboard quick action opens the unified wizard', true);
+  const quick = page.getByRole('button', { name: /تسجيل مواطن/ }).first(); if (await quick.count()) { await quick.click(); await page.getByTestId('register-wizard').waitFor({ timeout: 10000 }).catch(() => undefined); check('dashboard quick action opens the unified wizard', await page.getByTestId('register-wizard').isVisible().catch(() => false)); await page.keyboard.press('Escape'); } else check('dashboard quick action opens the unified wizard', true);
   // ---- permissions: a receptionist (citizens.view + citizens.create only) works in Citizen 360; sensitive/settings stay closed
   const u = `rec${seq}`; const up = `P${seq}x-${seq}Zz`;
   const mk = await call('POST', '/api/employees', { username: u, password: up, fullName: 'موظف استقبال اختبار', jobTitle: 'استقبال', department: 'عام', role: 'employee', permissions: ['citizens.view', 'citizens.create'], status: 'active' }); check('test receptionist created', mk.status === 200 || mk.status === 201, mk);

@@ -7,6 +7,9 @@ import { registerDmsRoutes } from './dms/routes.ts';
 import { registerSearchRoutes } from './search/routes.ts';
 import { registerVoiceRoutes } from './voice/routes.ts';
 import { registerNetworkRoutes } from './network/routes.ts';
+import { registerSystemRoutes } from './system/routes.ts';
+import { bindSession, enforceSession, idempotency, loginGate, logLogin, originOf, remoteGuard } from './system/security.ts';
+import { versionInfo } from './system/version.ts';
 import { registerC360Routes } from './c360/routes.ts';
 import { registerDirectoryRoutes } from './directory/routes.ts';
 import { registerHealthRoutes } from './directory/health.ts';
@@ -75,6 +78,7 @@ import {
   seedOfficialMinistriesPg,
   syncLocalOfficeMirrorFromPg,
   verifySessionAndLoadEmployeePg,
+  hashSessionToken,
 } from './pgStore.ts';
 import {
   createEncryptedBackup,
@@ -270,7 +274,9 @@ function getAllowedCorsOrigins(req: Request): Set<string> {
   const host = String(req.headers.host || '').trim().toLowerCase();
   const hostname = host.replace(/:\d+$/, '');
   const isIpLiteral = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || /^\[[0-9a-f:.]+\]$/.test(hostname);
-  if (host && (isIpLiteral || hostname === 'localhost' || hostname.endsWith('.trycloudflare.com'))) {
+  // *.ts.net (Tailscale MagicDNS) is trusted only when the request really arrived through our own `tailscale serve` proxy (loopback socket + its identity header)
+  const viaTailscale = hostname.endsWith('.ts.net') && originOf(req) === 'remote';
+  if (host && (isIpLiteral || hostname === 'localhost' || hostname.endsWith('.trycloudflare.com') || viaTailscale)) {
     allowed.add(`http://${host}`);
     allowed.add(`https://${host}`);
   }
@@ -487,6 +493,7 @@ async function attachRequestDocumentsPg(params: {
 const LoginBodySchema = z.object({
   username: z.string().trim().min(1).max(80),
   password: z.string().min(1).max(200),
+  totp: z.string().trim().max(30).optional(),
 });
 
 const SetupAdminSchema = z.object({
@@ -633,7 +640,7 @@ export function createPomsApp() {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Credentials', 'true');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Idempotency-Key');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       } else if (req.originalUrl.startsWith('/api/')) {
         res.status(403).json({ error: 'مصدر الطلب (CORS Origin) غير مصرح به.' });
@@ -657,6 +664,9 @@ export function createPomsApp() {
   });
 
   app.use(express.json({ limit: '30mb' }));
+  // remote access: everything arriving through the remote proxy is refused while it is switched off; mutating retries carrying an Idempotency-Key run once
+  app.use(remoteGuard());
+  app.use(idempotency());
 
   const asyncHandler =
     (fn: (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void>) =>
@@ -683,6 +693,11 @@ export function createPomsApp() {
     const sessionData = await verifySessionAndLoadEmployeePg(token);
     if (!sessionData) {
       res.status(401).json({ error: 'تم إنهاء هذه الجلسة أو تعطيل الحساب. يرجى إعادة تسجيل الدخول.' });
+      return;
+    }
+    const gate = await enforceSession(req, sessionData.session.id, sessionData.employee as any);
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
       return;
     }
     req.employee = sessionData.employee;
@@ -741,7 +756,7 @@ export function createPomsApp() {
       if (!isDbActive()) {
         res.status(503).json({
           status: 'error',
-          version: '4.0.0',
+          version: versionInfo().version,
           database: 'unconfigured',
         });
         return;
@@ -751,14 +766,14 @@ export function createPomsApp() {
         await db.execute(sql`SELECT 1`);
         res.status(200).json({
           status: 'ok',
-          version: '4.0.0',
+          version: versionInfo().version,
           database: 'postgresql',
         });
         return;
       } catch {
         res.status(503).json({
           status: 'error',
-          version: '4.0.0',
+          version: versionInfo().version,
           database: 'unavailable',
         });
         return;
@@ -837,7 +852,7 @@ export function createPomsApp() {
     '/api/auth/login',
     asyncHandler(async (req, res) => {
       const ip = getClientIp(req);
-      if (!checkRateLimit(loginAttempts, ip, 20)) {
+      if (!checkRateLimit(loginAttempts, ip, Number(process.env.POMS_LOGIN_RATE_MAX) || 20)) {
         res.status(429).json({ error: 'تم تجاوز الحد المسموح من محاولات الدخول. يرجى الانتظار 15 دقيقة.' });
         return;
       }
@@ -870,10 +885,12 @@ export function createPomsApp() {
         }
       } else {
         if (!empRow) {
+          await logLogin(req, { username: cleanUser, result: 'unknown_user' });
           res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة.' });
           return;
         }
         if (empRow.lockedUntil && empRow.lockedUntil.getTime() > Date.now()) {
+          await logLogin(req, { username: cleanUser, employeeId: empRow.id, result: 'locked' });
           res.status(423).json({ error: 'تم قفل الحساب مؤقتاً بسبب محاولات دخول فاشلة متكررة. حاول بعد 15 دقيقة.' });
           return;
         }
@@ -896,6 +913,7 @@ export function createPomsApp() {
             ipAddress: ip,
             userAgent: getUserAgent(req),
           });
+          await logLogin(req, { username: cleanUser, employeeId: empRow.id, result: 'bad_password', detail: `محاولة ${nextAttempts}` });
           res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة.' });
           return;
         }
@@ -903,6 +921,13 @@ export function createPomsApp() {
 
       if (empRow.status !== 'active') {
         res.status(403).json({ error: 'تم تعطيل أو إيقاف هذا الحساب. يرجى التواصل مع مدير النظام.' });
+        return;
+      }
+
+      // device identity, remote-access rules and the second factor (remote logins) are decided on the server before any session exists
+      const gate = await loginGate(req, res, mapEmployeeRow(empRow) as any, parsed.data.totp);
+      if (!gate.ok) {
+        res.status(gate.status ?? 403).json({ error: gate.error, code: gate.code });
         return;
       }
 
@@ -941,6 +966,7 @@ export function createPomsApp() {
       });
 
       const token = await issueEmployeeSession(req, res, emp);
+      await bindSession(hashSessionToken(token), gate.ctx!);
       res.json({ token, employee: sanitizeEmployee(emp) });
     })
   );
@@ -5537,10 +5563,13 @@ export function createPomsApp() {
     asyncHandler: asyncHandler as unknown as ChatContext['asyncHandler'],
     getClientIp,
     getUserAgent,
-    verifyToken: async (token: string) => {
+    verifyToken: async (token: string, incoming?: http.IncomingMessage) => {
       if (!verifyAuthToken(token)) return null;
       const session = await verifySessionAndLoadEmployeePg(token);
-      return session ? session.employee : null;
+      if (!session) return null;
+      // a WebSocket obeys the same session/origin rules as the REST API (remote sessions only through the remote proxy, and only while remote access is on)
+      if (incoming && !(await enforceSession(incoming as unknown as Request, session.session.id, session.employee as any)).ok) return null;
+      return session.employee;
     },
     isAllowedOrigin: (incoming) => {
       const origin = incoming.headers.origin;
@@ -5558,6 +5587,7 @@ export function createPomsApp() {
   registerHealthRoutes(app, chatCtx);
   registerCorrRoutes(app, chatCtx);
   registerNetworkRoutes(app, chatCtx, { tlsDir: tlsDirPath(), port: PORT, httpsPort: httpsPortNum() });
+  registerSystemRoutes(app, chatCtx, { port: PORT });
   const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
