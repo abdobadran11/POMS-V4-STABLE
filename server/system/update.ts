@@ -95,9 +95,9 @@ async function launchUpdater(zip: string, backupId: string): Promise<{ ok: boole
   if (process.platform === 'win32') {
     const root = rootDir(); const node = path.join(root, 'runtime', 'node', 'node.exe'); const script = path.join(root, 'scripts', 'apply-update.mjs');
     if (!fs.existsSync(script) || !fs.existsSync(node)) return { ok: false, error: 'منفّذ التحديث غير موجود في مجلد التثبيت (scripts\\apply-update.mjs). أعد تثبيت البرنامج ثم حاول مجدداً.' };
-    // a one-time scheduled task running as SYSTEM: it survives the stop of the POMS-App service (a child process of the service would be killed with it)
-    const name = `POMS-Update-${Date.now()}`; const cmd = `"${node}" "${script}" --package "${zip}" --root "${root}" --backup "${backupId}"`;
-    try { await run('schtasks.exe', ['/Create', '/TN', name, '/SC', 'ONCE', '/ST', '00:00', '/SD', '01/01/2099', '/RU', 'SYSTEM', '/RL', 'HIGHEST', '/TR', cmd, '/F'], { windowsHide: true, timeout: 20000 }); await run('schtasks.exe', ['/Run', '/TN', name], { windowsHide: true, timeout: 20000 }); return { ok: true, how: 'schtasks' }; }
+    // a scheduled task (run once, on demand; it deletes itself as the updater's first action) running as SYSTEM: it survives the stop of the POMS-App service (a child process of the service would be killed with it)
+    const name = `POMS-Update-${Date.now()}`; const cmd = `"${node}" "${script}" --package "${zip}" --root "${root}" --backup "${backupId}" --task "${name}"`;
+    try { await run('schtasks.exe', ['/Create', '/TN', name, '/SC', 'ONSTART', '/RU', 'SYSTEM', '/RL', 'HIGHEST', '/TR', cmd, '/F'], { windowsHide: true, timeout: 20000 }); await run('schtasks.exe', ['/Run', '/TN', name], { windowsHide: true, timeout: 20000 }); return { ok: true, how: 'schtasks' }; }
     catch (e: any) { return { ok: false, error: `تعذر تشغيل منفّذ التحديث: ${String(e?.message ?? e).slice(0, 140)}` }; }
   }
   const cmd = process.env.POMS_UPDATER_CMD; if (!cmd) return { ok: false, error: 'التحديث التلقائي مدعوم على Windows فقط (بيئة التطوير: اضبط POMS_UPDATER_CMD).' };

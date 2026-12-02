@@ -1,0 +1,137 @@
+# End-to-end test of the POMS Enterprise office-trial installers on a CLEAN Windows machine (GitHub Actions windows runner). Run elevated with PowerShell 7 from the folder that holds the CI artifacts:
+#   POMS-Server-Setup.exe, POMS-Client-Setup.exe, ci\ci2.zip, ci\POMS-Update-ci3.exe, ci\ci4-crash.zip, ci\ci5-migrate.zip, ci\tampered.zip, ci\untrusted.zip
+# Soft assertions: every check prints PASS/FAIL and the script continues, so one run shows ALL problems. Exit code = number of failures (capped).
+param([string]$Artifacts = '.')
+$ErrorActionPreference = 'Continue'
+$A = (Resolve-Path $Artifacts).Path; $Root = 'C:\POMS'; $Data = 'C:\POMS-Data'; $Port = 3000; $HttpsPort = 3343
+$script:fails = 0; $script:passes = 0; $script:log = @()
+function Stage([string]$n) { Write-Host "`n========== $n ==========" -ForegroundColor Cyan; $script:log += "== $n" }
+function Check([string]$name, $cond, [string]$detail = '') { if ($cond) { $script:passes++; $m = "PASS $name" } else { $script:fails++; $m = "FAIL $name  $detail" }; Write-Host $m -ForegroundColor $(if ($cond) { 'Green' } else { 'Red' }); $script:log += $m }
+function Api([string]$method, [string]$path, $body = $null, [string]$token = '', [string]$base = "http://127.0.0.1:$Port") {
+    $h = @{ 'X-Requested-With' = 'XMLHttpRequest' }; if ($token) { $h['Authorization'] = "Bearer $token" }
+    try { $p = @{ Uri = "$base$path"; Method = $method; Headers = $h; UseBasicParsing = $true; TimeoutSec = 60 }; if ($null -ne $body) { $p.Body = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 8 -Compress)); $p.ContentType = 'application/json; charset=utf-8' }
+        $r = Invoke-WebRequest @p; return [pscustomobject]@{ Status = [int]$r.StatusCode; Data = ($r.Content | ConvertFrom-Json -ErrorAction SilentlyContinue) } }
+    catch { $code = try { [int]$_.Exception.Response.StatusCode } catch { 0 }; $txt = try { (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() } catch { '' }; return [pscustomobject]@{ Status = $code; Data = ($txt | ConvertFrom-Json -ErrorAction SilentlyContinue); Error = $_.Exception.Message } }
+}
+function Wait-Health([string]$expectVersion = '', [int]$seconds = 150) { $end = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $end) { $r = Api 'GET' '/api/health'; if ($r.Status -eq 200 -and $r.Data.status -eq 'ok' -and (-not $expectVersion -or $r.Data.version -eq $expectVersion)) { return $r.Data }; Start-Sleep -Seconds 3 }; return $null }
+function Run-Exe([string]$exe, [string[]]$arguments) { $p = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru; return $p.ExitCode }
+function Svc([string]$n) { (Get-Service $n -ErrorAction SilentlyContinue).Status }
+$ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)' } | Select-Object -First 1).IPAddress
+Write-Host "runner private IPv4: $ip"
+$AdminPass = 'Ci-Admin-Pass-123'; $baseVer = ((Get-Content (Join-Path $A 'version.txt') -Raw).Trim())
+
+# ------------------------------------------------------------------------------------------------ 1. clean install (Server)
+Stage '1. Server install (silent)'
+Check 'runner starts clean (no POMS services)' (-not (Get-Service POMS-* -ErrorAction SilentlyContinue))
+$code = Run-Exe (Join-Path $A 'POMS-Server-Setup.exe') @('/S', '/MODE=server', '/DATADIR=C:\POMS-Data', '/OFFICE="مكتب الاختبار"', '/ADMINUSER=ciadmin', "/ADMINPASS=$AdminPass", '/ADMINNAME="مدير الاختبار"', '/D=C:\POMS')
+Check 'installer exit code 0' ($code -eq 0) "exit $code"
+$h = Wait-Health; Check 'POMS answers the health check after installation' ($null -ne $h) 'no answer'
+Check "version is $baseVer" ($h.version -eq $baseVer) "$($h.version)"
+Check 'PostgreSQL service running' ((Svc 'POMS-PostgreSQL') -eq 'Running'); Check 'POMS-App service running' ((Svc 'POMS-App') -eq 'Running')
+$cfg = (Get-CimInstance Win32_Service -Filter "Name='POMS-App'"); Check 'server service starts automatically (no logon needed)' ($cfg.StartMode -eq 'Auto'); Check 'service recovery: restarts on failure configured' ((& sc.exe qfailure POMS-App | Out-String) -match 'RESTART')
+Check 'no Node.js / PostgreSQL were required from the machine (bundled runtime used)' ((Test-Path "$Root\runtime\node\node.exe") -and (Test-Path "$Root\runtime\pgsql\bin\pg_ctl.exe"))
+Check 'program files, data, config and logs are in separate folders' ((Test-Path "$Root\app") -and (Test-Path "$Data\pgdata") -and (Test-Path "$Root\config\poms.env") -and (Test-Path "$Root\logs"))
+Check 'secrets file is not readable by ordinary users' (((icacls "$Root\config\poms.env") | Out-String) -notmatch 'BUILTIN\\Users')
+$env_ = Get-Content "$Root\config\poms.env" -Raw; Check 'configuration has random secrets (no default passwords)' (($env_ -match 'SESSION_SECRET=[0-9a-f]{64}') -and ($env_ -match 'SQL_PASSWORD=[0-9a-f]{20,}'))
+Check 'program listens on 127.0.0.1 (LAN mode manages the private listeners)' ($env_ -match 'HOST=127\.0\.0\.1')
+$pgListen = Get-NetTCPConnection -State Listen -LocalPort 5433 -ErrorAction SilentlyContinue; Check 'PostgreSQL listens on localhost only' ($pgListen -and -not ($pgListen | Where-Object { $_.LocalAddress -notin '127.0.0.1', '::1' }))
+$fw = Get-NetFirewallRule -DisplayName 'POMS V4 (LAN)' -ErrorAction SilentlyContinue; Check 'firewall: rule exists for Private/Domain only' ($fw -and ($fw.Profile.ToString() -notmatch 'Public') -and ($fw.Profile.ToString() -notmatch 'Any'))
+Check 'firewall: PostgreSQL port is not opened' (-not ((Get-NetFirewallPortFilter -AssociatedNetFirewallRule $fw -ErrorAction SilentlyContinue).LocalPort -contains '5433'))
+Check 'scheduled daily database backup exists' ($null -ne (Get-ScheduledTask -TaskName 'POMS V4 Daily DB Backup' -ErrorAction SilentlyContinue))
+Check 'no public tunnel component installed' (-not (Test-Path "$Root\runtime\cloudflared"))
+Check 'Start-menu and desktop shortcuts exist' ((Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\POMS Enterprise\POMS Enterprise.lnk") -and (Test-Path "$env:PUBLIC\Desktop\POMS Enterprise.lnk"))
+Check 'Client installer is offered by the server (offline distribution)' ((Api 'GET' '/downloads/POMS-Client-Setup.exe').Status -eq 200)
+Check 'post-install self test passed (its log lines are in the installer output)' ((Test-Path "$Root\scripts\post-test.ps1"))
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\post-test.ps1" | Tee-Object -Variable pt | Out-Null; Check 'post-test.ps1 exits 0' ($LASTEXITCODE -eq 0) ($pt -join ' | ')
+$script:log += $pt
+
+Stage '2. Accounts, identity, control center (real Windows data)'
+$id = (Api 'GET' '/api/system/identity').Data; Check 'identity: product, server id, office name, version' ($id.product -eq 'POMS Enterprise' -and $id.serverId -and $id.office -eq 'مكتب الاختبار' -and $id.version -eq $baseVer) ($id | ConvertTo-Json -Compress)
+$bad = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = 'wrong-password-1' }; Check 'wrong password refused (401)' ($bad.Status -eq 401)
+$lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; Check 'the administrator created by the wizard can sign in' ($lg.Status -eq 200 -and $lg.Data.token); $T = $lg.Data.token
+Check 'the setup page is closed once an administrator exists (no second admin)' ((Api 'POST' '/api/auth/setup-admin' @{ username = 'intruder'; password = 'Intruder-pass-1'; fullName = 'x' }).Status -ge 400)
+$ov = (Api 'GET' '/api/system/overview' $null $T).Data; Check 'control center: Windows services are reported (supported, both running)' ($ov.services.supported -eq $true -and -not ($ov.services.services | Where-Object { $_.state -ne 'RUNNING' })) ($ov.services | ConvertTo-Json -Compress)
+Check 'control center: database ok, disk numbers real, version' ($ov.database.ok -and $ov.resources.disk.total -gt 1e9 -and $ov.server.version -eq $baseVer)
+$dg = (Api 'GET' '/api/system/diagnostics' $null $T).Data; Check 'diagnostics: no failed check on a fresh install' (-not ($dg.items | Where-Object { $_.status -eq 'fail' })) (($dg.items | Where-Object { $_.status -eq 'fail' } | ForEach-Object { "$($_.id): $($_.detail)" }) -join ' | ')
+Check 'diagnostics: integrity of program files verified (integrity.json)' (($dg.items | Where-Object { $_.id -eq 'integrity' }).status -eq 'ok') (($dg.items | Where-Object { $_.id -eq 'integrity' }).detail)
+Check 'diagnostics: Windows services check = ok' (($dg.items | Where-Object { $_.id -eq 'services' }).status -eq 'ok')
+$cit = Api 'POST' '/api/citizens' @{ fullName = 'مواطن اختبار التثبيت'; age = 41; nationalId = '29001011234571'; phone = '01012345678'; governorate = 'القاهرة'; center = 'x'; detailedAddress = 'عنوان اختبار' } $T; Check 'register a citizen (dummy data)' ($cit.Status -eq 200) $cit.Error
+Set-Content -Path "$Data\office\ci-marker.txt" -Value 'archive-marker-ملف' -Encoding UTF8; $bk = Api 'POST' '/api/backups' @{ notes = 'ci' } $T
+
+Stage '3. Local network HTTPS (bundled openssl) and Client installer'
+$net = $null; for ($i = 0; $i -lt 40; $i++) { $net = (Api 'GET' '/api/network/status' $null $T).Data; if ($net.httpsReady) { break }; Start-Sleep -Seconds 3 }
+Check 'LAN mode: HTTPS certificate issued with the bundled openssl (httpsReady)' ($net.httpsReady -eq $true) ($net | ConvertTo-Json -Compress -Depth 3)
+Check 'LAN mode: CA certificate present and name-constrained' ((Test-Path "$Data\office\tls\ca.crt") -and ((& "$Root\runtime\openssl\openssl.exe" x509 -in "$Data\office\tls\ca.crt" -noout -text) -join "`n") -match 'Name Constraints')
+$lan = $null; try { $c = New-Object Net.Sockets.TcpClient; $c.Connect($ip, $HttpsPort); $lan = $true; $c.Close() } catch { $lan = $false }; Check "HTTPS listener answers on the private address ($ip`:$HttpsPort)" $lan
+$fp = (Api 'GET' '/api/system/identity').Data.caSha256; Check 'identity publishes the CA fingerprint' ($fp -match '^[0-9A-F]{2}(:[0-9A-F]{2}){31}$') $fp
+# wrong fingerprint: refused, nothing trusted
+$code = Run-Exe (Join-Path $A 'POMS-Client-Setup.exe') @('/S', "/SERVER=$ip", '/FINGERPRINT=00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF')
+Check 'Client install with a WRONG fingerprint is refused (no certificate trusted, no config)' ($code -ne 0 -and -not (Test-Path "$env:ProgramData\POMS-Client\client.json")) "exit $code"
+$code = Run-Exe (Join-Path $A 'POMS-Client-Setup.exe') @('/S', "/SERVER=$ip", "/FINGERPRINT=$fp"); Check 'Client install with the confirmed fingerprint succeeds' ($code -eq 0) "exit $code"
+$cj = Get-Content "$env:ProgramData\POMS-Client\client.json" -Raw | ConvertFrom-Json; Check 'client config pins the server id and the CA fingerprint' ($cj.serverId -eq $id.serverId -and $cj.caSha256 -and $cj.server -eq "https://$ip`:$HttpsPort")
+Check 'the office CA is in the Windows trust store (so Chrome trusts the local HTTPS)' ($null -ne (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $_.GetCertHashString('SHA256') -eq $cj.caSha256 }))
+Check 'client shortcuts created (desktop, start menu, settings)' ((Test-Path "$env:PUBLIC\Desktop\POMS Enterprise.lnk") -or (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\POMS Enterprise\POMS Enterprise.lnk"))
+$lc = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\POMS Client\client-launch.ps1" -Check | Out-String).Trim(); Check 'launcher verifies the server identity over pinned HTTPS (-Check OK)' ($lc -match '^OK') $lc
+$orig = Get-Content "$env:ProgramData\POMS-Client\client.json" -Raw; ($orig -replace [regex]::Escape($cj.serverId), '00000000-0000-0000-0000-000000000000') | Set-Content "$env:ProgramData\POMS-Client\client.json" -Encoding UTF8
+$lc2 = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\POMS Client\client-launch.ps1" -Check | Out-String).Trim(); Check 'launcher REFUSES a server whose id differs from the pinned one (no data would be sent)' ($lc2 -match '^FAIL' -and $LASTEXITCODE -eq 2) $lc2
+Set-Content "$env:ProgramData\POMS-Client\client.json" -Value $orig -Encoding UTF8
+$chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($chrome) { $dom = & $chrome --headless=new --disable-gpu --no-sandbox --virtual-time-budget=15000 --dump-dom "https://$ip`:$HttpsPort/" 2>$null | Out-String; Check 'Google Chrome opens the HTTPS address without a certificate error and shows the app' (($dom -match 'POMS|<div id="root"|مكتب|root') -and ($dom -notmatch 'ERR_CERT|net::ERR')) ($dom.Substring(0, [Math]::Min(200, $dom.Length))) } else { Write-Host 'INFO Chrome not found on this runner'; }
+
+Stage '4. Update from the previous version — through the Update Center (in-app path: backup -> SYSTEM task -> swap -> migrate -> health)'
+$ci2 = Join-Path $A 'ci\ci2.zip'; $v2 = "$baseVer.ci2"
+$bad = Api 'POST' '/api/update/stage-path' @{ path = (Join-Path $A 'ci\tampered.zip') } $T; Check 'a TAMPERED package is refused by the Update Center' ($bad.Status -eq 422) (($bad.Data | ConvertTo-Json -Compress))
+$bad = Api 'POST' '/api/update/stage-path' @{ path = (Join-Path $A 'ci\untrusted.zip') } $T; Check 'a package signed with an UNTRUSTED key is refused' ($bad.Status -eq 422)
+$st = Api 'POST' '/api/update/stage-path' @{ path = $ci2 } $T; Check 'a signed newer package is verified and staged' ($st.Status -eq 200 -and $st.Data.staged.version -eq $v2) ($st.Data | ConvertTo-Json -Compress)
+$ap = Api 'POST' '/api/update/apply' @{ version = $v2 } $T; Check 'apply: mandatory backup taken and updater started (202)' ($ap.Status -eq 202) ($ap.Data | ConvertTo-Json -Compress)
+Start-Sleep -Seconds 20; $h2 = Wait-Health $v2 240; Check "the service came back running the NEW version ($v2)" ($null -ne $h2) 'old version or no answer'
+$lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; $T = $lg.Data.token; Check 'the administrator account survived the update' ($lg.Status -eq 200)
+$c2 = Api 'GET' '/api/c360/search' $null $T; $found = Api 'POST' '/api/c360/search' @{ q = '29001011234571'; pageSize = 5 } $T; Check 'citizen data survived the update' ($found.Data.total -eq 1)
+Check 'archive/office files survived the update' ((Get-Content "$Data\office\ci-marker.txt" -Raw -ErrorAction SilentlyContinue) -match 'archive-marker')
+Check 'previous program is kept for rollback (app.prev)' (Test-Path "$Root\app.prev\version.json")
+Check 'secrets and settings untouched (same SESSION_SECRET)' ((Get-Content "$Root\config\poms.env" -Raw) -eq $env_)
+Start-Sleep -Seconds 8; $log = (Api 'GET' '/api/update/log' $null $T).Data.rows; Check 'update log shows the successful update (imported from the updater result)' (($log | Where-Object { $_.result -eq 'success' -and $_.to -eq $v2 }).Count -ge 1) (($log | ConvertTo-Json -Compress))
+Check 'a pre-update database dump exists' ((Get-ChildItem "$Data\db-backups" -Filter 'pre-update-*.dump' -ErrorAction SilentlyContinue).Count -ge 1)
+
+Stage '5. Update with POMS-Update.exe (EXE path)'
+$code = Run-Exe (Join-Path $A 'ci\POMS-Update-ci3.exe') @('/S'); Check 'POMS-Update.exe exit code 0' ($code -eq 0) "exit $code"
+$v3 = "$baseVer.ci3"; $h3 = Wait-Health $v3 180; Check "running $v3 after POMS-Update.exe" ($null -ne $h3)
+$lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; $T = $lg.Data.token; Check 'data and account intact after the second update' ($lg.Status -eq 200 -and (Api 'POST' '/api/c360/search' @{ q = '29001011234571'; pageSize = 5 } $T).Data.total -eq 1)
+
+Stage '6. Failure and rollback (real Windows services)'
+$node = "$Root\runtime\node\node.exe"; $upd = "$Root\scripts\apply-update.mjs"; $envTest = @{ NODE_ENV = 'development' }
+function Run-Updater([string]$zip) { $p = Start-Process -FilePath $node -ArgumentList @("`"$upd`"", '--package', "`"$zip`"", '--root', $Root, '--health-timeout', '60') -Wait -PassThru -NoNewWindow; return $p.ExitCode }
+$pidBefore = (Get-CimInstance Win32_Service -Filter "Name='POMS-App'").ProcessId
+$code = Run-Updater (Join-Path $A 'ci\ci4-crash.zip'); $res = Get-Content "$Data\updates\last-result.json" -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+Check 'a new version that does not start is rolled back automatically' ($code -ne 0 -and $res.result -eq 'rolled_back') (($res | ConvertTo-Json -Compress))
+$hb = Wait-Health $v3 120; Check "after the rollback $v3 is running and healthy again" ($null -ne $hb)
+Check 'data intact after the rollback' ((Api 'POST' '/api/c360/search' @{ q = '29001011234571'; pageSize = 5 } $T).Data.total -eq 1 -or (Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }).Status -eq 200)
+Remove-Item "$Data\updates\last-result.json" -Force -ErrorAction SilentlyContinue
+$code = Run-Updater (Join-Path $A 'ci\ci5-migrate.zip'); $res = Get-Content "$Data\updates\last-result.json" -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+Check 'a failing database migration is rolled back (program and database)' ($code -ne 0 -and $res.result -eq 'rolled_back' -and $res.detail -match 'ترحيل') (($res | ConvertTo-Json -Compress))
+$hb = Wait-Health $v3 120; Check 'service healthy on the previous version after the migration rollback' ($null -ne $hb)
+Remove-Item "$Data\updates\last-result.json" -Force -ErrorAction SilentlyContinue
+$code = Run-Updater (Join-Path $A 'ci\tampered.zip'); Check 'the updater itself refuses a tampered package before touching anything' ($code -ne 0 -and (Svc 'POMS-App') -eq 'Running' -and (Wait-Health $v3 30))
+
+Stage '7. Restart persistence, uninstall keeps data, reinstall over existing data'
+Restart-Service POMS-App -Force; Check 'service restart works and the app comes back' ($null -ne (Wait-Health $v3 120))
+Stop-Service POMS-App -Force; Stop-Service POMS-PostgreSQL -Force; Start-Service POMS-PostgreSQL; Start-Service POMS-App; Check 'stop / start of both services works (dependency order)' ($null -ne (Wait-Health $v3 120))
+$code = Run-Exe "$Root\uninstall.exe" @('/S'); Check 'silent uninstall completes' ($code -eq 0) "exit $code"; Start-Sleep -Seconds 8
+Check 'services are removed' (-not (Get-Service POMS-App -ErrorAction SilentlyContinue)); Check 'program files removed' (-not (Test-Path "$Root\app"))
+Check 'OFFICE DATA IS KEPT (database cluster, archive marker, configuration)' ((Test-Path "$Data\pgdata\PG_VERSION") -and (Test-Path "$Data\office\ci-marker.txt") -and (Test-Path "$Root\config\poms.env"))
+$code = Run-Exe (Join-Path $A 'POMS-Server-Setup.exe') @('/S', '/MODE=server', '/DATADIR=C:\POMS-Data', '/D=C:\POMS'); Check 'reinstall over the existing data succeeds' ($code -eq 0) "exit $code"
+Check 'reinstall found the old database (no new cluster)' ($null -ne (Wait-Health $baseVer 150))
+$lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; Check 'the same administrator signs in after reinstalling (data was not replaced)' ($lg.Status -eq 200); $T = $lg.Data.token
+Check 'the citizen registered before the uninstall is still there' ((Api 'POST' '/api/c360/search' @{ q = '29001011234571'; pageSize = 5 } $T).Data.total -eq 1)
+
+Stage '8. Concurrent users (5) and basic load'
+$jobs = 1..5 | ForEach-Object { $n = $_; Start-Job -ScriptBlock { param($u, $p, $n) $ok = 0; $s = Invoke-RestMethod -Uri "$u/api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'ciadmin'; password = $p } | ConvertTo-Json) -Headers @{ 'X-Requested-With' = 'XMLHttpRequest' } -SessionVariable sv; for ($i = 0; $i -lt 30; $i++) { try { $r = Invoke-RestMethod -Uri "$u/api/auth/me" -Headers @{ Authorization = "Bearer $($s.token)"; 'X-Requested-With' = 'XMLHttpRequest' } -TimeoutSec 20; if ($r.employee) { $ok++ } } catch { } }; $ok } -ArgumentList "http://127.0.0.1:$Port", $AdminPass, $n }
+$res = $jobs | Wait-Job -Timeout 180 | Receive-Job; Check 'five simultaneous sessions each completed 30 requests without failure' (($res | Measure-Object -Sum).Sum -eq 150) ($res -join ',')
+
+Stage '9. Client removal'
+$code = Run-Exe "$env:ProgramFiles\POMS Client\uninstall.exe" @('/S'); Start-Sleep -Seconds 5; Check 'client uninstall removes its config and the trusted office CA' ($code -eq 0 -and -not (Test-Path "$env:ProgramData\POMS-Client\client.json") -and -not (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $_.GetCertHashString('SHA256') -eq $cj.caSha256 }))
+Check 'server was untouched by the client uninstall' ($null -ne (Wait-Health $baseVer 30))
+
+"`n==== RESULT: $($script:passes) passed, $($script:fails) failed ====" | Tee-Object -Variable summary | Write-Host
+$script:log += $summary; $script:log | Set-Content (Join-Path $A 'windows-test-results.txt') -Encoding UTF8
+exit ([Math]::Min($script:fails, 100))

@@ -25,6 +25,8 @@ const nodeExe = arg('node') || (IS_WIN ? path.join(root, 'runtime', 'node', 'nod
 const pgBin = arg('pg-bin') || path.join(root, 'runtime', 'pgsql', 'bin'); const exe = (n: string) => path.join(pgBin, IS_WIN ? `${n}.exe` : n);
 const port = Number(env.PORT || 3000); const healthUrl = arg('health-url') || `http://127.0.0.1:${port}/api/health`; const healthTimeout = Number(arg('health-timeout', '120'));
 const appDir = path.join(root, 'app'); const prevDir = path.join(root, 'app.prev'); const failedDir = path.join(root, 'app.failed'); const scriptsDir = path.join(root, 'scripts'); const scriptsPrev = path.join(root, 'scripts.prev');
+// started from a one-time scheduled task: remove the task definition right away (the running instance is not affected)
+const taskName = arg('task'); if (taskName && IS_WIN) spawnSync('schtasks.exe', ['/Delete', '/TN', taskName, '/F'], { windowsHide: true });
 const result = { id: crypto.randomUUID(), ok: false, from: '', to: '', result: 'failed', detail: '', backup: backupRef, dump: '', steps: [] as string[] };
 const step = (s: string) => { result.steps.push(s); log(`==> ${s}`); };
 
