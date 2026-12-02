@@ -1,5 +1,5 @@
 # POMS — current status (for a new session; keep short, update when you merge)
-Last update: 2026-12-01 · branch `feature/lan-voice-hardening` → `develop`. `main` and the live system (:3000, DB :5432, app-payload) are untouched. No EXE built.
+Last update: 2026-12-02 · branch `feature/lan-voice-hardening` → `develop`. `main` and the live system (:3000, DB :5432, app-payload) are untouched. No EXE built.
 
 ## Done and merged into develop
 - Dev environment (worktrees, dev DB :55433, gate `tools/dev/check.sh`), Smart Archive (DMS), scanner bridge, plugin `poms`, auto-runner, global + voice search.
@@ -22,3 +22,10 @@ Real phone (CA install, phone microphone), real microphone, Windows (openssl for
 
 ## Next (not started; needs the user's go-ahead)
 Admin dashboard · record office commands and re-benchmark · Windows packaging of the voice engine/openssl · release (needs backup + approval).
+
+## Windows office trial — 4.1.0-trial.1 (branch feature/windows-office-trial, merged into develop, tag `v4.1.0-trial.1`, GitHub PRE-release)
+See `docs/WINDOWS-TRIAL.md`. Installers (Server / Client / Update + signed update package), Control Center, devices & sessions, Tailscale remote access (off by default, 2FA + approved device), Update Center with rollback, diagnostics, idempotent retries, system theme, unified registration, lazy-loaded sections.
+Tests: Linux gate all green (system-units 33, system 110, pw-system 42, updater 23 + all earlier suites); **real Windows (GitHub Actions windows-latest): install, services, HTTPS LAN with bundled openssl, client pinning, in-app update, POMS-Update.exe, rollbacks (crash + migration), uninstall keeps data, reinstall, 5 concurrent users: 82 checks passed, 0 failed.**
+Not covered: real office PC / Windows 10 itself, real remote access from an outside network (needs a Tailscale account), microphone/scanner, Authenticode signing (no certificate: EXE are unsigned, SmartScreen warns; update packages ARE signed with Ed25519, private key in ~/POMS-Dev/keys/ outside Git).
+Release flow: `windows/build-release.sh --key <pem> --key-id <id>` -> `tools/release/publish.sh <version>` (GitHub pre-release) -> `tools/release/assemble.sh` (Desktop folder POMS-WINDOWS-OFFICE-TRIAL). CI: `.github/workflows/windows-trial.yml` (build + clean-Windows test), `release-windows.yml` (reusable unsigned build).
+Migration 0010 taken (next free: 0011).
