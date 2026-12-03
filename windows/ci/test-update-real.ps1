@@ -5,7 +5,7 @@
 #   -Mode github  base = the published v4.1.0-trial.1 installer; the Update Center finds <Expect> on GitHub, downloads it (SHA256 + Ed25519 with the real public key) and installs it.
 #   -Mode picker  base = a build of the same code with a LOWER version number; the release list / version choice (the "Update software" screen) offers <Expect> from GitHub, the chosen tag is downloaded and installed.
 # Environment: GH_UPDATE_TOKEN = the workflow's read-only token (never printed). It is applied by a loopback pass-through to the real api.github.com (see gh-forward.mjs): the app's own token field cannot hold an Actions token. Soft assertions: every check prints PASS/FAIL, the exit code is the number of failures.
-param([ValidateSet('stage', 'github', 'picker')][string]$Mode = 'stage', [string]$Artifacts = '.', [string]$Expect = '4.1.0-trial.2', [string]$From = '4.1.0-trial.1')
+param([ValidateSet('stage', 'github', 'picker')][string]$Mode = 'stage', [string]$Artifacts = '.', [string]$Expect = '4.1.0-trial.2', [string]$From = '4.1.0-trial.1', [string]$Repo = $(if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'abdobadran11/POMS-Enterprise' }))
 $ErrorActionPreference = 'Continue'
 $A = (Resolve-Path $Artifacts).Path; $Root = 'C:\POMS'; $Data = 'C:\POMS-Data'; $Port = 3000
 $script:fails = 0; $script:passes = 0; $script:rep = @()
