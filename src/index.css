@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@import "tailwindcss" source(".");
+@source "../index.html";
+@import "./ui/tokens.css";
 
 @layer base {
   :root {

@@ -35,6 +35,8 @@ const SystemCenter = lazy(() => import('./components/system/SystemCenter').then(
 const DirectoryView = lazy(() => import('./components/c360/DirectoryView').then((m) => ({ default: m.DirectoryView })));
 const HealthView = lazy(() => import('./components/c360/HealthView').then((m) => ({ default: m.HealthView })));
 const CorrespondenceView = lazy(() => import('./components/c360/CorrespondenceView').then((m) => ({ default: m.CorrespondenceView })));
+// design-system preview: development servers only (import.meta.env.DEV is false in the production bundle, so this chunk is never emitted)
+const UiKit = import.meta.env.DEV ? lazy(() => import('./ui/UiKit')) : null;
 const MinistriesView = lazy(() => import('./components/ministries/MinistriesView').then((m) => ({ default: m.MinistriesView })));
 import { AppSection } from './types/poms';
 import { CitizensHub } from './components/c360/CitizensHub';
@@ -435,6 +437,7 @@ function PomsAppContent() {
 }
 
 export default function App() {
+  if (UiKit && window.location.hash.startsWith('#ui-kit')) return <Suspense fallback={null}><UiKit /></Suspense>;
   return (
     <ErrorBoundary>
       <ToastProvider>

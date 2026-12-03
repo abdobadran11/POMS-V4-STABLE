@@ -68,6 +68,7 @@ node "$E2E/test-c360.mjs" http://127.0.0.1:3236 "$PGURL" "$WORK/c360-state.json"
 [[ -f "$E2E/pw-c360.mjs" ]] && { node "$E2E/pw-c360.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-c360.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-register.mjs" ]] && { node "$E2E/pw-register.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-register.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-theme.mjs" ]] && { node "$E2E/pw-theme.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-theme.txt" 2>&1 || rc=1; }
-for f in c360 pw-c360 pw-register pw-theme; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+[[ -f "$E2E/pw-ui.mjs" ]] && { node "$E2E/pw-ui.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-ui.txt" 2>&1 || rc=1; }
+for f in c360 pw-c360 pw-register pw-theme pw-ui; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"
 exit $rc

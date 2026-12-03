@@ -1,0 +1,125 @@
+/*
+ * POMS design tokens (Premium UI, phase 0). One source of truth for colour, shadow, radius and motion.
+ * Components in src/ui use only these (via the `ui-*` Tailwind utilities below); no hex outside this file.
+ * Dark values follow the same switch the app already has: <html data-poms-theme="dark"> (ThemeContext, key "poms_theme"). Screen only: printing stays light.
+ * Existing screens do not use these tokens yet, so adding this file changes nothing visible.
+ */
+@layer base {
+  :root {
+    --ui-bg: #F5F7FA;
+    --ui-surface: #FFFFFF;
+    --ui-surface-2: #F1F5F9;
+    --ui-raised: #FFFFFF;
+    --ui-border: #E2E8F0;
+    --ui-border-strong: #76869D;
+    --ui-text: #0F172A;
+    --ui-muted: #475569;
+    --ui-brand: #0F2C59;
+    --ui-brand-hover: #0A1E3D;
+    --ui-on-brand: #FFFFFF;
+    --ui-brand-soft: #E6ECF6;
+    --ui-link: #0F2C59;
+    --ui-accent: #C5A253;
+    --ui-on-accent: #0F2C59;
+    --ui-success: #047857;
+    --ui-success-soft: #E9F8F1;
+    --ui-warn: #B45309;
+    --ui-warn-soft: #FEF5E4;
+    --ui-danger: #B91C1C;
+    --ui-danger-soft: #FDECEC;
+    --ui-info: #0369A1;
+    --ui-info-soft: #E7F3FB;
+    --ui-focus: #0F2C59;
+    --ui-overlay: rgb(15 23 42 / 0.5);
+    --ui-shadow-1: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.08);
+    --ui-shadow-2: 0 12px 32px rgb(15 23 42 / 0.2);
+    --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+    --ui-dur: 150ms;
+  }
+
+  @media screen {
+    :root[data-poms-theme="dark"] {
+      --ui-bg: #0B1220;
+      --ui-surface: #131E31;
+      --ui-surface-2: #1C2A41;
+      --ui-raised: #1C2A41;
+      --ui-border: #2D3D56;
+      --ui-border-strong: #65799A;
+      --ui-text: #E6EDF7;
+      --ui-muted: #A5B4CA;
+      --ui-brand: #2B5598;
+      --ui-brand-hover: #3A67AE;
+      --ui-on-brand: #FFFFFF;
+      --ui-brand-soft: #1B2C4A;
+      --ui-link: #B2CBFA;
+      --ui-accent: #C5A253;
+      --ui-on-accent: #0F2C59;
+      --ui-success: #6EE7B7;
+      --ui-success-soft: #123226;
+      --ui-warn: #FCD34D;
+      --ui-warn-soft: #3A2D10;
+      --ui-danger: #FCA5A5;
+      --ui-danger-soft: #3B1A1E;
+      --ui-info: #7DD3FC;
+      --ui-info-soft: #10304A;
+      --ui-focus: #B2CBFA;
+      --ui-overlay: rgb(2 6 15 / 0.65);
+      --ui-shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+      --ui-shadow-2: 0 12px 32px rgb(0 0 0 / 0.55);
+    }
+  }
+}
+
+@theme inline {
+  --color-ui-bg: var(--ui-bg);
+  --color-ui-surface: var(--ui-surface);
+  --color-ui-surface-2: var(--ui-surface-2);
+  --color-ui-raised: var(--ui-raised);
+  --color-ui-border: var(--ui-border);
+  --color-ui-border-strong: var(--ui-border-strong);
+  --color-ui-text: var(--ui-text);
+  --color-ui-muted: var(--ui-muted);
+  --color-ui-brand: var(--ui-brand);
+  --color-ui-brand-hover: var(--ui-brand-hover);
+  --color-ui-on-brand: var(--ui-on-brand);
+  --color-ui-brand-soft: var(--ui-brand-soft);
+  --color-ui-link: var(--ui-link);
+  --color-ui-accent: var(--ui-accent);
+  --color-ui-on-accent: var(--ui-on-accent);
+  --color-ui-success: var(--ui-success);
+  --color-ui-success-soft: var(--ui-success-soft);
+  --color-ui-warn: var(--ui-warn);
+  --color-ui-warn-soft: var(--ui-warn-soft);
+  --color-ui-danger: var(--ui-danger);
+  --color-ui-danger-soft: var(--ui-danger-soft);
+  --color-ui-info: var(--ui-info);
+  --color-ui-info-soft: var(--ui-info-soft);
+  --color-ui-focus: var(--ui-focus);
+  --color-ui-overlay: var(--ui-overlay);
+  --shadow-ui-1: var(--ui-shadow-1);
+  --shadow-ui-2: var(--ui-shadow-2);
+  --radius-ui-sm: 0.5rem;
+  --radius-ui-md: 0.75rem;
+  --radius-ui-lg: 1rem;
+}
+
+/* Motion: transform/opacity only, short, and off for people who ask for less motion. */
+@keyframes ui-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes ui-slide-in { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-motion { animation: none !important; transition: none !important; }
+}
+
+/* A visible focus ring for everything inside the new components; keyboard users only (focus-visible). */
+.ui-focus:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+
+/* Native <dialog> (Modal/Drawer): the browser gives focus trapping, Esc, top layer and an inert background. */
+dialog.ui-dialog { border: 1px solid var(--ui-border); padding: 0; color: var(--ui-text); background: var(--ui-raised); }
+dialog.ui-dialog::backdrop { background: var(--ui-overlay); animation: ui-fade var(--ui-dur) var(--ui-ease); }
+dialog.ui-dialog[open] { animation: ui-pop var(--ui-dur) var(--ui-ease); }
+dialog.ui-drawer[open] { animation: ui-slide-in 200ms var(--ui-ease); }
+@media (prefers-reduced-motion: reduce) {
+  dialog.ui-dialog[open], dialog.ui-dialog::backdrop, dialog.ui-drawer[open] { animation: none; }
+}

@@ -1,0 +1,68 @@
+// Reference screenshots of every POMS screen (Chrome via Playwright) on the SYNTHETIC preview server.
+// usage: node tools/ui/capture.mjs <base-url> <out-dir> [label]   -> <out-dir>/<screen>__<desktop|mobile>__<light|dark>.png + index.html + report.json
+// Output stays outside Git (default ~/POMS-Dev/ui-preview/). Refuses non-local hosts.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(new URL('../../package.json', import.meta.url));
+const { chromium } = require('playwright-core');
+
+const BASE = process.argv[2]; const OUT = process.argv[3]; const LABEL = process.argv[4] ?? 'capture';
+if (!BASE || !OUT || !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(BASE)) { console.error('usage: capture.mjs <local-base-url> <out-dir> [label]'); process.exit(2); }
+fs.mkdirSync(OUT, { recursive: true });
+const creds = fs.readFileSync(path.join(os.homedir(), 'POMS-Dev', 'ui-preview', 'credentials.txt'), 'utf8').trim().split('\n').map((l) => l.split(' / '));
+const [adminU, adminP] = creds[0]; const [empU, empP] = creds[1] ?? [];
+const VPS = { desktop: { width: 1366, height: 768 }, mobile: { width: 390, height: 844 } };
+const THEMES = ['light', 'dark'];
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// [name, hash/path, optional action]. Hash sections follow App.tsx VALID_SECTIONS.
+const SCREENS = [
+  ['dashboard-manager', '#dashboard'], ['citizens', '#citizens'], ['citizens360', '#citizens360'], ['requests', '#requests'],
+  ['outgoing', '#outgoing'], ['incoming', '#incoming'], ['ministries', '#ministries'], ['directory', '#directory'], ['health', '#health'],
+  ['archive-smart', '#archive'], ['archive-classic', '#archive', async (p) => { await p.getByRole('tab', { name: 'الأرشيف التقليدي' }).click().catch(() => {}); }],
+  ['letters', '#letters'], ['employees', '#employees'], ['reports', '#reports'], ['trash', '#trash'], ['messenger', '#messenger'], ['chat-review', '#chat_review'],
+  ['whatsapp', '#whatsapp'], ['settings', '#settings'], ['system', '#system'],
+  ['search', '#dashboard', async (p) => { const i = p.getByRole('combobox', { name: 'بحث شامل' }); await i.click().catch(() => {}); await i.fill('تجريبي').catch(() => {}); await nap(1500); }],
+];
+const report = { label: LABEL, base: BASE, at: new Date().toISOString(), screens: [] };
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+
+async function session(vpName, theme, who) {
+  const ctx = await browser.newContext({ viewport: VPS[vpName], locale: 'ar-EG', deviceScaleFactor: 1, ...(vpName === 'mobile' ? { isMobile: true, hasTouch: true } : {}) });
+  await ctx.addInitScript((t) => { try { localStorage.setItem('poms_theme', t); } catch {} }, theme);
+  const page = await ctx.newPage(); const issues = { console: [], external: [], failed: [] };
+  page.on('console', (m) => { if (m.type() === 'error') issues.console.push(m.text().slice(0, 200)); });
+  page.on('pageerror', (e) => issues.console.push('pageerror: ' + String(e).slice(0, 200)));
+  page.on('request', (r) => { const u = r.url(); if (!/^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u) && !/^(data|blob|about):/.test(u)) issues.external.push(u); });
+  page.on('response', (r) => { if (r.status() >= 400 && !/\/api\/auth\/(me|session)/.test(r.url())) issues.failed.push(`${r.status()} ${r.url().replace(BASE, '')}`); });
+  if (who) {
+    await page.goto(BASE + '/'); const [u, p] = who === 'admin' ? [adminU, adminP] : [empU, empP];
+    const st = await page.evaluate(async ([u, p]) => (await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: u, password: p }) })).status, [u, p]);
+    if (st !== 200) throw new Error('login failed ' + st);
+  }
+  return { ctx, page, issues };
+}
+async function shot(page, issues, name, vp, theme, hash, action) {
+  issues.console.length = 0; issues.external.length = 0; issues.failed.length = 0;
+  const t0 = Date.now();
+  await page.goto(BASE + (hash.startsWith('#') ? '/' : '') + hash); await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#root *', { timeout: 15000 }).catch(() => {});
+  await nap(2200); if (action) await action(page); await nap(500);
+  const file = `${name}__${vp}__${theme}.png`;
+  await page.screenshot({ path: path.join(OUT, file), fullPage: false });
+  const m = await page.evaluate(() => ({ hScroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, title: (document.querySelector('h1,h2')?.textContent ?? '').slice(0, 60), dialogs: document.querySelectorAll('[role=dialog]').length }));
+  report.screens.push({ name, vp, theme, file, ms: Date.now() - t0, ...m, consoleErrors: [...issues.console], external: [...issues.external], failed: [...issues.failed] });
+  console.log(`${file}  hscroll=${m.hScroll} errs=${issues.console.length} ext=${issues.external.length} 4xx=${issues.failed.length}`);
+}
+
+for (const vp of Object.keys(VPS)) for (const theme of THEMES) {
+  { const s = await session(vp, theme, 'admin'); for (const [n, h, a] of SCREENS) await shot(s.page, s.issues, n, vp, theme, h, a); await s.ctx.close(); }
+  if (empU) { const s = await session(vp, theme, 'employee'); await shot(s.page, s.issues, 'dashboard-employee', vp, theme, '#dashboard'); await s.ctx.close(); }
+  { const s = await session(vp, theme, null); await shot(s.page, s.issues, 'login', vp, theme, '#'); await s.page.goto(BASE + '/register'); await nap(2500); await shot(s.page, s.issues, 'register-portal', vp, theme, '/register'); await s.ctx.close(); }
+}
+await browser.close();
+fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+const rows = report.screens.map((s) => `<figure><img loading="lazy" src="${s.file}"><figcaption>${s.name} · ${s.vp} · ${s.theme}${s.hScroll ? ' · ⚠ h-scroll' : ''}</figcaption></figure>`).join('');
+fs.writeFileSync(path.join(OUT, 'index.html'), `<!doctype html><meta charset=utf-8><title>${LABEL}</title><style>body{font:14px system-ui;margin:16px;background:#111;color:#eee}figure{display:inline-block;margin:6px;vertical-align:top}img{max-width:420px;border:1px solid #444}</style><h1>${LABEL} — ${report.at}</h1>${rows}`);
+console.log('screens:', report.screens.length, 'hscroll:', report.screens.filter((s) => s.hScroll).length);
