@@ -83,9 +83,10 @@ jobs:
           windows/fetch-packages.sh
           cp windows/WinSW-LICENSE.txt windows/offline-packages/winsw/LICENSE.txt
       - run: npm ci
-      - name: Build the installer of THIS code with a lower version number (it trusts only the real public key; no package is produced)
+      - name: Build the installer of THIS code with a lower version number (it trusts only the real public key; the throw-away key only satisfies the build script, its package is not used)
         run: |
-          windows/build-release.sh --no-sign --version 4.1.0-trial.1.5
+          node -e 'const c=require("crypto"),fs=require("fs");fs.writeFileSync(process.argv[1],c.generateKeyPairSync("ed25519").privateKey.export({type:"pkcs8",format:"pem"}))' "$RUNNER_TEMP/unused.pem"
+          windows/build-release.sh --key "$RUNNER_TEMP/unused.pem" --key-id unused-lower-build --version 4.1.0-trial.1.5
           mkdir -p artifacts && cp windows/output/POMS-Server-Setup.exe artifacts/
       - uses: actions/upload-artifact@v4
         with: { name: poms-lower-installer, path: artifacts, retention-days: 3 }
