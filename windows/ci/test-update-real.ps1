@@ -4,7 +4,7 @@
 #                 Also proves the real GitHub connection: a bad token is refused, the read-only token reaches the private repository.
 #   -Mode github  base = the published v4.1.0-trial.1 installer; the Update Center finds <Expect> on GitHub, downloads it (SHA256 + Ed25519 with the real public key) and installs it.
 #   -Mode picker  base = a build of the same code with a LOWER version number; the release list / version choice (the "Update software" screen) offers <Expect> from GitHub, the chosen tag is downloaded and installed.
-# Environment: GH_UPDATE_TOKEN = the workflow's read-only token (never printed). Soft assertions: every check prints PASS/FAIL, the exit code is the number of failures.
+# Environment: GH_UPDATE_TOKEN = the workflow's read-only token (never printed). It is applied by a loopback pass-through to the real api.github.com (see gh-forward.mjs): the app's own token field cannot hold an Actions token. Soft assertions: every check prints PASS/FAIL, the exit code is the number of failures.
 param([ValidateSet('stage', 'github', 'picker')][string]$Mode = 'stage', [string]$Artifacts = '.', [string]$Expect = '4.1.0-trial.2', [string]$From = '4.1.0-trial.1')
 $ErrorActionPreference = 'Continue'
 $A = (Resolve-Path $Artifacts).Path; $Root = 'C:\POMS'; $Data = 'C:\POMS-Data'; $Port = 3000
@@ -44,11 +44,23 @@ $dumpsBefore = @(Get-ChildItem "$Data\db-backups" -Filter 'pre-update-*.dump' -E
 
 Stage '3. Real GitHub connection (api.github.com, private repository)'
 Check 'read-only token is available to the test' ([bool]$ghToken)
-Write-Host "token shape (value never printed): length=$($ghToken.Length) prefix=$(if ($ghToken.Length -ge 4) { $ghToken.Substring(0, 4) }) matches-app-format=$($ghToken -match '^[A-Za-z0-9_\-]{20,255}$') non-format-chars=$((($ghToken.ToCharArray() | Where-Object { $_ -notmatch '[A-Za-z0-9_\-]' } | ForEach-Object { [int]$_ } | Sort-Object -Unique) -join ','))"
 $bad = ('ghp_' + ('x' * 36)); $r = Api 'PUT' '/api/update/token' @{ token = $bad } $T; Check 'a wrong token can be saved (format valid)' ($r.Status -eq 200)
 $r = Api 'POST' '/api/update/check' $null $T; Check 'GitHub refuses the wrong token and the app says so (no update offered)' ($r.Status -eq 200 -and $r.Data.available -eq $false -and $r.Data.error -match 'الرمز غير صالح') (($r.Data | ConvertTo-Json -Compress))
-$r = Api 'PUT' '/api/update/token' @{ token = $ghToken } $T; Check 'the read-only token is saved (encrypted at rest)' ($r.Status -eq 200 -and $r.Data.tokenSet -eq $true) "status $($r.Status) $(($r.Data | ConvertTo-Json -Compress))"
-$r = Api 'POST' '/api/update/check' $null $T; Check 'the private repository is reached with the token (no connection / authorisation error)' ($r.Status -eq 200 -and -not $r.Data.error) (($r.Data | ConvertTo-Json -Compress))
+# The app's token field accepts only personal-access-token formats; the token an Actions run holds (377 chars with dots) is refused by it. So the authenticated calls go through a pass-through to the REAL
+# api.github.com that adds that token (windows/ci/gh-forward.mjs, GET /repos/<repo>/releases* only); the app reaches it with its normal HTTP client through POMS_GITHUB_API.
+$fwScript = Join-Path $tmp 'gh-forward.mjs'; Copy-Item (Join-Path $PSScriptRoot 'gh-forward.mjs') $fwScript -Force; $fwLog = Join-Path $tmp 'gh-forward.log'; $fwErr = Join-Path $tmp 'gh-forward.err'
+$env:GH_FORWARD_TOKEN = $ghToken; $env:GH_FORWARD_REPO = $Repo
+$fw = Start-Process -FilePath "$Root\runtime\node\node.exe" -ArgumentList @("`"$fwScript`"", '8899') -PassThru -WindowStyle Hidden -RedirectStandardOutput $fwLog -RedirectStandardError $fwErr
+Remove-Item Env:GH_FORWARD_TOKEN -ErrorAction SilentlyContinue
+$up = $false; for ($i = 0; $i -lt 20 -and -not $up; $i++) { Start-Sleep -Milliseconds 500; try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1', 8899); $c.Close(); $up = $true } catch { } }; Check 'GitHub pass-through is listening on loopback' $up ((Get-Content $fwErr -Raw -ErrorAction SilentlyContinue))
+$gh = Invoke-WebRequest -Uri 'http://127.0.0.1:8899/repos/NOT-THIS-REPO/releases' -UseBasicParsing -SkipHttpErrorCheck; Check 'the pass-through refuses any other repository' ($gh.StatusCode -eq 403)
+[IO.File]::AppendAllText("$Root\config\poms.env", "`nPOMS_GITHUB_API=http://127.0.0.1:8899`n", (New-Object Text.UTF8Encoding($false)))
+Restart-Service POMS-App; $hr = Wait-Health $baseVer 150; Check 'service restarted with the pass-through configured' ($null -ne $hr)
+$envTxt = Get-Content "$Root\config\poms.env" -Raw   # new baseline: only this line differs from the installed configuration
+$lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; $T = $lg.Data.token
+$r = Api 'PUT' '/api/update/token' @{ token = 'poms-ci-forwarder-placeholder' } $T; Check 'a (placeholder) token is saved; the pass-through supplies the real one' ($r.Status -eq 200 -and $r.Data.tokenSet -eq $true) "status $($r.Status) $(($r.Data | ConvertTo-Json -Compress))"
+$r = Api 'POST' '/api/update/check' $null $T; Check 'the private repository is reached through real GitHub (no connection / authorisation error)' ($r.Status -eq 200 -and -not $r.Data.error) (($r.Data | ConvertTo-Json -Compress))
+Check 'GitHub itself answered the release list with 200 (pass-through log)' ((Get-Content $fwLog -Raw -ErrorAction SilentlyContinue) -match '/releases -> 200') ((Get-Content $fwLog -Raw -ErrorAction SilentlyContinue))
 if ($Mode -eq 'github') { Check "GitHub offers $Expect as the newest approved release" ($r.Data.available -eq $true -and $r.Data.version -eq $Expect) (($r.Data | ConvertTo-Json -Compress)) }
 if ($Mode -eq 'picker') {
     $rel = Api 'GET' '/api/update/releases' $null $T; $it = $rel.Data.releases | Where-Object { $_.tag -eq $newTag }
@@ -93,6 +105,7 @@ $stt = Api 'GET' '/api/update/status' $null $T; Check 'the saved token survived 
 $rel = Api 'GET' '/api/update/releases' $null $T; Check 'release list answers (no error) and offers nothing newer than the installed version' ($rel.Status -eq 200 -and -not $rel.Data.error -and $rel.Data.current -eq $Expect -and @($rel.Data.releases).Count -eq 0) (($rel.Data | ConvertTo-Json -Compress -Depth 4))
 $r = Api 'POST' '/api/update/check' $null $T; Check 'check for update: connected, up to date' ($r.Status -eq 200 -and -not $r.Data.error -and $r.Data.available -eq $false) (($r.Data | ConvertTo-Json -Compress))
 
+$script:rep += "== GitHub pass-through log (real api.github.com responses)"; $script:rep += (Get-Content $fwLog -ErrorAction SilentlyContinue)
 "`n==== RESULT ($Mode): $($script:passes) passed, $($script:fails) failed ====" | Tee-Object -Variable summary | Write-Host
 $script:rep += $summary; $script:rep | Set-Content (Join-Path $A "update-real-results-$Mode.txt") -Encoding UTF8
 exit ([Math]::Min($script:fails, 100))
