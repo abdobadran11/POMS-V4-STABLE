@@ -30,6 +30,10 @@ Runs on a clean `windows-latest` runner against the real private repository and 
 Each checks that the account, a citizen, an archive document (byte-identical SHA256) and the office files survive, that `app.prev` + a pre-update database dump exist, and that diagnostics stay clean.
 Release flow: `windows/build-release.sh --key … --key-id …` → `tools/release/publish.sh <v> --draft` → Windows `[update-stage]` → `tools/release/publish.sh <v> --promote` → `[update-github]` / `[update-picker]`.
 
+## Release 4.1.0-trial.2
+GitHub pre-release `v4.1.0-trial.2` = develop commit `67c2ab2` (adds «تحديث البرنامج» with version choice; test-only fix of the ui-archive flake). Full gate 22/22 suites. Windows (clean `windows-latest`, real published `v4.1.0-trial.1` installer, real signed package, real `api.github.com`): `[update-stage]` 35/35, `[update-github]` 38/38, `[update-picker]` 40/40 (account, citizen, archive document byte-identical, office files, `app.prev`, pre-update dump, diagnostics all verified).
+Known limits of that test: the token field of the app accepts personal-access-token formats only, while an Actions run holds a 377-character installation token with dots, so the authenticated calls went through `windows/ci/gh-forward.mjs` (real GitHub answers, token added by a loopback pass-through); the wrong-token refusal was direct. Still to do in the office: save a real fine-grained read-only token in Settings and run a check/download once.
+
 ## Release 4.1.0-trial.1
 GitHub pre-release `v4.1.0-trial.1` (private repository). SHA256 of every asset is in the release notes and in `SHA256SUMS.txt`. The CI Windows run that tested these installers (built with a throw-away CI key; the production build trusts only the real key) ended with 82 checks passed, 0 failed.
 
