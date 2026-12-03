@@ -1,0 +1,108 @@
+name: Windows update test — real release assets + real GitHub
+
+# Updates a clean Windows machine from the PUBLISHED v4.1.0-trial.1 installer (or from a lower-version build of the same code) to the new release, using the real signed assets of this private
+# repository and the real api.github.com (read-only workflow token). No fake GitHub, no test signing key. Nothing here publishes or changes a release: it only reads assets.
+# Triggered by pushing to ci/update-real with a flag in the commit message:  [update-stage]  (new package still a DRAFT, installed from a file)
+#                                                                            [update-github] (published release: found, downloaded, verified and installed through the Update Center)
+#                                                                            [update-picker] (published release: chosen from the release list of the "Update software" screen)
+on:
+  push:
+    branches: ['ci/update-real']
+
+env:
+  EXPECT: 4.1.0-trial.2
+  FROM: 4.1.0-trial.1
+
+jobs:
+  stage:
+    if: contains(github.event.head_commit.message, '[update-stage]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions: { contents: write }   # write access is what lets the token SEE the draft release; the job only reads
+    env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}', GH_UPDATE_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the published base installer and the DRAFT package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY -p POMS-Server-Setup.exe -D artifacts
+          $rel = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.tag_name -eq "v$env:EXPECT" -and $_.draft } | Select-Object -First 1
+          if (-not $rel) { throw "draft release v$env:EXPECT not found" }
+          foreach ($n in @("POMS-Update-$env:EXPECT.zip", "POMS-Update-$env:EXPECT.zip.sha256")) {
+            $a = $rel.assets | Where-Object { $_.name -eq $n }; if (-not $a) { throw "asset $n missing" }
+            gh api -H 'Accept: application/octet-stream' $a.url > "artifacts/$n"
+          }
+          $want = ((Get-Content "artifacts/POMS-Update-$env:EXPECT.zip.sha256" -Raw).Trim() -split '\s+')[0].ToLower(); $got = (Get-FileHash "artifacts/POMS-Update-$env:EXPECT.zip" -Algorithm SHA256).Hash.ToLower()
+          if ($want -ne $got) { throw "package SHA256 mismatch: $want vs $got" }
+          Get-ChildItem artifacts | Format-Table Name, Length
+      - name: Install v${{ env.FROM }}, update to ${{ env.EXPECT }} from the signed file
+        shell: pwsh
+        run: ./windows/ci/test-update-real.ps1 -Mode stage -Artifacts artifacts -Expect $env:EXPECT -From $env:FROM
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-stage-results, path: artifacts/update-real-results-stage.txt, if-no-files-found: ignore }
+
+  github:
+    if: contains(github.event.head_commit.message, '[update-github]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
+    env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}', GH_UPDATE_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the published base installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY -p POMS-Server-Setup.exe -D artifacts
+      - name: Install v${{ env.FROM }}, update to ${{ env.EXPECT }} through the Update Center (GitHub)
+        shell: pwsh
+        run: ./windows/ci/test-update-real.ps1 -Mode github -Artifacts artifacts -Expect $env:EXPECT -From $env:FROM
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-github-results, path: artifacts/update-real-results-github.txt, if-no-files-found: ignore }
+
+  build-lower:
+    if: contains(github.event.head_commit.message, '[update-picker]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis p7zip-full zip
+      - name: Third-party Windows runtimes (cached)
+        uses: actions/cache@v4
+        with:
+          path: windows/offline-packages
+          key: poms-offline-packages-v2-${{ hashFiles('windows/fetch-packages.sh') }}
+      - name: Download runtimes
+        run: |
+          windows/fetch-packages.sh
+          cp windows/WinSW-LICENSE.txt windows/offline-packages/winsw/LICENSE.txt
+      - run: npm ci
+      - name: Build the installer of THIS code with a lower version number (it trusts only the real public key; no package is produced)
+        run: |
+          windows/build-release.sh --no-sign --version 4.1.0-trial.1.5
+          mkdir -p artifacts && cp windows/output/POMS-Server-Setup.exe artifacts/
+      - uses: actions/upload-artifact@v4
+        with: { name: poms-lower-installer, path: artifacts, retention-days: 3 }
+
+  picker:
+    needs: build-lower
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
+    env: { GH_UPDATE_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: poms-lower-installer, path: artifacts }
+      - name: Install the lower version, pick ${{ env.EXPECT }} from the release list, download and install it
+        shell: pwsh
+        run: ./windows/ci/test-update-real.ps1 -Mode picker -Artifacts artifacts -Expect $env:EXPECT -From $env:FROM
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-picker-results, path: artifacts/update-real-results-picker.txt, if-no-files-found: ignore }
