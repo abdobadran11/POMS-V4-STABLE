@@ -45,7 +45,7 @@ export function trapTab(e: { key: string; shiftKey: boolean; preventDefault: () 
 export function installModalA11y(): () => void {
   if (typeof document === 'undefined') return () => {};
   const open = new Map<HTMLElement, { opener: HTMLElement | null }>(); // overlay -> info
-  let lastOutside: HTMLElement | null = null; let seq = 0;
+  let lastOutside: HTMLElement | null = null; let seq = 0; let raf = 0;
   const insideAny = (n: Node | null) => { for (const o of open.keys()) if (n && o.contains(n)) return true; return false; };
   const top = () => { let t: HTMLElement | null = null; for (const o of open.keys()) t = o; return t; };
 
@@ -71,22 +71,22 @@ export function installModalA11y(): () => void {
     queueMicrotask(() => { if (to && to.isConnected && (!document.activeElement || document.activeElement === document.body)) to.focus({ preventScroll: true }); });
   };
 
-  const scan = (root: ParentNode) => {
-    const cands = root instanceof HTMLElement && isDialogOverlay(root) ? [root] : [];
-    root.querySelectorAll?.('div.fixed').forEach((el) => { if (isDialogOverlay(el)) cands.push(el); });
-    cands.forEach(enhance);
+  // No MutationObserver: watching the whole page costs time on busy screens (dashboards). Dialogs open and close because of a click, a key press or a message,
+  // so the page is checked after those events (one frame later, and again shortly after for renders that land late) plus once a second while visible.
+  // The check is a live class lookup for `inset-0` (very few elements), not a scan of the DOM.
+  const refresh = () => {
+    const hits = document.getElementsByClassName('inset-0'); const present = new Set<HTMLElement>();
+    for (let i = 0; i < hits.length; i++) { const el = hits[i]; if (isDialogOverlay(el)) { present.add(el); enhance(el); } }
+    for (const o of [...open.keys()]) if (!present.has(o) || !o.isConnected) release(o);
   };
-  const mo = new MutationObserver((muts) => {
-    for (const m of muts) {
-      m.addedNodes.forEach((n) => { if (n instanceof HTMLElement) scan(n); });
-      m.removedNodes.forEach((n) => { if (n instanceof HTMLElement) { for (const o of [...open.keys()]) if (n === o || n.contains(o)) release(o); } });
-    }
-    for (const o of [...open.keys()]) if (!o.isConnected) release(o);
-  });
-  mo.observe(document.body, { childList: true, subtree: true });
-  scan(document.body);
+  const schedule = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; refresh(); setTimeout(refresh, 150); }); };
+  const EVENTS = ['click', 'keyup', 'change', 'submit'] as const;
+  EVENTS.forEach((t) => document.addEventListener(t, schedule, true));
+  const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 1000);
+  refresh();
 
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' || e.key === 'Tab') refresh(); // a dialog that appeared since the last check is handled before the key is
     const overlay = top(); if (!overlay) return; const panel = panelOf(overlay); if (!panel) return;
     if (e.key === 'Escape' && !e.defaultPrevented && panel.contains(e.target as Node | null)) {
       const closer = findCloser(panel);
@@ -97,5 +97,5 @@ export function installModalA11y(): () => void {
   };
   document.addEventListener('keydown', onKey);
 
-  return () => { mo.disconnect(); document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocusIn, true); open.clear(); };
+  return () => { clearInterval(timer); if (raf) cancelAnimationFrame(raf); EVENTS.forEach((t) => document.removeEventListener(t, schedule, true)); document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocusIn, true); open.clear(); };
 }
