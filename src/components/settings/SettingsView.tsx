@@ -1,5 +1,6 @@
 import { SearchSettings } from '../search/SearchSettings';
 import { NetworkSettings } from '../network/NetworkSettings';
+import { UpdateSettings } from './UpdateSettings';
 import React, { useEffect, useState } from 'react';
 import {
   Settings,
@@ -702,6 +703,7 @@ export function SettingsView({
 
         {hasPermission('settings.manage') && <SearchSettings />}
         {hasPermission('settings.manage') && <NetworkSettings />}
+        {hasPermission('system.manage') && <UpdateSettings />}
 
         {/* Security Audit Logs */}
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col">

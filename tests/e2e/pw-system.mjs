@@ -61,6 +61,7 @@ try {
   await rp.getByTestId('login-totp').fill('123456'); await rp.getByRole('button', { name: /دخول إلى المنظومة/ }).click(); await rp.waitForSelector('text=رمز المصادقة الثنائية غير صحيح', { timeout: 8000 }).catch(() => undefined); check('a wrong code is refused with a clear message', /غير صحيح/.test(await rp.locator('body').innerText()));
   await rp.getByTestId('login-totp').fill(cf.recoveryCodes[0]); await rp.getByRole('button', { name: /دخول إلى المنظومة/ }).click(); await rp.getByTestId('conn-badge').waitFor({ timeout: 15000 }); check('a recovery code completes the remote login and the app opens', await rp.getByTestId('conn-badge').isVisible());
   check('the remote user does NOT see administration (system.view/manage) tabs', await (async () => { await rp.goto(`${BASE}/#system`); await rp.reload(); await rp.getByTestId('sys-security').waitFor({ timeout: 10000 }); return (await rp.getByTestId('tab-devices').count()) === 0 && (await rp.getByTestId('tab-updates').count()) === 0; })());
+  check('a user without system.manage does not see the update card in Settings', await (async () => { await rp.goto(`${BASE}/#settings`); await rp.reload(); await rp.waitForTimeout(2500); return (await rp.getByTestId('settings-updates').count()) === 0 && (await rp.locator('body').innerText()).length > 50; })());
   await rctx.close();
   // ---- lost-response retry: the server creates the citizen, the browser never sees the answer, retries with the SAME key → exactly one record
   await call('POST', '/api/remote/settings', { enabled: false }); await page.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
@@ -93,6 +94,18 @@ try {
   await page.screenshot({ path: path.join(OUT, 'sys-updates.png') });
   page.once('dialog', (d) => d.accept()); const callsBefore = fs.existsSync(path.join(WORK, 'updater-called.txt')) ? fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') : ''; await page.getByTestId('upd-apply').click(); await page.waitForTimeout(2500);
   check('"install now" takes the mandatory backup and hands over to the updater', fs.existsSync(path.join(WORK, 'updater-called.txt')) && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8').includes('POMS-Update-9.9.0.zip') && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') !== callsBefore);
+  // ---- Settings hosts the same update panel; approved releases can be listed and one chosen
+  await go('settings'); await page.getByTestId('settings-updates').waitFor({ timeout: 25000 }); const sp = page.getByTestId('settings-updates'); await sp.getByTestId('upd-current').waitFor({ timeout: 15000 });
+  check('Settings shows the update card with the same panel (current version + check button)', /4\.1\.0/.test(await sp.getByTestId('upd-current').innerText()) && await sp.getByTestId('upd-check').isVisible());
+  await sp.getByTestId('upd-list').click(); await page.waitForSelector('[data-testid=settings-updates] [role=alert]', { timeout: 25000 });
+  check('listing releases without GitHub access shows a clear Arabic message (no crash, nothing listed)', /تعذر|الرمز|المستودع/.test(await sp.locator('[role=alert]').first().innerText()) && (await sp.getByTestId('upd-release').count()) === 0);
+  let sentTag = ''; await page.route('**/api/update/releases', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ current: '4.1.0-trial.1', releases: [{ tag: 'v9.6.0', version: '9.6.0', prerelease: true, publishedAt: '2026-12-02T00:00:00Z', sizeBytes: 5242880, hasSha: true }, { tag: 'v9.5.0', version: '9.5.0', prerelease: false, publishedAt: '2026-12-01T00:00:00Z', sizeBytes: 5000000, hasSha: false }] }) }));
+  await page.route('**/api/update/download', (r) => { sentTag = JSON.parse(r.request().postData() || '{}').tag; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, errors: [] }) }); });
+  await sp.getByTestId('upd-list').click(); await sp.getByTestId('upd-release').first().waitFor({ timeout: 15000 });
+  check('approved releases are listed newest first; one without a published SHA256 cannot be downloaded', (await sp.getByTestId('upd-release').count()) === 2 && /9\.6\.0/.test(await sp.getByTestId('upd-release').first().innerText()) && await sp.getByTestId('upd-pick-9.5.0').isDisabled() && await sp.getByTestId('upd-pick-9.6.0').isEnabled());
+  await sp.getByTestId('upd-pick-9.6.0').click(); await page.waitForTimeout(800); check('choosing a release sends exactly that tag to the server', sentTag === 'v9.6.0', sentTag);
+  await page.screenshot({ path: path.join(OUT, 'settings-updates.png') }); await page.unroute('**/api/update/releases'); await page.unroute('**/api/update/download');
+  await go('system');
   // ---- diagnostics + support
   await page.getByTestId('tab-diagnostics').click(); await page.getByTestId('sys-diagnostics').waitFor(); await page.waitForSelector('[data-testid=diag-db]', { timeout: 20000 }); const dtxt = await page.getByTestId('sys-diagnostics').innerText();
   check('diagnostics page lists the checks in Arabic with statuses', ['اتصال قاعدة البيانات', 'المنافذ', 'مساحة التخزين', 'صلاحيات الملفات'].every((x) => dtxt.includes(x)) && /سليم/.test(dtxt));
