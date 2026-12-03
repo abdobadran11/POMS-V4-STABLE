@@ -35,16 +35,19 @@ $envTxt = Get-Content "$Root\config\poms.env" -Raw; Check 'no GitHub API overrid
 Stage '2. Office data that must survive (account, citizen, archive document, files)'
 $lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; Check 'administrator signs in' ($lg.Status -eq 200 -and $lg.Data.token); $T = $lg.Data.token
 $cit = Api 'POST' '/api/citizens' @{ fullName = 'مواطن اختبار التحديث'; age = 41; nationalId = '29001011234571'; phone = '01012345678'; governorate = 'القاهرة'; center = 'x'; detailedAddress = 'عنوان اختبار' } $T; Check 'citizen registered (dummy data)' ($cit.Status -eq 200) $cit.Error
-$rnd = New-Object byte[] 1500000; (New-Object Random 42).NextBytes($rnd); $docBytes = [Text.Encoding]::UTF8.GetBytes('وثيقة أرشيف اختبار التحديث ') + $rnd; $docSha = Sha256Bytes $docBytes
-$up = Api 'POST' ('/api/dms/upload?folder=root&name=' + [uri]::EscapeDataString('وثيقة-التحديث.bin')) $docBytes $T; $docId = $up.Data.document.id; Check 'archive document uploaded (1.5 MB)' ($up.Status -eq 200 -and $docId) "status $($up.Status) $($up.Error)"
+$rnd = New-Object byte[] 1500000; (New-Object Random 42).NextBytes($rnd); $pre = [Text.Encoding]::UTF8.GetBytes('وثيقة أرشيف اختبار التحديث ')
+$docBytes = New-Object byte[] ($pre.Length + $rnd.Length); [Array]::Copy($pre, 0, $docBytes, 0, $pre.Length); [Array]::Copy($rnd, 0, $docBytes, $pre.Length, $rnd.Length)   # `+` on two byte[] would give object[]
+$docSha = Sha256Bytes $docBytes
+$up = Api 'POST' ('/api/dms/upload?folder=root&name=' + [uri]::EscapeDataString('وثيقة-التحديث.bin')) $docBytes $T; $docId = $up.Data.document.id; Check 'archive document uploaded (1.5 MB)' ($up.Status -eq 200 -and $docId) "status $($up.Status) $($up.Error) $(($up.Data | ConvertTo-Json -Compress))"
 Set-Content -Path "$Data\office\ci-marker.txt" -Value 'archive-marker-ملف' -Encoding UTF8
 $dumpsBefore = @(Get-ChildItem "$Data\db-backups" -Filter 'pre-update-*.dump' -ErrorAction SilentlyContinue).Count
 
 Stage '3. Real GitHub connection (api.github.com, private repository)'
 Check 'read-only token is available to the test' ([bool]$ghToken)
+Write-Host "token shape (value never printed): length=$($ghToken.Length) prefix=$(if ($ghToken.Length -ge 4) { $ghToken.Substring(0, 4) }) matches-app-format=$($ghToken -match '^[A-Za-z0-9_\-]{20,255}$') non-format-chars=$((($ghToken.ToCharArray() | Where-Object { $_ -notmatch '[A-Za-z0-9_\-]' } | ForEach-Object { [int]$_ } | Sort-Object -Unique) -join ','))"
 $bad = ('ghp_' + ('x' * 36)); $r = Api 'PUT' '/api/update/token' @{ token = $bad } $T; Check 'a wrong token can be saved (format valid)' ($r.Status -eq 200)
 $r = Api 'POST' '/api/update/check' $null $T; Check 'GitHub refuses the wrong token and the app says so (no update offered)' ($r.Status -eq 200 -and $r.Data.available -eq $false -and $r.Data.error -match 'الرمز غير صالح') (($r.Data | ConvertTo-Json -Compress))
-$r = Api 'PUT' '/api/update/token' @{ token = $ghToken } $T; Check 'the read-only token is saved (encrypted at rest)' ($r.Status -eq 200 -and $r.Data.tokenSet -eq $true)
+$r = Api 'PUT' '/api/update/token' @{ token = $ghToken } $T; Check 'the read-only token is saved (encrypted at rest)' ($r.Status -eq 200 -and $r.Data.tokenSet -eq $true) "status $($r.Status) $(($r.Data | ConvertTo-Json -Compress))"
 $r = Api 'POST' '/api/update/check' $null $T; Check 'the private repository is reached with the token (no connection / authorisation error)' ($r.Status -eq 200 -and -not $r.Data.error) (($r.Data | ConvertTo-Json -Compress))
 if ($Mode -eq 'github') { Check "GitHub offers $Expect as the newest approved release" ($r.Data.available -eq $true -and $r.Data.version -eq $Expect) (($r.Data | ConvertTo-Json -Compress)) }
 if ($Mode -eq 'picker') {
