@@ -33,15 +33,34 @@ const headers = async (accept = 'application/vnd.github+json') => { const t = aw
 // ----------------------------------------------------------------------------------------------- check
 export interface Available { available: boolean; current: string; version?: string; tag?: string; notes?: string; publishedAt?: string; sizeBytes?: number; assetId?: number; shaAssetId?: number; prerelease?: boolean; checkedAt: string; error?: string }
 let lastCheck: Available | null = null; export const lastCheckResult = () => lastCheck;
-export async function checkForUpdate(): Promise<Available> {
+const ghError = (status: number) => (status === 404 ? 'المستودع غير موجود أو لا يملك الرمز صلاحية القراءة (المستودع خاص: أضف رمز وصول للقراءة فقط).' : 'الرمز غير صالح أو منتهٍ.');
+/** Releases that may be offered: not a draft, channel allowed, carrying the signed package asset, strictly newer than the installed version. Newest first. */
+export function candidateReleases(rels: any[], cur: string, channel: string): { rel: any; v: string; asset: any }[] {
+  const out: { rel: any; v: string; asset: any }[] = [];
+  for (const rel of rels) { if (rel.draft) continue; if (rel.prerelease && channel !== 'prerelease') continue; const v = String(rel.tag_name ?? '').replace(/^v/, ''); const asset = (rel.assets ?? []).find((a: any) => a.name === `POMS-Update-${v}.zip`); if (!asset || !/^\d+\.\d+\.\d+/.test(v)) continue; if (cmpVersion(v, cur) > 0) out.push({ rel, v, asset }); }
+  return out.sort((a, b) => cmpVersion(b.v, a.v));
+}
+export interface ReleaseInfo { tag: string; version: string; prerelease: boolean; publishedAt?: string; sizeBytes: number; hasSha: boolean; notes: string }
+/** The approved releases an admin can choose from (read-only; nothing is downloaded). */
+export async function listReleases(): Promise<{ current: string; releases: ReleaseInfo[]; error?: string }> {
+  const cur = APP_VERSION(); const s = await updateSettings();
+  try {
+    const r = await fetch(`${GH}/repos/${s.repo}/releases?per_page=20`, { headers: await headers(), signal: AbortSignal.timeout(15000) });
+    if (r.status === 404 || r.status === 401 || r.status === 403) return { current: cur, releases: [], error: ghError(r.status) };
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    const cands = candidateReleases((await r.json()) as any[], cur, s.channel).slice(0, 10);
+    return { current: cur, releases: cands.map((c) => ({ tag: String(c.rel.tag_name), version: c.v, prerelease: !!c.rel.prerelease, publishedAt: c.rel.published_at, sizeBytes: Number(c.asset.size) || 0, hasSha: (c.rel.assets ?? []).some((a: any) => a.name === `POMS-Update-${c.v}.zip.sha256`), notes: String(c.rel.body ?? '').slice(0, 1500) })) };
+  } catch (e: any) { return { current: cur, releases: [], error: `تعذر الاتصال بـ GitHub: ${String(e?.message ?? e).slice(0, 120)} (يمكن التحديث من ملف أو فلاشة بدون إنترنت).` }; }
+}
+/** Looks for the newest approved release, or for the one named by `tag` (which must be in the approved list: never older than the installed version). */
+export async function checkForUpdate(tag?: string): Promise<Available> {
   const cur = APP_VERSION(); const s = await updateSettings(); const checkedAt = new Date().toISOString();
   try {
     const r = await fetch(`${GH}/repos/${s.repo}/releases?per_page=20`, { headers: await headers(), signal: AbortSignal.timeout(15000) });
-    if (r.status === 404 || r.status === 401 || r.status === 403) { lastCheck = { available: false, current: cur, checkedAt, error: r.status === 404 ? 'المستودع غير موجود أو لا يملك الرمز صلاحية القراءة (المستودع خاص: أضف رمز وصول للقراءة فقط).' : 'الرمز غير صالح أو منتهٍ.' }; return lastCheck; }
+    if (r.status === 404 || r.status === 401 || r.status === 403) { lastCheck = { available: false, current: cur, checkedAt, error: ghError(r.status) }; return lastCheck; }
     if (!r.ok) throw new Error(`GitHub ${r.status}`);
-    const rels = (await r.json()) as any[]; let best: any = null; let bestV = cur;
-    for (const rel of rels) { if (rel.draft) continue; if (rel.prerelease && s.channel !== 'prerelease') continue; const v = String(rel.tag_name ?? '').replace(/^v/, ''); const asset = (rel.assets ?? []).find((a: any) => a.name === `POMS-Update-${v}.zip`); if (!asset || !/^\d+\.\d+\.\d+/.test(v)) continue; if (cmpVersion(v, bestV) > 0) { best = { rel, v, asset }; bestV = v; } }
-    if (!best) { lastCheck = { available: false, current: cur, checkedAt }; return lastCheck; }
+    const cands = candidateReleases((await r.json()) as any[], cur, s.channel); const best = (tag ? cands.find((c) => c.rel.tag_name === tag) : cands[0]) ?? null;
+    if (!best) { lastCheck = { available: false, current: cur, checkedAt, ...(tag ? { error: 'الإصدار المطلوب غير موجود ضمن الإصدارات المعتمدة المتاحة.' } : {}) }; return lastCheck; }
     const sha = (best.rel.assets ?? []).find((a: any) => a.name === `POMS-Update-${best.v}.zip.sha256`);
     lastCheck = { available: true, current: cur, version: best.v, tag: best.rel.tag_name, notes: String(best.rel.body ?? '').slice(0, 6000), publishedAt: best.rel.published_at, sizeBytes: best.asset.size, assetId: best.asset.id, shaAssetId: sha?.id, prerelease: !!best.rel.prerelease, checkedAt };
   } catch (e: any) { lastCheck = { available: false, current: cur, checkedAt, error: `تعذر الاتصال بـ GitHub: ${String(e?.message ?? e).slice(0, 120)} (يمكن التحديث من ملف أو فلاشة بدون إنترنت).` }; }
