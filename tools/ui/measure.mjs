@@ -1,5 +1,6 @@
 // Load-speed / bundle measurement on the SYNTHETIC preview (production build served by tools/ui/preview-run.sh <port> production).
 // Chrome via Playwright, cache disabled, service worker blocked, CPU throttled (default 4x ~ an old office PC). Median of N cold loads.
+// Optional network emulation: MEASURE_NET=wifi (10 Mbit/s, 40 ms) | slow (4 Mbit/s, 80 ms) | none (default).
 // usage: node tools/ui/measure.mjs <local-base-url> <out.json> [label] [runs=5] [cpu=4]
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,7 +21,9 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 async function once(route, authed) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block', locale: 'ar-EG' });
   const page = await ctx.newPage(); const cdp = await ctx.newCDPSession(page);
-  await cdp.send('Network.enable'); await cdp.send('Performance.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(CPU) });
+  await cdp.send('Network.enable'); await cdp.send('Performance.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  const NET = { wifi: [10e6 / 8, 40], slow: [4e6 / 8, 80] }[process.env.MEASURE_NET ?? ''];
+  if (NET) await cdp.send('Network.emulateNetworkConditions', { offline: false, downloadThroughput: NET[0], uploadThroughput: NET[0], latency: NET[1] }); await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(CPU) });
   if (authed) await ctx.addCookies(cookies);
   await page.addInitScript(() => { window.__m = { lcp: 0, long: 0 }; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__m.lcp = e.startTime; }).observe({ type: 'largest-contentful-paint', buffered: true }); new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__m.long += Math.max(0, e.duration - 50); }).observe({ type: 'longtask', buffered: true }); });
   await page.goto(BASE + route, { waitUntil: 'load' });
@@ -35,7 +38,7 @@ async function once(route, authed) {
   const m = await cdp.send('Performance.getMetrics').catch(() => null); r.heapMB = (m?.metrics.find((x) => x.name === 'JSHeapUsedSize')?.value ?? 0) / 1048576;
   await ctx.close(); return r;
 }
-const out = { label: LABEL, at: new Date().toISOString(), cpuThrottle: Number(CPU), runs: Number(RUNS), results: {} };
+const out = { label: LABEL, at: new Date().toISOString(), network: process.env.MEASURE_NET ?? 'none', cpuThrottle: Number(CPU), runs: Number(RUNS), results: {} };
 for (const [name, route, authed] of [['login (cold, logged out)', '/', false], ['dashboard (cold, logged in)', '/#dashboard', true], ['citizens (cold, logged in)', '/#citizens', true], ['archive (cold, logged in)', '/#archive', true]]) {
   const rows = []; for (let i = 0; i < Number(RUNS); i++) rows.push(await once(route, authed));
   const agg = {}; for (const k of Object.keys(rows[0])) agg[k] = Math.round(med(rows.map((r) => r[k])) * 10) / 10; out.results[name] = agg;

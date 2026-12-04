@@ -1,5 +1,6 @@
 // Reference screenshots of every POMS screen (Chrome via Playwright) on the SYNTHETIC preview server.
 // usage: node tools/ui/capture.mjs <base-url> <out-dir> [label]   -> <out-dir>/<screen>__<desktop|mobile>__<light|dark>.png + index.html + report.json
+// CAPTURE_EXTRA=1 adds the new phase-1 states (notifications drawer, account menu, collapsed sidebar, phone menu, sign-in error); they only exist in the new UI.
 // Output stays outside Git (default ~/POMS-Dev/ui-preview/). Refuses non-local hosts.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,6 +30,19 @@ const SCREENS = [
 const report = { label: LABEL, base: BASE, at: new Date().toISOString(), screens: [] };
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 
+
+const EXTRA = process.env.CAPTURE_EXTRA === '1';
+async function extraStates(page, issues, vp, theme) {
+  const one = async (name, fn) => { try { await fn(); await nap(500); const file = `${name}__${vp}__${theme}.png`; await page.screenshot({ path: path.join(OUT, file) }); report.screens.push({ name, vp, theme, file, extra: true }); console.log(file); } catch (e) { console.log('extra state skipped:', name, String(e).slice(0, 80)); } };
+  await page.goto(BASE + '/'); await page.reload({ waitUntil: 'load' }); await nap(2500);
+  await one('x-notifications', async () => { await page.getByRole('button', { name: 'إشعارات العمل' }).click(); await nap(400); });
+  await page.keyboard.press('Escape'); await nap(300);
+  await one('x-account-menu', async () => { await page.getByTestId('account-menu').click(); await nap(300); });
+  await page.keyboard.press('Escape'); await nap(300);
+  if (vp === 'desktop') { await one('x-sidebar-collapsed', async () => { await page.getByRole('button', { name: 'طيّ القائمة' }).click(); await nap(400); }); await page.getByRole('button', { name: 'توسيع القائمة' }).click().catch(() => {}); await nap(300); }
+  else { await one('x-phone-menu', async () => { await page.getByRole('button', { name: 'فتح القائمة' }).click(); await nap(400); }); await page.keyboard.press('Escape'); }
+}
+
 async function session(vpName, theme, who) {
   const ctx = await browser.newContext({ viewport: VPS[vpName], locale: 'ar-EG', deviceScaleFactor: 1, ...(vpName === 'mobile' ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.addInitScript((t) => { try { localStorage.setItem('poms_theme', t); } catch {} }, theme);
@@ -57,9 +71,9 @@ async function shot(page, issues, name, vp, theme, hash, action) {
 }
 
 for (const vp of Object.keys(VPS)) for (const theme of THEMES) {
-  { const s = await session(vp, theme, 'admin'); for (const [n, h, a] of SCREENS) await shot(s.page, s.issues, n, vp, theme, h, a); await s.ctx.close(); }
+  { const s = await session(vp, theme, 'admin'); for (const [n, h, a] of SCREENS) await shot(s.page, s.issues, n, vp, theme, h, a); if (EXTRA) await extraStates(s.page, s.issues, vp, theme); await s.ctx.close(); }
   if (empU) { const s = await session(vp, theme, 'employee'); await shot(s.page, s.issues, 'dashboard-employee', vp, theme, '#dashboard'); await s.ctx.close(); }
-  { const s = await session(vp, theme, null); await shot(s.page, s.issues, 'login', vp, theme, '#'); await s.page.goto(BASE + '/register'); await nap(2500); await shot(s.page, s.issues, 'register-portal', vp, theme, '/register'); await s.ctx.close(); }
+  { const s = await session(vp, theme, null); await shot(s.page, s.issues, 'login', vp, theme, '#'); if (EXTRA) { try { await s.page.locator('input[autocomplete=username]').fill('nobody'); await s.page.locator('input[type=password]').fill('wrong-pass-1'); await s.page.locator('input[type=password]').press('Enter'); await nap(1500); const f = `x-login-error__${vp}__${theme}.png`; await s.page.screenshot({ path: path.join(OUT, f) }); report.screens.push({ name: 'x-login-error', vp, theme, file: f, extra: true }); console.log(f); } catch (e) { console.log('extra login state skipped'); } } await s.page.goto(BASE + '/register'); await nap(2500); await shot(s.page, s.issues, 'register-portal', vp, theme, '/register'); await s.ctx.close(); }
 }
 await browser.close();
 fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));

@@ -14,10 +14,11 @@ PGPORT=55499
 LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 mkdir -p "$OUT/screenshots"
 PIDS=()
+TEST_HTTPS_PORT="${POMS_TEST_HTTPS_PORT:-3443}"   # set POMS_TEST_HTTPS_PORT=3445 to run beside a dev server whose LAN mode already holds 3443
 
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 # test servers are killed by process tree AND by listening port (only processes started from this worktree), so none can outlive a run
-kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3233 3234 3443; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
+kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3233 3234 3443 $TEST_HTTPS_PORT; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
 cleanup() {
   kill_ports
   for p in "${PIDS[@]}"; do killtree "$p"; done
@@ -53,8 +54,8 @@ start_server 3233 poms_search 127.0.0.1
 TLS="$WORK/tls"; "$APP/tools/https/make-cert.sh" "$TLS" >/dev/null 2>&1
 SPKI="$(openssl x509 -in "$TLS/server.crt" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
 LAN_IP="${LAN_IP:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
-start_server 3234 poms_search 0.0.0.0 POMS_HTTPS_PORT=3443 POMS_TLS_CERT="$TLS/server.crt" POMS_TLS_KEY="$TLS/server.key"
-export HTTPS_BASE="https://$LAN_IP:3443" HTTP_LAN_BASE="http://$LAN_IP:3234" TLS_SPKI="$SPKI" TLS_CA="$TLS/ca.crt"
+start_server 3234 poms_search 0.0.0.0 POMS_HTTPS_PORT=$TEST_HTTPS_PORT POMS_TLS_CERT="$TLS/server.crt" POMS_TLS_KEY="$TLS/server.key"
+export HTTPS_BASE="https://$LAN_IP:$TEST_HTTPS_PORT" HTTP_LAN_BASE="http://$LAN_IP:3234" TLS_SPKI="$SPKI" TLS_CA="$TLS/ca.crt"
 node "$E2E/test-search.mjs" http://127.0.0.1:3233 "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_search" > "$OUT/search.txt" 2>&1 || rc=1
 [[ -f "$E2E/pw-search.mjs" ]] && { node "$E2E/pw-search.mjs" http://127.0.0.1:3233 "$OUT/screenshots" "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" > "$OUT/pw-search.txt" 2>&1 || rc=1; }
 for f in nlu search pw-search; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
