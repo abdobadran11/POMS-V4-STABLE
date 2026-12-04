@@ -1,0 +1,113 @@
+// Server-side lists (phase 3.5): /api/lists/* and the core/heavy scopes of /api/data.   node test-lists.mjs <base> <pg-url> <state.json {user,pass}>
+// Totals come from SQL, search/sort/filters run in the database, permissions are enforced per endpoint, LIKE wildcards and SQL text are inert, reading lists writes no audit rows.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const require = createRequire(new URL('../../package.json', import.meta.url)); const { Client } = require('pg');
+const [BASE, PGURL, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
+async function api(method, p, body, token) { const h = { 'X-Requested-With': 'XMLHttpRequest', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }; const r = await fetch(BASE + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined }); const t = await r.text(); let data; try { data = JSON.parse(t); } catch { data = t; } return { status: r.status, data }; }
+const login = async (u, p) => (await api('POST', '/api/auth/login', { username: u, password: p })).data?.token;
+const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
+const A = await login(USER, PASS); const q = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+const pw = () => crypto.randomBytes(8).toString('hex'); const P = { ls_viewer: pw(), ls_reqonly: pw(), ls_nobody: pw() };
+const mkU = async (u, perms) => { const r = await api('POST', '/api/employees', { username: u, password: P[u], fullName: `موظف ${u}`, jobTitle: 'موظف', department: 'عام', role: 'employee', permissions: perms, status: 'active' }, A); if (r.status !== 200) throw new Error(JSON.stringify(r.data)); return login(u, P[u]); };
+const viewer = await mkU('ls_viewer', ['citizens.view', 'requests.view', 'ministries.view']); const reqonly = await mkU('ls_reqonly', ['requests.view']); const nobody = await mkU('ls_nobody', ['archive.view']);
+
+// ---- data: a few records through the API (links, history), many through SQL
+const mk = async (name, code) => (await api('POST', '/api/ministries', { name, code }, A)).data.ministry;
+const mA = await mk('وزارة اختبار القوائم أ', 'LST-A'); const mB = await mk('وزارة اختبار القوائم ب', 'LST-B');
+const cit = async (fullName, nid) => (await api('POST', '/api/citizens', { fullName, nationalId: nid, phone: '01012345678', governorate: 'القاهرة', district: 'الهرم', address: 'شارع تجريبي' }, A)).data.citizen;
+const cx = await cit('مواطن قوائم رابط', '29501010101019');
+const rLink = (await api('POST', '/api/requests', { citizenId: cx.id, ministryIds: [mA.id, mB.id], title: 'طلب مرتبط بجهتين', description: 'اختبار الربط', requestType: 'علاج', priority: 'عادي', direction: 'وارد' }, A)).data.request;
+check('setup: a request linked to two ministries exists', rLink?.id && mA?.id && mB?.id, rLink);
+await pg.query(`INSERT INTO citizens (id, seq_number, registration_number, full_name, age, national_id, phone, whatsapp, governorate, center, village, detailed_address, review_status, registration_source, registered_by_uid, registered_by_name, version, created_at, updated_at)
+  SELECT 'lst-c-' || g, 700000 + g, 'LST-' || g, CASE WHEN g = 7 THEN 'خصم 100% كامل' WHEN g = 8 THEN 'تحت_خط سفلي' WHEN g = 9 THEN 'مسار\\عكسي' ELSE 'مواطن قائمة ' || g END, 20 + g % 50, lpad((8000000 + g)::text, 14, '3'), '012' || lpad(g::text, 8, '0'), '', (ARRAY['القاهرة','الجيزة','أسيوط'])[1 + g % 3], 'مركز', '', 'عنوان', CASE WHEN g % 10 = 0 THEN 'بانتظار المراجعة' ELSE 'معتمد' END, 'staff', 'lst', 'lst', 1, now() - (g || ' minutes')::interval, now() FROM generate_series(1, 120) g`);
+await pg.query(`INSERT INTO requests (id, request_number, direction, request_type, title, description, citizen_id, citizen_name, citizen_national_id, citizen_phone, ministry_id, ministry_name, status, priority, created_by_uid, created_by_name, submission_date, created_at, updated_at, version)
+  SELECT 'lst-r-' || g, 'LST-REQ-' || g, CASE WHEN g % 3 = 0 THEN 'صادر' ELSE 'وارد' END, 'طلب', 'طلب قائمة رقم ' || g, 'وصف ' || g, 'lst-c-' || (1 + g % 120), 'مواطن قائمة ' || (1 + g % 120), lpad((8000000 + 1 + g % 120)::text, 14, '3'), '012' || lpad((1 + g % 120)::text, 8, '0'), $1, 'وزارة اختبار القوائم أ', CASE WHEN g % 4 = 0 THEN 'منتهي' ELSE 'جديد' END, 'عادي', 'lst', 'lst', '2026-01-01', now() - (g || ' minutes')::interval, now(), 1 FROM generate_series(1, 90) g`, [mA.id]);
+await pg.query(`INSERT INTO citizens (id, seq_number, registration_number, full_name, age, national_id, phone, whatsapp, governorate, center, village, detailed_address, review_status, registration_source, registered_by_uid, registered_by_name, version, created_at, updated_at)
+  SELECT 'lst-c-s' || n, 800000 + n, 'LSTS-' || n, nm, 30, lpad((7000000 + n)::text, 14, '4'), '013' || lpad(n::text, 8, '0'), '', 'القاهرة', 'مركز', '', 'عنوان', 'معتمد', 'staff', 'lst', 'lst', 1, now(), now() FROM unnest(ARRAY['أيمن سورت','ابراهيم سورت','إسلام سورت','بسمة سورت']) WITH ORDINALITY AS t(nm, n)`);
+const N = { cit: Number((await sql(`SELECT count(*) n FROM citizens`))[0].n), req: Number((await sql(`SELECT count(*) n FROM requests`))[0].n), lstCit: 121 };
+
+// ---- unauthenticated / permissions
+for (const p of ['/api/lists/citizens', '/api/lists/requests', '/api/lists/ministries', '/api/lists/counts', '/api/lists/dashboard/role', '/api/lists/lookup/citizens?q=a', '/api/data?scope=core']) check(`no token: ${p.split('?')[0]} → 401`, (await api('GET', p)).status === 401);
+check('without citizens.view: citizens list → 403', (await api('GET', '/api/lists/citizens', undefined, reqonly)).status === 403 && (await api('GET', '/api/lists/citizens', undefined, nobody)).status === 403);
+check('without citizens.view: citizen picker lookup and by-ids → 403', (await api('GET', '/api/lists/lookup/citizens?q=قائمة', undefined, reqonly)).status === 403 && (await api('POST', '/api/lists/citizens/by-ids', { ids: ['lst-c-1'] }, reqonly)).status === 403);
+check('without requests.view: requests list, detail and by-ids → 403', (await api('GET', '/api/lists/requests', undefined, nobody)).status === 403 && (await api('GET', `/api/lists/requests/${rLink.id}`, undefined, nobody)).status === 403 && (await api('POST', '/api/lists/requests/by-ids', { ids: [rLink.id] }, nobody)).status === 403);
+check('without ministries.view: ministries list → 403', (await api('GET', '/api/lists/ministries', undefined, reqonly)).status === 403);
+check('with the three permissions: all three lists answer 200', (await api('GET', '/api/lists/citizens', undefined, viewer)).status === 200 && (await api('GET', '/api/lists/requests', undefined, viewer)).status === 200 && (await api('GET', '/api/lists/ministries', undefined, viewer)).status === 200);
+const cnt = (await api('GET', '/api/lists/counts', undefined, reqonly)).data; check('counts for a requests-only user: citizens 0, requests real', cnt.citizens === 0 && cnt.pendingReview === 0 && cnt.requests === N.req, cnt);
+const cntA = (await api('GET', '/api/lists/counts', undefined, A)).data; const pend = Number((await sql(`SELECT count(*) n FROM citizens WHERE review_status = 'بانتظار المراجعة'`))[0].n);
+check('counts for the manager equal the SQL totals (not the size of any page)', cntA.citizens === N.cit && cntA.requests === N.req && cntA.pendingReview === pend, [cntA, N, pend]);
+
+// ---- citizens: paging, search, sort, filters, totals
+const L = async (p, t = A) => (await api('GET', p, undefined, t)).data;
+let r = await L(`/api/lists/citizens?${q({ page: 1, pageSize: 25, q: 'مواطن قائمة' })}`);
+const likeCnt = Number((await sql(`SELECT count(*) n FROM citizens WHERE full_name ILIKE '%مواطن قائمة%' OR national_id ILIKE '%مواطن قائمة%' OR phone ILIKE '%مواطن قائمة%' OR whatsapp ILIKE '%مواطن قائمة%' OR registration_number ILIKE '%مواطن قائمة%' OR governorate ILIKE '%مواطن قائمة%' OR center ILIKE '%مواطن قائمة%'`))[0].n);
+check(`search finds ALL matching records, not the page: total ${r.total} = SQL ${likeCnt}, 25 rows`, r.total === likeCnt && r.items.length === 25 && r.page === 1, [r.total, likeCnt, r.items?.length]);
+r = await L(`/api/lists/citizens?${q({ page: 5, pageSize: 25, q: 'مواطن قائمة' })}`); check('the last partial page has the remainder', r.items.length === likeCnt - 100, [r.items.length, likeCnt]);
+r = await L(`/api/lists/citizens?${q({ page: 99, pageSize: 25, q: 'مواطن قائمة' })}`); check('a page past the end is empty with the real total', r.items.length === 0 && r.total === likeCnt);
+r = await L(`/api/lists/citizens?${q({ pageSize: 100000, q: 'مواطن قائمة' })}`); check('pageSize is capped at 200', r.pageSize <= 200 && r.items.length <= 200, r.pageSize);
+r = await L(`/api/lists/citizens?${q({ page: 0, pageSize: 10, q: 'مواطن قائمة' })}`); check('page 0 / junk values fall back to page 1', r.page === 1 && r.items.length === 10);
+r = await L(`/api/lists/citizens?${q({ sort: 'name', dir: 'asc', q: 'سورت' })}`); check('name sort follows the Arabic alphabet (alef forms together), whatever the database collation', r.items.map((c) => c.fullName).join('|') === 'ابراهيم سورت|إسلام سورت|أيمن سورت|بسمة سورت', r.items.map((c) => c.fullName));
+r = await L(`/api/lists/citizens?${q({ sort: 'seq', dir: 'asc', pageSize: 50, q: 'LST-' })}`); const seqs = r.items.map((c) => c.seqNumber); check('sort by sequence ascending is really ordered by the database', seqs.length > 5 && seqs.every((v, i) => i === 0 || v >= seqs[i - 1]), seqs.slice(0, 8));
+r = await L(`/api/lists/citizens?${q({ sort: 'seq', dir: 'desc', pageSize: 50, q: 'LST-' })}`); const seqd = r.items.map((c) => c.seqNumber); check('sort descending', seqd.every((v, i) => i === 0 || v <= seqd[i - 1]));
+r = await L(`/api/lists/citizens?${q({ sort: 'DROP TABLE citizens', dir: 'sideways', q: 'LST-' })}`); check('an unknown sort key/direction is ignored (200, default order)', Array.isArray(r.items) && r.items.length > 0);
+const gov = Number((await sql(`SELECT count(*) n FROM citizens WHERE governorate = 'الجيزة'`))[0].n); r = await L(`/api/lists/citizens?${q({ governorate: 'الجيزة', pageSize: 5 })}`); check(`governorate filter total ${r.total} = SQL ${gov}`, r.total === gov);
+r = await L(`/api/lists/citizens?${q({ pending: 1, pageSize: 5 })}`); check(`pending-review filter total ${r.total} = SQL ${pend}`, r.total === pend && r.items.every((c) => c.reviewStatus === 'بانتظار المراجعة'));
+r = await L(`/api/lists/citizens?${q({ q: 'مواطن قائمة', ids: 1 })}`); check('ids=1 returns every matching id (select-all across pages)', Array.isArray(r.ids) && r.ids.length === likeCnt && new Set(r.ids).size === likeCnt, [r.ids?.length, likeCnt]);
+r = await L(`/api/lists/citizens?${q({ q: 'مواطن قائمة', all: 1 })}`); check('all=1 returns every matching row (export)', Array.isArray(r.items) && r.items.length === likeCnt, r.items?.length);
+r = await api('POST', '/api/lists/citizens/by-ids', { ids: ['lst-c-3', 'lst-c-4', 'does-not-exist'] }, A); check('by-ids returns only the existing selected rows', r.status === 200 && r.data.items.length === 2, r.data);
+// wildcards and injection
+r = await L(`/api/lists/citizens?${q({ q: '%' })}`); check('a "%" search matches only names that contain a literal %', r.total === 1 && /100%/.test(r.items[0].fullName), [r.total, r.items?.map((c) => c.fullName)]);
+r = await L(`/api/lists/citizens?${q({ q: '_' })}`); const us = Number((await sql(`SELECT count(*) n FROM citizens WHERE strpos(full_name || national_id || phone || whatsapp || registration_number || governorate || center, '_') > 0`))[0].n); check(`a "_" search matches only a literal underscore (${r.total} = ${us})`, r.total === us && r.total >= 1);
+r = await L(`/api/lists/citizens?${q({ q: '\\' })}`); check('a backslash search matches only the literal backslash', r.total >= 1 && r.items.every((c) => c.fullName.includes('\\')), r.total);
+const tricky = ["'; DROP TABLE citizens; --", "' OR '1'='1", '") OR 1=1 --', 'a'.repeat(3000)]; let inert = true; for (const t of tricky) { const x = await api('GET', `/api/lists/citizens?${q({ q: t })}`, undefined, A); if (x.status !== 200 || x.data.total !== 0) inert = false; }
+check('SQL text and a 3000-character term are inert (200, no rows)', inert); check('the citizens table survived', Number((await sql(`SELECT count(*) n FROM citizens`))[0].n) === N.cit);
+// payload content
+r = await L(`/api/lists/citizens?${q({ pageSize: 20 })}`); const keys = new Set(r.items.flatMap((c) => Object.keys(c))); check('citizen rows carry no ID-card images / attachments', ![...keys].some((k) => /card|image|photo|scan/i.test(k)), [...keys]);
+
+// ---- requests
+r = await L(`/api/lists/requests?${q({ q: 'LST-REQ', pageSize: 20 })}`); check(`requests search total ${r.total} = 90`, r.total === 90 && r.items.length === 20, r.total);
+const inc = Number((await sql(`SELECT count(*) n FROM requests WHERE request_number LIKE 'LST-REQ-%' AND direction = 'صادر'`))[0].n); r = await L(`/api/lists/requests?${q({ q: 'LST-REQ', direction: 'صادر', pageSize: 5 })}`); check(`direction filter total ${r.total} = SQL ${inc}`, r.total === inc);
+const done = Number((await sql(`SELECT count(*) n FROM requests WHERE request_number LIKE 'LST-REQ-%' AND status = 'منتهي'`))[0].n); r = await L(`/api/lists/requests?${q({ q: 'LST-REQ', status: 'منتهي', pageSize: 5 })}`); check(`status filter total ${r.total} = SQL ${done}`, r.total === done);
+r = await L(`/api/lists/requests?${q({ ministryId: mB.id })}`); check('ministry filter includes requests LINKED to the ministry (not only the primary one)', r.total === 1 && r.items[0].id === rLink.id, r.total);
+r = await L(`/api/lists/requests?${q({ citizenId: 'lst-c-5', pageSize: 50 })}`); const byC = Number((await sql(`SELECT count(*) n FROM requests WHERE citizen_id = 'lst-c-5'`))[0].n); check(`requests of one citizen: ${r.total} = SQL ${byC}`, r.total === byC && byC > 0);
+r = await L(`/api/lists/requests?${q({ q: 'LST-REQ', pageSize: 5 })}`); check('rows carry ministryLinks (for the WhatsApp button) as an array', r.items.every((x) => Array.isArray(x.ministryLinks)));
+r = await L(`/api/lists/requests?${q({ ministryId: mA.id, pageSize: 200 })}`); check('rows of the two-ministry request list both ministries in ministryLinks', (await L(`/api/lists/requests?${q({ ministryId: mB.id })}`)).items[0].ministryLinks.length === 2);
+let d = await api('GET', `/api/lists/requests/${rLink.id}`, undefined, A); check('request detail returns request + history + links', d.status === 200 && d.data.request?.id === rLink.id && Array.isArray(d.data.history) && d.data.links?.length === 2, d.data && Object.keys(d.data));
+check('unknown request id → 404', (await api('GET', '/api/lists/requests/nope', undefined, A)).status === 404);
+r = await L(`/api/lists/requests?${q({ q: 'LST-REQ', ids: 1 })}`); check('requests ids=1 returns all 90 ids', r.ids?.length === 90);
+r = await L(`/api/lists/requests?${q({ q: "x' OR 1=1 --" })}`); check('requests: SQL text in the search box is inert', r.total === 0);
+
+// ---- ministries (request counts come from SQL)
+r = await L(`/api/lists/ministries?${q({ q: 'اختبار القوائم', pageSize: 10 })}`); const ma = r.items?.find((m) => m.id === mA.id);
+const aCount = Number((await sql(`SELECT count(DISTINCT r.id) n FROM requests r WHERE r.ministry_id = $1 OR EXISTS (SELECT 1 FROM request_ministries l WHERE l.request_id = r.id AND l.ministry_id = $1)`, [mA.id]))[0].n);
+check(`ministry request count comes from the database (${ma?.requestCount} vs SQL ${aCount})`, r.total === 2 && ma && Number(ma.requestCount) >= 90 && Math.abs(Number(ma.requestCount) - aCount) <= 0, [ma?.requestCount, aCount]);
+check('ministries list reports sector facets', Array.isArray(r.facets?.sectors));
+r = await L(`/api/lists/ministries?${q({ all: 1 })}`); check('ministries all=1 returns every ministry', r.items.length === Number((await sql(`SELECT count(*) n FROM ministries`))[0].n));
+
+// ---- citizen picker + role dashboard
+r = await L(`/api/lists/lookup/citizens?${q({ q: 'خصم', limit: 5 })}`); check('picker lookup finds by text with a small payload', r.items?.length === 1 && r.total === 1, r);
+const dash = await api('GET', '/api/lists/dashboard/role', undefined, A); check('role dashboard summary: totals equal SQL totals (not page sizes)', dash.status === 200 && dash.data.citizens?.total === N.cit && dash.data.requests?.total === N.req && dash.data.citizens?.pendingReview === pend, dash.data && [dash.data.citizens, dash.data.requests]);
+check('role dashboard carries no letter bodies', !JSON.stringify(dash.data).includes('"renderedContent":"'));
+
+// ---- /api/data scopes (old answer kept for compatibility)
+const full = (await api('GET', '/api/data', undefined, A)).data; check('/api/data without scope still answers with everything (compatibility)', Array.isArray(full.citizens) && full.citizens.length === N.cit && Array.isArray(full.requests) && full.requests.length === N.req && Array.isArray(full.ministries));
+const core = (await api('GET', '/api/data?scope=core', undefined, A)).data; check('scope=core carries reference data only (no citizens/requests/archive/audit)', Array.isArray(core.ministries) && !('citizens' in core) && !('requests' in core) && !('archiveDocs' in core) && !('auditLogs' in core) && !('printedDocs' in core), Object.keys(core));
+const hv = (await api('GET', '/api/data?scope=heavy&keys=citizens', undefined, A)).data; check('scope=heavy returns exactly the requested keys', Array.isArray(hv.citizens) && hv.citizens.length === N.cit && !('requests' in hv) && !('ministries' in hv), Object.keys(hv));
+const hv2 = (await api('GET', '/api/data?scope=heavy&keys=nonsense,requests', undefined, A)).data; check('unknown heavy keys are ignored', Array.isArray(hv2.requests) && !('nonsense' in hv2));
+const hvNo = (await api('GET', '/api/data?scope=heavy&keys=citizens,requests', undefined, reqonly)).data; check('heavy citizens for a user without citizens.view stay empty; requests allowed', Array.isArray(hvNo.citizens) && hvNo.citizens.length === 0 && hvNo.requests.length === N.req, [hvNo.citizens?.length, hvNo.requests?.length]);
+const hvAud = (await api('GET', '/api/data?scope=heavy&keys=auditLogs,trashItems,backups', undefined, viewer)).data; check('audit log / trash stay hidden from a user without those permissions', (hvAud.auditLogs ?? []).length === 0 && (hvAud.trashItems ?? []).length === 0);
+const coreSize = JSON.stringify(core).length; check(`core answer stays small (${(coreSize / 1024).toFixed(0)} KB raw) next to the all-in-one answer (${(JSON.stringify(full).length / 1024).toFixed(0)} KB)`, coreSize < JSON.stringify(full).length / 3);
+
+// ---- reading lists must not write audit rows; creating through the API must still do so
+const a0 = Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n);
+for (const p of ['/api/lists/citizens?pageSize=5', '/api/lists/requests?pageSize=5', '/api/lists/ministries', '/api/lists/counts', '/api/data?scope=core', '/api/lists/dashboard/role']) await api('GET', p, undefined, A);
+check('listing screens write no audit rows', Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n) === a0);
+await cit('مواطن قوائم تدقيق', '29601010101018'); check('creating a citizen still writes its audit row', Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n) > a0);
+const after = await L(`/api/lists/citizens?${q({ q: 'قوائم تدقيق' })}`); check('a newly added citizen shows up in the server list immediately', after.total === 1);
+const newId = after.items[0].id; await api('DELETE', `/api/citizens/${newId}`, undefined, A); check('a deleted citizen leaves the list', (await L(`/api/lists/citizens?${q({ q: 'قوائم تدقيق' })}`)).total === 0);
+
+await pg.query(`DELETE FROM requests WHERE id LIKE 'lst-r-%'`); await pg.query(`DELETE FROM citizens WHERE id LIKE 'lst-c-%'`); await pg.end();
+const ok = results.filter(Boolean).length; console.log(`\n${ok}/${results.length} passed`); process.exit(ok === results.length ? 0 : 1);

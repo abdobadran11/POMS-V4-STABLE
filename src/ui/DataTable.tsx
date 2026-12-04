@@ -114,7 +114,9 @@ export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 
   if (loading) return <div className={cn('space-y-3 p-8', className)} role="status" aria-label="جارٍ التحميل">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-10" />)}</div>;
   if (totalRows === 0 && rows.length === 0) return <div className={className}>{empty ?? <EmptyState title="لا توجد بيانات" />}</div>;
   return (
-    <div className={cn(className, remote?.busy && 'opacity-70 transition-opacity')} data-testid={testId}>
+    <div className={className} data-testid={testId}>
+      {/* busy marker: a bar, not an opacity change — fading the table promotes it to a compositor layer and costs ~120 ms (4x CPU: ~480 ms) per keystroke while a server search runs */}
+      {remote && <div className="h-0.5 w-full" aria-hidden="true">{remote.busy && <div className="h-full w-full bg-ui-brand" />}</div>}
       {selectable && sel.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-ui-border bg-ui-brand-soft px-4 py-2 text-xs text-ui-text" role="status">
           <b className="font-mono-num">{nf(sel.size)}</b> محدّد

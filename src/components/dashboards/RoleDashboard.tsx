@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { ChartSlot, LazyCompletionPieChart, LazyMonthlyLineChart, LazyPerformanceBarChart, LazyTypeBarChart } from './charts.lazy';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
 import {
   AppSection,
@@ -83,8 +84,9 @@ export function RoleDashboard({
   const { employee, hasPermission } = useAuth();
   const role = employee?.role || 'reception';
 
+  const { showToast } = useToast();
   const [summary, setSummary] = useState<RoleSummary | null>(null);
-  useEffect(() => { let on = true; apiRequest<RoleSummary>('/api/lists/dashboard/role').then((d) => { if (on) setSummary(d); }).catch(() => undefined); return () => { on = false; }; }, [dataVersion]);
+  useEffect(() => { let on = true; apiRequest<RoleSummary>('/api/lists/dashboard/role').then((d) => { if (on) setSummary(d); }).catch(() => { if (on) showToast('تعذر تحميل أرقام اللوحة. أعد فتح الصفحة أو حدّثها.', 'error'); }); return () => { on = false; }; }, [dataVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const S = summary ?? EMPTY;
   // every figure below comes from the database (never counted from a page of records)
   const stats = {

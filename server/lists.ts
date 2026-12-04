@@ -25,6 +25,8 @@ const DONE = sql`('مكتمل', 'مرفوض')`;
 const OVERDUE = sql`(${requests.status} not in ${DONE} and ((${requests.deadlineDate} ~ '^\\d{4}-\\d{2}-\\d{2}$' and ${requests.deadlineDate}::date < current_date) or ${requests.createdAt} < now() - interval '7 days'))`;
 const DELAYED7 = sql`(${requests.status} not in ${DONE} and ${requests.submissionDate} ~ '^\\d{4}-\\d{2}-\\d{2}$' and ${requests.submissionDate}::date < current_date - 7)`;
 
+/** Arabic dictionary order whatever the database collation is: poms_key() folds alef/yaa/taa forms and maps letters to ASCII in alphabet order (see drizzle/0007); "C" keeps the comparison deterministic. */
+const arKey = (col: unknown) => sql`public.poms_key(${col}) collate "C"`;
 /** `%text%` for ILIKE with the LIKE wildcards of the user's text escaped. */
 const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -39,7 +41,7 @@ export function registerListRoutes(app: Express, ctx: ChatContext) {
   const { requireAuth, requirePerm, asyncHandler } = ctx;
 
   // ------------------------------------------------------------------------------------------------ citizens
-  const citizenSort = { seq: citizens.seqNumber, reg: citizens.registrationNumber, name: citizens.fullName, nid: citizens.nationalId, geo: citizens.governorate, status: citizens.reviewStatus, date: citizens.createdAt, age: citizens.age } as const;
+  const citizenSort = { seq: citizens.seqNumber, reg: citizens.registrationNumber, name: arKey(citizens.fullName), nid: citizens.nationalId, geo: arKey(citizens.governorate), status: arKey(citizens.reviewStatus), date: citizens.createdAt, age: citizens.age } as const;
   const citizenWhere = (q: Request['query']): SQL | undefined => {
     const f: SQL[] = []; const text = str(q.q);
     if (text) { const p = like(text); f.push(or(ilike(citizens.fullName, p), ilike(citizens.nationalId, p), ilike(citizens.phone, p), ilike(citizens.whatsapp, p), ilike(citizens.registrationNumber, p), ilike(citizens.governorate, p), ilike(citizens.center, p))!); }
@@ -81,7 +83,7 @@ export function registerListRoutes(app: Express, ctx: ChatContext) {
   }));
 
   // ------------------------------------------------------------------------------------------------ requests
-  const requestSort = { no: requests.requestNumber, type: requests.requestType, title: requests.title, citizen: requests.citizenName, ministry: requests.ministryName, status: requests.status, date: requests.submissionDate, created: requests.createdAt } as const;
+  const requestSort = { no: requests.requestNumber, type: arKey(requests.requestType), title: arKey(requests.title), citizen: arKey(requests.citizenName), ministry: arKey(requests.ministryName), status: arKey(requests.status), date: requests.submissionDate, created: requests.createdAt } as const;
   const requestWhere = (req: Authed): SQL | undefined => {
     const q = req.query; const f: SQL[] = []; const text = str(q.q);
     if (text) { const p = like(text); f.push(or(ilike(requests.requestNumber, p), ilike(requests.title, p), ilike(requests.citizenName, p), ilike(requests.citizenNationalId, p), ilike(requests.citizenPhone, p), ilike(requests.ministryName, p), ilike(requests.saderNumber, p), ilike(requests.waredNumber, p), ilike(requests.requestType, p))!); }
@@ -146,7 +148,7 @@ export function registerListRoutes(app: Express, ctx: ChatContext) {
     const sector = str(q.sector); if (!isAll(sector)) f.push(eq(ministries.sector, sector));
     const where = f.length ? and(...f) : undefined;
     const sortKey = str(q.sort); const d = str(q.dir) === 'asc' ? sql`asc` : sql`desc`;
-    const sortSql: Record<string, SQL> = { code: sql`m.code`, name: sql`m.name`, sector: sql`m.sector`, reqs: sql`coalesce(s.total, 0)`, status: sql`m.is_active` };
+    const sortSql: Record<string, SQL> = { code: sql`m.code`, name: arKey(sql`m.name`), sector: arKey(sql`m.sector`), reqs: sql`coalesce(s.total, 0)`, status: sql`m.is_active` };
     const orderBy = sortSql[sortKey] ? sql`${sortSql[sortKey]} ${d}, m.id ${d}` : sql`m.created_at desc, m.id desc`;
     const { page, pageSize, offset } = pageOf(q); const all = str(q.all) === '1';
     const whereSql = where ? sql`where ${where}` : sql``;
@@ -184,7 +186,7 @@ export function registerListRoutes(app: Express, ctx: ChatContext) {
       canC ? one(sql`select count(*)::int total, (count(*) filter (where review_status = 'بانتظار المراجعة'))::int pending_review, (count(*) filter (where review_status like 'ناقص%' or review_status = 'مطلوب استكمال بيانات'))::int missing from citizens`, { total: 0, pending_review: 0, missing: 0 }) : { total: 0, pending_review: 0, missing: 0 },
       canR ? one(sql`select count(*)::int total, (count(*) filter (where status not in ('مكتمل','مرفوض')))::int open, (count(*) filter (where status = 'مكتمل'))::int completed, (count(*) filter (where status = 'مرفوض'))::int rejected, (count(*) filter (where ${DELAYED7}))::int delayed, (count(*) filter (where status = 'بانتظار رد الوزارة'))::int awaiting, (count(*) filter (where assigned_to_uid = ${emp.uid}))::int mine, (count(*) filter (where submission_date = to_char(current_date, 'YYYY-MM-DD') and direction = 'وارد'))::int today_incoming from requests`, { total: 0, open: 0, completed: 0, rejected: 0, delayed: 0, awaiting: 0, mine: 0, today_incoming: 0 }) : { total: 0, open: 0, completed: 0, rejected: 0, delayed: 0, awaiting: 0, mine: 0, today_incoming: 0 },
       canR ? db.execute(sql`select request_type name, count(*)::int count from requests group by request_type`).then(rowsOf<{ name: string; count: number }>) : [],
-      canR ? db.execute(sql`select left(submission_date, 7) month, count(*)::int total, (count(*) filter (where status = 'مكتمل'))::int completed from requests where submission_date ~ '^\\d{4}-\\d{2}' group by 1 order by 1`).then(rowsOf<{ month: string; total: number; completed: number }>) : [],
+      canR ? db.execute(sql`select left(submission_date, 7) as month, count(*)::int total, (count(*) filter (where status = 'مكتمل'))::int completed from requests where submission_date ~ '^\\d{4}-\\d{2}' group by 1 order by 1`).then(rowsOf<{ month: string; total: number; completed: number }>) : [],
       canR ? db.execute(sql`select assigned_to_uid uid, (count(*) filter (where status = 'مكتمل'))::int completed, (count(*) filter (where status not in ('مكتمل','مرفوض')))::int open from requests where assigned_to_uid <> '' group by 1`).then(rowsOf<{ uid: string; completed: number; open: number }>) : [],
       canC ? db.select().from(citizens).where(eq(citizens.registrationSource, 'بوابة المواطن')).orderBy(desc(citizens.createdAt)).limit(5) : [],
       canC ? db.select().from(citizens).where(eq(citizens.reviewStatus, 'بانتظار المراجعة')).orderBy(desc(citizens.createdAt)).limit(8) : [],
