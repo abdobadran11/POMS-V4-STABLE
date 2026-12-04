@@ -284,8 +284,8 @@ export function EmployeesView({
         });
         showToast('تم إنشاء حساب الموظف ومجلده الخاص بنجاح.', 'success');
       }
+      setShowModal(false); // close first: the refresh must not leave the page inert behind the dialog
       await onRefresh();
-      setShowModal(false);
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'تعذر حفظ بيانات الموظف.';
       if (/اسم المستخدم|مستخدم/.test(msg)) setErrors({ username: msg });

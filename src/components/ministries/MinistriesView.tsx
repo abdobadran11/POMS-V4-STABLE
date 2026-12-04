@@ -182,8 +182,8 @@ export function MinistriesView({
         });
         showToast('تمت إضافة الوزارة وإنشاء مجلدها الخاص بالأرشيف.', 'success');
       }
+      setShowModal(false); // close the dialog right away: the list refresh below must not leave the page inert behind it
       await onRefresh();
-      setShowModal(false);
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'تعذر حفظ الوزارة.';
       if (/الكود/.test(msg)) setErrors({ code: msg }); else if (/اسم|الاسم/.test(msg)) setErrors({ name: msg });

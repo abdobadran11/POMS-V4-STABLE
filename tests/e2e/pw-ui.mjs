@@ -91,7 +91,7 @@ try {
 
   // ---- retrofit on a REAL screen: add-employee modal
   await go('employees'); const add = page.getByRole('button', { name: /إضافة موظف/ }); await add.first().click(); await nap(500);
-  const rp = await page.evaluate(() => { const p = document.querySelector('[role=dialog][aria-modal=true]'); if (!p) return null; return { name: document.getElementById(p.getAttribute('aria-labelledby') ?? '')?.textContent ?? '', focusIn: p.contains(document.activeElement) }; });
+  const rp = await page.evaluate(() => { const p = document.querySelector('[role=dialog][aria-modal=true], dialog[open][aria-labelledby]'); if (!p) return null; /* a native <dialog> opened with showModal() is a modal dialog */ return { name: document.getElementById(p.getAttribute('aria-labelledby') ?? '')?.textContent ?? '', focusIn: p.contains(document.activeElement) }; });
   check('Employees → add employee: the real modal is exposed as a named dialog with focus inside', !!rp && /إضافة موظف/.test(rp.name) && rp.focusIn, rp);
   await page.keyboard.press('Escape'); await nap(400);
   check('Employees → add employee: Esc closes it (own close button)', (await page.locator('[role=dialog][aria-modal=true]').count()) === 0);

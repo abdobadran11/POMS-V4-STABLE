@@ -116,8 +116,8 @@ export function WhatsAppGroupFormModal({ ministries, prefill, editing, onClose, 
         await apiRequest('/api/whatsapp-groups', { method: 'POST', body });
         showToast('تمت إضافة مجموعة واتساب.', 'success');
       }
+      onClose(); // close first: the refresh must not leave the page inert behind the dialog
       await onSaved();
-      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر حفظ المجموعة.');
     } finally {

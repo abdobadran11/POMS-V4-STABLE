@@ -286,7 +286,7 @@ export function MultiDevicePanel() {
             <button
               type="button"
               onClick={() => void handleDirectInstall('android')}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-ui-sm bg-[#C5A253] text-ui-link text-xs font-bold hover:bg-[#d6b262] transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-ui-sm bg-ui-accent text-ui-on-accent text-xs font-bold hover:bg-[#d6b262] transition-colors cursor-pointer"
             >
               <Smartphone className="w-4 h-4" />
               <span>
@@ -421,7 +421,7 @@ export function MultiDevicePanel() {
                     href={originUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-ui-sm bg-[#C5A253] text-ui-link text-xs font-bold hover:bg-[#d6b262]"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-ui-sm bg-ui-accent text-ui-on-accent text-xs font-bold hover:bg-[#d6b262]"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span>فتح التطبيق خارج المعاينة للتثبيت الآن</span>
@@ -446,7 +446,7 @@ export function MultiDevicePanel() {
                     href={originUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-ui-sm bg-[#C5A253] text-ui-link text-xs font-bold hover:bg-[#d6b262]"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-ui-sm bg-ui-accent text-ui-on-accent text-xs font-bold hover:bg-[#d6b262]"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span>فتح التطبيق في Safari للتثبيت الآن</span>
