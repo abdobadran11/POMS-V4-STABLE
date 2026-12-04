@@ -34,8 +34,8 @@ const haveE = data.employees.length; const empPw = 'Em-' + crypto.randomBytes(6)
 for (let i = haveE; i < NE; i++) await api('POST', '/api/employees', { username: `syn_emp_${i}`, password: empPw, fullName: `${pick(first)} ${pick(fam)} (اصطناعي)`, jobTitle: pick(['موظف استقبال', 'باحث', 'مسؤول أرشيف', 'منسق']), department: pick(['الاستقبال', 'الأرشيف', 'المتابعة']), role: 'employee', phone: '010' + digits(8) });
 // citizens and requests: the API rewrites the local Excel mirror on every save (≈1 s each by the thousandth row), so the bulk is inserted with SQL — synthetic database only
 const sec = Object.fromEntries(fs.readFileSync(path.join(os.homedir(), 'POMS-Dev/.dev-secrets'), 'utf8').split('\n').filter(Boolean).map((l) => l.split('=')));
-const db = new Client({ host: '127.0.0.1', port: 55433, user: 'poms_dev', password: sec.DEV_APP_PASSWORD, database: 'poms_ui_preview' }); await db.connect();
-if ((await db.query('select current_database() d')).rows[0].d !== 'poms_ui_preview') process.exit(3);
+const db = new Client({ host: '127.0.0.1', port: 55433, user: 'poms_dev', password: sec.DEV_APP_PASSWORD, database: process.env.POMS_PREVIEW_DB ?? 'poms_ui_preview' }); await db.connect();
+if (!/^poms_ui_[a-z0-9_]+$/.test((await db.query('select current_database() d')).rows[0].d)) process.exit(3); // synthetic preview databases only
 console.log('citizens →', NC, '/ requests →', NR);
 await insertCitizens(db, NC); await insertRequests(db, NR);
 data = (await api('GET', '/api/data')).data;
