@@ -1,6 +1,6 @@
 // Reference screenshots of every POMS screen (Chrome via Playwright) on the SYNTHETIC preview server.
 // usage: node tools/ui/capture.mjs <base-url> <out-dir> [label]   -> <out-dir>/<screen>__<desktop|mobile>__<light|dark>.png + index.html + report.json
-// CAPTURE_EXTRA=1 adds the new phase-1 states (notifications drawer, account menu, collapsed sidebar, phone menu, sign-in error); they only exist in the new UI.
+// CAPTURE_ONLY=<regex> limits the screens; CAPTURE_WAIT=<ms> waits longer after each load (huge lists); CAPTURE_EXTRA=1 adds the new phase-1 states (notifications drawer, account menu, collapsed sidebar, phone menu, sign-in error); they only exist in the new UI.
 // Output stays outside Git (default ~/POMS-Dev/ui-preview/). Refuses non-local hosts.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,14 +19,16 @@ const THEMES = ['light', 'dark'];
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // [name, hash/path, optional action]. Hash sections follow App.tsx VALID_SECTIONS.
-const SCREENS = [
-  ['dashboard-manager', '#dashboard'], ['citizens', '#citizens'], ['citizens360', '#citizens360'], ['requests', '#requests'],
+const ONLY = process.env.CAPTURE_ONLY ? new RegExp(process.env.CAPTURE_ONLY) : null; const WAIT = Number(process.env.CAPTURE_WAIT ?? 2200);
+const ALL_SCREENS = [
+  ['dashboard-manager', '#dashboard'], ['citizens', '#citizens'], ['citizens-legacy', '#citizens', async (p) => { await p.getByTestId('tab-legacy').click().catch(() => {}); }], ['citizens360', '#citizens360'], ['requests', '#requests'],
   ['outgoing', '#outgoing'], ['incoming', '#incoming'], ['ministries', '#ministries'], ['directory', '#directory'], ['health', '#health'],
   ['archive-smart', '#archive'], ['archive-classic', '#archive', async (p) => { await p.getByRole('tab', { name: 'الأرشيف التقليدي' }).click().catch(() => {}); }],
   ['letters', '#letters'], ['employees', '#employees'], ['reports', '#reports'], ['trash', '#trash'], ['messenger', '#messenger'], ['chat-review', '#chat_review'],
   ['whatsapp', '#whatsapp'], ['settings', '#settings'], ['system', '#system'],
   ['search', '#dashboard', async (p) => { const i = p.getByRole('combobox', { name: 'بحث شامل' }); await i.click().catch(() => {}); await i.fill('تجريبي').catch(() => {}); await nap(1500); }],
 ];
+const SCREENS = ALL_SCREENS.filter(([n]) => !ONLY || ONLY.test(n));
 const report = { label: LABEL, base: BASE, at: new Date().toISOString(), screens: [] };
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 
@@ -62,7 +64,7 @@ async function shot(page, issues, name, vp, theme, hash, action) {
   issues.console.length = 0; issues.external.length = 0; issues.failed.length = 0;
   const t0 = Date.now();
   await page.goto(BASE + (hash.startsWith('#') ? '/' : '') + hash); await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#root *', { timeout: 15000 }).catch(() => {});
-  await nap(2200); if (action) await action(page); await nap(500);
+  await nap(WAIT); if (action) await action(page); await nap(Math.max(500, WAIT / 3));
   const file = `${name}__${vp}__${theme}.png`;
   await page.screenshot({ path: path.join(OUT, file), fullPage: false });
   const m = await page.evaluate(() => ({ hScroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, title: (document.querySelector('h1,h2')?.textContent ?? '').slice(0, 60), dialogs: document.querySelectorAll('[role=dialog]').length }));
@@ -72,8 +74,8 @@ async function shot(page, issues, name, vp, theme, hash, action) {
 
 for (const vp of Object.keys(VPS)) for (const theme of THEMES) {
   { const s = await session(vp, theme, 'admin'); for (const [n, h, a] of SCREENS) await shot(s.page, s.issues, n, vp, theme, h, a); if (EXTRA) await extraStates(s.page, s.issues, vp, theme); await s.ctx.close(); }
-  if (empU) { const s = await session(vp, theme, 'employee'); await shot(s.page, s.issues, 'dashboard-employee', vp, theme, '#dashboard'); await s.ctx.close(); }
-  { const s = await session(vp, theme, null); await shot(s.page, s.issues, 'login', vp, theme, '#'); if (EXTRA) { try { await s.page.locator('input[autocomplete=username]').fill('nobody'); await s.page.locator('input[type=password]').fill('wrong-pass-1'); await s.page.locator('input[type=password]').press('Enter'); await nap(1500); const f = `x-login-error__${vp}__${theme}.png`; await s.page.screenshot({ path: path.join(OUT, f) }); report.screens.push({ name: 'x-login-error', vp, theme, file: f, extra: true }); console.log(f); } catch (e) { console.log('extra login state skipped'); } } await s.page.goto(BASE + '/register'); await nap(2500); await shot(s.page, s.issues, 'register-portal', vp, theme, '/register'); await s.ctx.close(); }
+  if (empU && !ONLY) { const s = await session(vp, theme, 'employee'); await shot(s.page, s.issues, 'dashboard-employee', vp, theme, '#dashboard'); await s.ctx.close(); }
+  if (!ONLY) { const s = await session(vp, theme, null); await shot(s.page, s.issues, 'login', vp, theme, '#'); if (EXTRA) { try { await s.page.locator('input[autocomplete=username]').fill('nobody'); await s.page.locator('input[type=password]').fill('wrong-pass-1'); await s.page.locator('input[type=password]').press('Enter'); await nap(1500); const f = `x-login-error__${vp}__${theme}.png`; await s.page.screenshot({ path: path.join(OUT, f) }); report.screens.push({ name: 'x-login-error', vp, theme, file: f, extra: true }); console.log(f); } catch (e) { console.log('extra login state skipped'); } } await s.page.goto(BASE + '/register'); await nap(2500); await shot(s.page, s.issues, 'register-portal', vp, theme, '/register'); await s.ctx.close(); }
 }
 await browser.close();
 fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));

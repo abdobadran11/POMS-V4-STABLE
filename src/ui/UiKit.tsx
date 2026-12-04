@@ -2,8 +2,10 @@
 import { Archive, FileText, Users } from 'lucide-react';
 import { useState } from 'react';
 import { ThemeToggle } from '../context/ThemeContext';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Drawer, EmptyState, Field, IconButton, Input, KpiCard, Modal, PageHeader, Select, Skeleton, SkeletonText, StatusBadge, TabPanel, Tabs, Textarea, statusMap, type Tone } from './index';
+import { Badge, Button, Card, CardHeader, Combobox, ConfirmDialog, DataTable, Drawer, EmptyState, Field, IconButton, Input, KpiCard, Modal, PageHeader, Select, Skeleton, SkeletonText, StatusBadge, TabPanel, Tabs, Textarea, statusMap, type Tone } from './index';
 
+const demoRows = Array.from({ length: 137 }, (_, i) => ({ id: String(i + 1), name: `مواطن تجريبي ${i + 1}`, gov: ['المنوفية', 'الغربية', 'القاهرة'][i % 3], status: ['بيانات كاملة', 'قيد المراجعة', 'يحتاج استكمال بيانات'][i % 3] }));
+const demoOptions = demoRows.map((r) => ({ value: r.id, label: r.name, hint: r.gov }));
 const swatches = ['bg', 'surface', 'surface-2', 'raised', 'border', 'border-strong', 'text', 'muted', 'brand', 'brand-soft', 'accent', 'success', 'success-soft', 'warn', 'warn-soft', 'danger', 'danger-soft', 'info', 'info-soft', 'focus'];
 const tones: Tone[] = ['neutral', 'brand', 'success', 'warn', 'danger', 'info'];
 
@@ -84,6 +86,15 @@ export default function UiKit() {
               </div>
             </div>
           )}
+        </Section>
+
+        <Section title="الجداول وقوائم الاختيار">
+          <p className="mb-3 text-sm text-ui-muted">جدول بـ137 صفًا: ترقيم، فرز بالضغط على العنوان، تحديد صفوف، وأسهم لوحة المفاتيح بين الصفوف.</p>
+          <Card className="overflow-hidden">
+            <DataTable caption="مواطنون تجريبيون" rows={demoRows} rowKey={(r) => r.id} defaultPageSize={25} selectable selectionLabel={(r) => `تحديد ${r.name}`}
+              columns={[{ id: 'n', header: 'الاسم', sort: (a, b) => a.name.localeCompare(b.name, 'ar'), cell: (r) => r.name }, { id: 'g', header: 'المحافظة', sort: (a, b) => a.gov.localeCompare(b.gov, 'ar'), cell: (r) => r.gov }, { id: 's', header: 'الحالة', cell: (r) => <StatusBadge status={r.status} /> }]} />
+          </Card>
+          <div className="mt-4 max-w-sm"><Field label="اختيار مواطن (بحث)">{(p) => <Combobox {...p} options={demoOptions} value="" onChange={() => {}} />}</Field></div>
         </Section>
 
         <Section title="التحميل والحالة الفارغة">
