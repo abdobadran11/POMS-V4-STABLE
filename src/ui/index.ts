@@ -7,3 +7,6 @@ export { Skeleton, SkeletonText, EmptyState } from './Skeleton';
 export { Tabs, TabPanel, type TabItem } from './Tabs';
 export { Modal, Drawer, ConfirmDialog } from './Modal';
 export { PageHeader } from './PageHeader';
+export { Menu, menuItemClass } from './Menu';
+export { Avatar } from './Avatar';
+export { PasswordInput } from './PasswordInput';

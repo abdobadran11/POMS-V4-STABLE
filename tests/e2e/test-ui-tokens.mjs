@@ -20,6 +20,8 @@ for (const [theme, t] of [['light', light], ['dark', dark]]) {
   for (const tone of ['success', 'warn', 'danger', 'info']) { check(theme, t, tone, `${tone}-soft`, 4.5); check(theme, t, tone, 'surface', 4.5); }
   check(theme, t, 'surface', 'danger', 4.5); // text on the solid danger button
   check(theme, t, 'focus', 'bg', 3); check(theme, t, 'focus', 'surface', 3);
+  for (const [fg, bg] of [['side-text', 'side-bg'], ['side-muted', 'side-bg'], ['side-text', 'side-hover'], ['side-muted', 'side-hover'], ['side-gold', 'side-active'], ['side-gold', 'side-bg'], ['accent', 'side-bg']]) check(theme, t, fg, bg, 4.5); // sidebar
+  check(theme, t, 'side-border', 'side-bg', 1.2);
   check(theme, t, 'border-strong', 'surface', 3); // form control boundary (WCAG 1.4.11)
 }
 console.log(`${total - fails}/${total} token contrast checks passed`);

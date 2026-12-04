@@ -30,6 +30,13 @@
     --ui-info: #0369A1;
     --ui-info-soft: #E7F3FB;
     --ui-focus: #0F2C59;
+    --ui-side-bg: #0A1E3D;
+    --ui-side-hover: #132B52;
+    --ui-side-active: #17386A;
+    --ui-side-text: #D5DEEB;
+    --ui-side-muted: #A3B3CA;
+    --ui-side-gold: #E0C27A;
+    --ui-side-border: #2A416A;
     --ui-overlay: rgb(15 23 42 / 0.5);
     --ui-shadow-1: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.08);
     --ui-shadow-2: 0 12px 32px rgb(15 23 42 / 0.2);
@@ -63,6 +70,13 @@
       --ui-info: #7DD3FC;
       --ui-info-soft: #10304A;
       --ui-focus: #B2CBFA;
+      --ui-side-bg: #070E1B;
+      --ui-side-hover: #101B30;
+      --ui-side-active: #1A2D4D;
+      --ui-side-text: #D5DEEB;
+      --ui-side-muted: #A3B3CA;
+      --ui-side-gold: #E0C27A;
+      --ui-side-border: #22344F;
       --ui-overlay: rgb(2 6 15 / 0.65);
       --ui-shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
       --ui-shadow-2: 0 12px 32px rgb(0 0 0 / 0.55);
@@ -96,6 +110,13 @@
   --color-ui-info-soft: var(--ui-info-soft);
   --color-ui-focus: var(--ui-focus);
   --color-ui-overlay: var(--ui-overlay);
+  --color-ui-side-bg: var(--ui-side-bg);
+  --color-ui-side-hover: var(--ui-side-hover);
+  --color-ui-side-active: var(--ui-side-active);
+  --color-ui-side-text: var(--ui-side-text);
+  --color-ui-side-muted: var(--ui-side-muted);
+  --color-ui-side-gold: var(--ui-side-gold);
+  --color-ui-side-border: var(--ui-side-border);
   --shadow-ui-1: var(--ui-shadow-1);
   --shadow-ui-2: var(--ui-shadow-2);
   --radius-ui-sm: 0.5rem;
@@ -106,6 +127,8 @@
 /* Motion: transform/opacity only, short, and off for people who ask for less motion. */
 @keyframes ui-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes ui-slide-in { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+/* RTL: the start side is the right edge, so the panel enters from the right */
+@keyframes ui-slide-in-start { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ui-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
@@ -116,10 +139,11 @@
 .ui-focus:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 
 /* Native <dialog> (Modal/Drawer): the browser gives focus trapping, Esc, top layer and an inert background. */
-dialog.ui-dialog { border: 1px solid var(--ui-border); padding: 0; color: var(--ui-text); background: var(--ui-raised); }
+dialog.ui-dialog { padding: 0; }
 dialog.ui-dialog::backdrop { background: var(--ui-overlay); animation: ui-fade var(--ui-dur) var(--ui-ease); }
 dialog.ui-dialog[open] { animation: ui-pop var(--ui-dur) var(--ui-ease); }
 dialog.ui-drawer[open] { animation: ui-slide-in 200ms var(--ui-ease); }
+dialog.ui-drawer-start[open] { animation: ui-slide-in-start 200ms var(--ui-ease); }
 @media (prefers-reduced-motion: reduce) {
-  dialog.ui-dialog[open], dialog.ui-dialog::backdrop, dialog.ui-drawer[open] { animation: none; }
+  dialog.ui-dialog[open], dialog.ui-dialog::backdrop, dialog.ui-drawer[open], dialog.ui-drawer-start[open] { animation: none; }
 }

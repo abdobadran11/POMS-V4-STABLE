@@ -1,20 +1,9 @@
-import { ThemeToggle } from '../../context/ThemeContext';
+import { Building2, CheckCircle2, KeyRound, Lock, LogIn, Server, ShieldCheck, UserCheck, UserPlus } from 'lucide-react';
 import React, { useState } from 'react';
-import {
-  ShieldCheck,
-  UserPlus,
-  LogIn,
-  Lock,
-  Building2,
-  UserCheck,
-  KeyRound,
-  Eye,
-  EyeOff,
-  Server,
-  CheckCircle2,
-} from 'lucide-react';
+import { ThemeToggle } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { getServerBaseUrl, setServerBaseUrl } from '../../lib/api';
+import { Button, Field, Input, PasswordInput } from '../../ui';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
 
@@ -22,21 +11,17 @@ interface LoginScreenProps {
   onOpenCitizenPortal: () => void;
 }
 
+// small WebP copies of the same portrait / banner (160 px, 440 px, 960 px): the originals are 0.5-0.8 MB each and stay in use for letters and the citizen portal
+const EMBLEM = '/assets/aistudio/emblem-160.webp';
+const PORTRAIT = '/assets/aistudio/portrait-440.webp';
+
 export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
-  const {
-    loginWithCredentials,
-    setupInitialAdmin,
-    needsSetup,
-    envPasscodeActive,
-    authError,
-    loading,
-  } = useAuth();
+  const { loginWithCredentials, setupInitialAdmin, needsSetup, envPasscodeActive, authError, loading } = useAuth();
   const [bannerError, setBannerError] = useState(false);
   const [emblemError, setEmblemError] = useState(false);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [fullName, setFullName] = useState('مدير المكتب');
   const [jobTitle, setJobTitle] = useState('مدير مكتب النائب محمد كليب');
@@ -78,9 +63,7 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
     try {
       const resp = await fetch(`${trimmed}/api/health`, { method: 'GET' });
       const data = (await resp.json().catch(() => ({}))) as { status?: string; version?: string };
-      if (!resp.ok || data.status !== 'ok') {
-        throw new Error('الخادم لم يُرجع استجابة صالحة.');
-      }
+      if (!resp.ok || data.status !== 'ok') throw new Error('الخادم لم يُرجع استجابة صالحة.');
       setServerBaseUrl(trimmed);
       setServerUrlInput(trimmed);
       setServerCheckStatus(`تم الاتصال وحفظ رابط الخادم (${data.version || 'POMS V4'}) بنجاح.`);
@@ -97,13 +80,7 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
     setLocalError(null);
     setSubmitting(true);
     try {
-      await setupInitialAdmin({
-        username,
-        password,
-        fullName,
-        jobTitle,
-        phone,
-      });
+      await setupInitialAdmin({ username, password, fullName, jobTitle, phone });
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'تعذر إعداد حساب مدير المكتب.');
     } finally {
@@ -114,357 +91,154 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
   const activeError = localError || authError;
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] flex flex-col lg:flex-row">
+    <div className="min-h-dvh bg-ui-bg text-ui-text lg:flex">
       <ThemeToggle className="fixed bottom-4 end-4 z-40" />
-      {/* Right Visual Panel */}
-      <div className="lg:w-7/12 relative bg-[#0F2C59] text-white flex flex-col justify-between p-8 lg:p-14 overflow-hidden">
-        {!bannerError ? (
-          <img
-            src="/src/assets/images/office_portal_banner_1795464640731.jpg"
-            alt="مقر مكتب النائب البرلماني"
-            referrerPolicy="no-referrer"
-            onError={() => setBannerError(true)}
-            className="absolute inset-0 w-full h-full object-cover opacity-25"
-          />
-        ) : null}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0A1E3D]/95 via-[#0F2C59]/80 to-[#0F2C59]/70" />
+
+      {/* Brand panel: always navy (identity), compact on phones */}
+      <aside aria-label="مكتب النائب محمد كليب" className="relative flex flex-col justify-between gap-6 overflow-hidden bg-ui-side-bg px-6 py-6 text-white lg:w-7/12 lg:gap-0 lg:p-14">
+        {!bannerError && (
+          <img src="/src/assets/images/office_portal_banner_960.webp" alt="" aria-hidden="true" referrerPolicy="no-referrer" decoding="async" fetchPriority="low" onError={() => setBannerError(true)} className="absolute inset-0 size-full object-cover opacity-20" />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-ui-side-bg via-ui-side-bg/80 to-ui-side-bg/60" aria-hidden="true" />
 
         <div className="relative z-10 flex items-center gap-4">
           {!emblemError ? (
-            <img
-              src="/assets/aistudio/Gemini_Generated_Image_mlu9oomlu9oomlu9_51cff395.jpeg"
-              alt="النائب محمد كليب"
-              onError={() => setEmblemError(true)}
-              className="w-14 h-14 rounded-xl object-cover object-top border-2 border-[#C5A253] shadow-lg"
-            />
+            <img src={EMBLEM} alt="النائب محمد كليب" onError={() => setEmblemError(true)} className="size-14 rounded-ui-md border-2 border-ui-accent object-cover object-top shadow-ui-2" />
           ) : (
-            <div className="w-14 h-14 rounded-xl bg-white/10 border border-[#C5A253]/50 flex items-center justify-center">
-              <Building2 className="w-7 h-7 text-[#C5A253]" />
-            </div>
+            <div className="flex size-14 items-center justify-center rounded-ui-md border border-ui-accent/50 bg-white/10"><Building2 className="size-7 text-ui-accent" aria-hidden="true" /></div>
           )}
           <div>
-            <p className="text-xs font-semibold tracking-wide text-[#C5A253]">
-              جمهورية مصر العربية · الأمانة الفنية · POMS V4
-            </p>
-            <h1 className="text-xl lg:text-2xl font-bold text-white">
-              مكتب النائب محمد كليب
-            </h1>
+            <p className="text-xs font-semibold tracking-wide text-ui-side-gold">جمهورية مصر العربية · الأمانة الفنية · POMS V4</p>
+            <p className="text-xl font-bold text-white lg:text-2xl">مكتب النائب محمد كليب</p>
           </div>
         </div>
 
-        <div className="relative z-10 my-10 lg:my-0 flex flex-col items-center text-center max-w-lg mx-auto">
+        <div className="relative z-10 mx-auto hidden max-w-lg flex-col items-center text-center lg:flex">
           {!emblemError && (
             <div className="mb-6">
-              <img
-                src="/assets/aistudio/Gemini_Generated_Image_mlu9oomlu9oomlu9_51cff395.jpeg"
-                alt="صورة النائب محمد كليب"
-                className="w-44 h-52 sm:w-52 sm:h-60 rounded-2xl object-cover object-top border-2 border-[#C5A253] shadow-2xl mx-auto"
-              />
-              <p className="mt-3 text-sm font-bold tracking-wide text-[#C5A253]">
-                السيد النائب محمد كليب
-              </p>
+              <img src={PORTRAIT} alt="صورة النائب محمد كليب" loading="lazy" decoding="async" className="mx-auto h-60 w-52 rounded-ui-lg border-2 border-ui-accent object-cover object-top shadow-ui-2" />
+              <p className="mt-3 text-sm font-bold tracking-wide text-ui-side-gold">السيد النائب محمد كليب</p>
             </div>
           )}
-          <h2 className="text-2xl lg:text-3xl font-extrabold leading-snug text-white">
-            نظام الإدارة الرقمية المؤسسي لمكتب النائب محمد كليب
-          </h2>
-          <p className="mt-2 text-xs text-slate-300">
-            منظومة مركزية موحدة (POMS V4) · قاعدة بيانات PostgreSQL وأمان متعدد الطبقات
-          </p>
+          <h2 className="text-3xl font-extrabold leading-snug text-white">نظام الإدارة الرقمية المؤسسي لمكتب النائب محمد كليب</h2>
+          <p className="mt-2 text-xs text-ui-side-text">منظومة مركزية موحدة (POMS V4) · قاعدة بيانات PostgreSQL وأمان متعدد الطبقات</p>
         </div>
+        <p className="relative z-10 text-sm font-bold leading-snug text-white lg:hidden">نظام الإدارة الرقمية المؤسسي · POMS V4</p>
 
-        <div className="relative z-10 flex items-center justify-end text-xs">
-          <button
-            type="button"
-            onClick={onOpenCitizenPortal}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 border border-[#C5A253]/40 text-[#C5A253] hover:bg-white/15 hover:text-white font-semibold transition-colors cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
+        <div className="relative z-10 hidden items-center justify-end lg:flex">
+          <button type="button" onClick={onOpenCitizenPortal} className="ui-focus ui-motion inline-flex items-center gap-2 rounded-ui-sm border border-ui-accent/50 bg-white/10 px-4 py-2 text-xs font-semibold text-ui-side-gold hover:bg-white/15 hover:text-white">
+            <UserPlus className="size-4" aria-hidden="true" />
             <span>بوابة التسجيل الذاتي للمواطنين</span>
           </button>
         </div>
-      </div>
+      </aside>
 
-      {/* Left Sign-In / First-Run Setup Form */}
-      <div className="lg:w-5/12 flex items-center justify-center p-6 sm:p-10 lg:p-14">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8">
-          <div className="flex items-start justify-between gap-3 mb-6">
+      {/* Sign-in / first-run setup */}
+      <main className="flex items-center justify-center p-4 sm:p-8 lg:w-5/12 lg:p-12">
+        <div className="w-full max-w-md rounded-ui-lg border border-ui-border bg-ui-surface p-6 shadow-ui-1 sm:p-8">
+          <div className="mb-6 flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-lg bg-[#0F2C59]/10 text-[#0F2C59] flex items-center justify-center shrink-0">
-                {needsSetup ? <KeyRound className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-ui-sm bg-ui-brand-soft text-ui-link">
+                {needsSetup ? <KeyRound className="size-5" aria-hidden="true" /> : <Lock className="size-5" aria-hidden="true" />}
               </div>
               <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  {needsSetup ? 'إعداد حساب مدير النظام الأول' : 'تسجيل دخول الموظفين'}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {needsSetup
-                    ? 'التشغيل الأول: أنشئ اسم المستخدم وكلمة المرور لمدير النظام'
-                    : 'أدخل اسم المستخدم وكلمة المرور'}
-                </p>
+                <h1 className="text-xl font-bold text-ui-text">{needsSetup ? 'إعداد حساب مدير النظام الأول' : 'تسجيل دخول الموظفين'}</h1>
+                <p className="mt-0.5 text-xs text-ui-muted">{needsSetup ? 'التشغيل الأول: أنشئ اسم المستخدم وكلمة المرور لمدير النظام' : 'أدخل اسم المستخدم وكلمة المرور'}</p>
               </div>
             </div>
-            <PWAInstallButton compact />
           </div>
 
           {envPasscodeActive && !needsSetup && (
-            <div className="mb-5 rounded-lg border border-[#0F2C59]/20 bg-[#0F2C59]/5 p-3.5 text-xs text-[#0F2C59] leading-relaxed">
-              <p className="font-bold mb-1">بيانات دخول مدير النظام المفعّلة:</p>
-              <p>
-                اسم المستخدم: <span dir="ltr" className="font-mono-num font-bold bg-white px-1.5 py-0.5 rounded border border-slate-200">admin</span>
-              </p>
-              <p className="mt-1">
-                كلمة المرور: قيمة <span dir="ltr" className="font-mono-num font-bold">ADMIN_PASSCODE</span> المسجلة في إعدادات البيئة.
-              </p>
+            <div className="mb-5 rounded-ui-sm border border-ui-border bg-ui-info-soft p-3.5 text-xs leading-6 text-ui-info">
+              <p className="mb-1 font-bold">بيانات دخول مدير النظام المفعّلة:</p>
+              <p>اسم المستخدم: <span dir="ltr" className="font-mono-num rounded border border-ui-border bg-ui-surface px-1.5 py-0.5 font-bold">admin</span></p>
+              <p className="mt-1">كلمة المرور: قيمة <span dir="ltr" className="font-mono-num font-bold">ADMIN_PASSCODE</span> المسجلة في إعدادات البيئة.</p>
             </div>
           )}
 
           {activeError && (
-            <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 leading-relaxed">
-              <p className="font-bold mb-0.5">تنبيه</p>
+            <div role="alert" className="mb-5 rounded-ui-sm border border-ui-danger/30 bg-ui-danger-soft p-3.5 text-xs leading-6 text-ui-danger">
+              <p className="mb-0.5 font-bold">تنبيه</p>
               <p>{activeError}</p>
             </div>
           )}
 
           {needsSetup ? (
             <form onSubmit={handleSetupSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">الاسم الكامل للمدير *</label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0F2C59] focus:outline-none"
-                />
+              <Field label="الاسم الكامل للمدير" required>{(p) => <Input {...p} type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />}</Field>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="المسمى الوظيفي" required>{(p) => <Input {...p} type="text" required value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />}</Field>
+                <Field label="رقم الهاتف">{(p) => <Input {...p} type="tel" inputMode="numeric" dir="ltr" className="font-mono-num text-start" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} placeholder="01012345678" />}</Field>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">المسمى الوظيفي *</label>
-                  <input
-                    type="text"
-                    required
-                    value={jobTitle}
-                    onChange={(e) => setJobTitle(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">رقم الهاتف</label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
-                    placeholder="01012345678"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">اسم المستخدم *</label>
-                <input
-                  type="text"
-                  dir="auto"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
-                  placeholder="مثال: admin"
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono-num focus:border-[#0F2C59] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">كلمة المرور (6 أحرف على الأقل) *</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    dir="ltr"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 pl-10 text-sm text-left focus:border-[#0F2C59] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={submitting || loading}
-                className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#0F2C59] text-white font-bold text-sm hover:bg-[#0A1E3D] transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                <UserCheck className="w-4 h-4" />
-                <span>{submitting ? 'جارٍ تفعيل الحساب...' : 'تفعيل حساب مدير النظام والدخول'}</span>
-              </button>
+              <Field label="اسم المستخدم" required>{(p) => <Input {...p} type="text" dir="auto" required autoComplete="username" className="font-mono-num" value={username} onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))} placeholder="مثال: admin" />}</Field>
+              <Field label="كلمة المرور (6 أحرف على الأقل)" required>{(p) => <PasswordInput {...p} required minLength={6} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••" />}</Field>
+              <Button type="submit" size="lg" className="w-full" loading={submitting} disabled={loading} icon={<UserCheck className="size-4" />}>
+                {submitting ? 'جارٍ تفعيل الحساب...' : 'تفعيل حساب مدير النظام والدخول'}
+              </Button>
             </form>
           ) : (
             <div className="space-y-3">
               <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">اسم المستخدم *</label>
-                  <input
-                    type="text"
-                    dir="auto"
-                    required
-                    autoComplete="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
-                    placeholder="مثال: admin"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono-num focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">كلمة المرور *</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      dir="ltr"
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 pl-10 text-sm text-left focus:border-[#0F2C59] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                      aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
+                <Field label="اسم المستخدم" required>{(p) => <Input {...p} type="text" dir="auto" required autoComplete="username" className="font-mono-num" value={username} onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))} placeholder="مثال: admin" />}</Field>
+                <Field label="كلمة المرور" required>{(p) => <PasswordInput {...p} required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />}</Field>
                 {totpNeeded && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">رمز المصادقة الثنائية *</label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      dir="ltr"
-                      autoComplete="one-time-code"
-                      autoFocus
-                      required
-                      data-testid="login-totp"
-                      aria-label="رمز المصادقة الثنائية"
-                      value={totp}
-                      onChange={(e) => setTotp(e.target.value.trim())}
-                      placeholder="000000"
-                      className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-center tracking-widest font-mono-num focus:border-[#0F2C59] focus:outline-none"
-                    />
-                  </div>
+                  <Field label="رمز المصادقة الثنائية" required>
+                    {(p) => <Input {...p} type="text" inputMode="numeric" dir="ltr" autoComplete="one-time-code" autoFocus required data-testid="login-totp" aria-label="رمز المصادقة الثنائية" className="text-center font-mono-num tracking-widest" value={totp} onChange={(e) => setTotp(e.target.value.trim())} placeholder="000000" />}
+                  </Field>
                 )}
-                <button
-                  type="submit"
-                  disabled={submitting || loading}
-                  className="w-full flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg bg-[#0F2C59] text-white font-semibold text-sm hover:bg-[#0A1E3D] transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>{submitting ? 'جارٍ التحقق من البيانات...' : 'دخول إلى المنظومة'}</span>
-                </button>
+                <Button type="submit" size="lg" className="w-full" loading={submitting} disabled={loading} icon={<LogIn className="size-4" />}>
+                  {submitting ? 'جارٍ التحقق من البيانات...' : 'دخول إلى المنظومة'}
+                </Button>
                 <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotPassword(true)}
-                    className="text-xs font-semibold text-[#0F2C59] hover:underline cursor-pointer"
-                  >
-                    نسيت كلمة المرور؟
-                  </button>
+                  <Button variant="ghost" size="sm" onClick={() => setShowForgotPassword(true)}>نسيت كلمة المرور؟</Button>
                 </div>
               </form>
-              {showForgotPassword && (
-                <ForgotPasswordModal initialUsername={username} onClose={() => setShowForgotPassword(false)} />
-              )}
-
-              
+              {showForgotPassword && <ForgotPasswordModal initialUsername={username} onClose={() => setShowForgotPassword(false)} />}
             </div>
           )}
 
-          <div className="relative py-4">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-white px-3 text-slate-400">خدمات المواطنين</span>
-            </div>
+          <div className="flex items-center gap-3 py-4 text-xs text-ui-muted" role="separator" aria-label="خدمات المواطنين">
+            <span className="h-px flex-1 bg-ui-border" aria-hidden="true" />
+            <span>خدمات المواطنين</span>
+            <span className="h-px flex-1 bg-ui-border" aria-hidden="true" />
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenCitizenPortal}
-            className="w-full flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] font-semibold text-sm hover:bg-[#C5A253]/20 transition-colors cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>بوابة تسجيل طلب مواطن جديد (/register)</span>
+          <button type="button" onClick={onOpenCitizenPortal} className="ui-focus ui-motion flex h-12 w-full items-center justify-center gap-2.5 rounded-ui-sm border border-ui-accent bg-ui-warn-soft px-5 text-sm font-semibold text-ui-text hover:opacity-90">
+            <UserPlus className="size-4" aria-hidden="true" />
+            <span>بوابة تسجيل طلب مواطن جديد <bdi dir="ltr">(/register)</bdi></span>
           </button>
 
-          {/* Central Server URL Configuration for Desktop / Mobile Clients */}
-          <div className="mt-4 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setShowServerConfig((v) => !v)}
-              className="w-full flex items-center justify-between text-[11px] font-semibold text-slate-500 hover:text-[#0F2C59] cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Server className="w-3.5 h-3.5" />
-                <span>إعداد رابط الخادم المركزي</span>
-              </span>
+          {/* Central server address for desktop / phone clients */}
+          <div className="mt-4 border-t border-ui-border pt-3">
+            <button type="button" onClick={() => setShowServerConfig((v) => !v)} aria-expanded={showServerConfig} aria-controls="server-config"
+              className="ui-focus flex w-full items-center justify-between rounded-ui-sm px-1 py-1 text-[11px] font-semibold text-ui-muted hover:text-ui-text">
+              <span className="inline-flex items-center gap-1.5"><Server className="size-3.5" aria-hidden="true" /><span>إعداد رابط الخادم المركزي</span></span>
               <span>{showServerConfig ? 'إخفاء' : 'تعديل'}</span>
             </button>
-
             {showServerConfig && (
-              <div className="mt-3 p-3 rounded-lg bg-[#F5F7FA] border border-slate-200 space-y-2.5">
-                <label className="block text-[11px] font-semibold text-slate-700">
-                  عنوان الخادم المركزي (اتركه فارغاً عند التشغيل من المتصفح المباشر)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    dir="ltr"
-                    value={serverUrlInput}
-                    onChange={(e) => setServerUrlInput(e.target.value)}
-                    placeholder="https://poms.example.org"
-                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono-num text-left"
-                  />
-                  <button
-                    type="button"
-                    disabled={checkingServer}
-                    onClick={() => void handleTestAndSaveServer()}
-                    className="px-3 py-1.5 rounded-lg bg-[#0F2C59] text-white text-[11px] font-semibold hover:bg-[#0A1E3D] disabled:opacity-50 cursor-pointer shrink-0"
-                  >
-                    {checkingServer ? 'فحص...' : 'حفظ وفحص'}
-                  </button>
-                </div>
+              <div id="server-config" className="mt-3 space-y-2.5 rounded-ui-sm border border-ui-border bg-ui-surface-2 p-3">
+                <Field label="عنوان الخادم المركزي" hint="اتركه فارغًا عند التشغيل من المتصفح المباشر">
+                  {(p) => (
+                    <div className="flex gap-2">
+                      <Input {...p} type="url" dir="ltr" className="flex-1 font-mono-num text-start text-xs" value={serverUrlInput} onChange={(e) => setServerUrlInput(e.target.value)} placeholder="https://poms.example.org" />
+                      <Button size="md" loading={checkingServer} onClick={() => void handleTestAndSaveServer()} className="shrink-0">{checkingServer ? 'فحص...' : 'حفظ وفحص'}</Button>
+                    </div>
+                  )}
+                </Field>
                 {serverCheckStatus && (
-                  <p className="text-[11px] text-[#0F2C59] flex items-center gap-1 font-medium">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>{serverCheckStatus}</span>
-                  </p>
+                  <p role="status" className="flex items-center gap-1 text-[11px] font-medium text-ui-link"><CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" /><span>{serverCheckStatus}</span></p>
                 )}
               </div>
             )}
           </div>
 
-          <div className="mt-4 pt-4 border-t border-slate-100 flex items-start gap-2.5 text-xs text-slate-500 leading-relaxed">
-            <ShieldCheck className="w-4 h-4 text-[#0F2C59] shrink-0 mt-0.5" />
-            <span>
-              يتم احتساب ساعات العمل الفعلية للموظف وتوثيق كافة العمليات تلقائياً في قاعدة البيانات وسجل التدقيق.
-            </span>
+          <div className="mt-4 flex items-start gap-2.5 border-t border-ui-border pt-4 text-xs leading-6 text-ui-muted">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ui-link" aria-hidden="true" />
+            <span>يتم احتساب ساعات العمل الفعلية للموظف وتوثيق كافة العمليات تلقائياً في قاعدة البيانات وسجل التدقيق.</span>
           </div>
-          <div className="mt-4 pt-3 border-t border-slate-100 text-center text-[11px] text-slate-400">
-            تطوير وتنفيذ: عبده بدران
-          </div>
+          <div className="mt-4 flex flex-col items-center gap-3 border-t border-ui-border pt-3 text-center text-[11px] text-ui-muted"><PWAInstallButton compact /><span>تطوير وتنفيذ: عبده بدران</span></div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
-

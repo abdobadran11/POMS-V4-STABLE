@@ -1,7 +1,8 @@
 /* Global search bar: own scoped theme (light/dark), RTL-first, phone overlay. */
-.gs-root { position: relative; flex: 1; max-width: 34rem; }
-.gs-field, .gs-panel, .gs-overlay { --g-bg:#fff; --g-fg:#0f172a; --g-mut:#64748b; --g-bd:#cbd5e1; --g-hov:#f1f5f9; --g-acc:#0f2c59; --g-accfg:#fff; --g-gold:#c5a253; --g-mark:#fde68a; --g-err:#b91c1c; }
-.gs-dark { --g-bg:#111a2e; --g-fg:#e5e7eb; --g-mut:#9aa8bf; --g-bd:#26324d; --g-hov:#18233b; --g-acc:#7aa2f7; --g-accfg:#0b1220; --g-gold:#d9b865; --g-mark:#78560a; --g-err:#f87171; }
+.gs-root { position: relative; flex: 1; min-width: 0; max-width: 34rem; }
+.gs-field, .gs-panel, .gs-overlay { --g-bg: var(--ui-surface); --g-fg: var(--ui-text); --g-mut: var(--ui-muted); --g-bd: var(--ui-border-strong); --g-hov: var(--ui-surface-2); --g-acc: var(--ui-link); --g-accfg: var(--ui-on-brand); --g-gold: var(--ui-warn); --g-mark: #fde68a; --g-err: var(--ui-danger); }
+/* the colours now come from the shared design tokens (light/dark follow <html data-poms-theme>); .gs-dark only keeps the highlight readable on a dark panel */
+.gs-dark { --g-mark: #78560a; }
 .gs-field { display:flex; align-items:center; gap:6px; background:var(--g-bg); color:var(--g-fg); border:1px solid var(--g-bd); border-radius:10px; padding:2px 8px; position:relative; z-index:41; }
 .gs-field input { flex:1; min-width:0; background:transparent; color:inherit; border:0; outline:0; font-size:12px; padding:8px 4px; font-family:inherit; }
 .gs-field:focus-within { border-color: var(--g-acc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--g-acc) 25%, transparent); }
@@ -26,11 +27,12 @@
 .gs-more { width:100%; background:transparent; border:0; color:var(--g-acc); cursor:pointer; padding:6px; font-size:11px; font-family:inherit; } .gs-more:hover { background: var(--g-hov); } .gs-all { font-weight:700; }
 .gs-voice { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px; background: var(--g-hov); border-radius:8px; margin-bottom:6px; }
 .gs-btn { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--g-bd); background:var(--g-bg); color:var(--g-fg); border-radius:8px; padding:5px 10px; font-size:11px; cursor:pointer; font-family:inherit; }
-.gs-primary { background: var(--g-acc); color: var(--g-accfg); border-color: var(--g-acc); }
+.gs-primary { background: var(--ui-brand); color: var(--ui-on-brand); border-color: var(--ui-brand); }
 .gs-pulse { width:10px; height:10px; border-radius:50%; background:#dc2626; animation: gs-p 1s infinite; display:inline-block; }
 .gs-spin { animation: gs-s 1s linear infinite; }
 .gs-backdrop { position:fixed; inset:0; z-index:40; }
-.gs-mobile-btn { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border:1px solid #cbd5e1; background:#fff; border-radius:10px; color:#0f2c59; }
+.gs-mobile-btn { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; flex-shrink:0; border:1px solid var(--ui-border-strong); background:var(--ui-surface); border-radius:10px; color:var(--ui-link); }
+@media (min-width: 768px) { .gs-mobile-btn { display:none; } } /* the field replaces it on wider screens (plain CSS beats Tailwind's md:hidden, which used to leave both visible) */
 .gs-overlay { position:fixed; inset:0; z-index:90; background:var(--g-bg); padding:10px; display:flex; flex-direction:column; }
 .gs-overlay-in { display:flex; flex-direction:column; gap:8px; height:100%; } .gs-overlay-body { position:relative; flex:1; min-height:0; }
 .gs-overlay .gs-panel { position:static; max-height:none; height:100%; box-shadow:none; border:0; }

@@ -62,13 +62,14 @@ INSERT INTO requests (id, request_number, direction, request_type, title, descri
  VALUES ('legacy-r1', 'LEG-REQ-1', 'وارد', 'علاج', 'طلب علاج قديم', 'وصف', 'legacy-c1', 'مواطن قديم', 'جديد', 'عادي', 'u0', 'قديم', '2026-01-05');
 SQL
 # 2) the real migration set, then the server
-start_server 3236 $DB 127.0.0.1
+start_server 3236 $DB 127.0.0.1 POMS_LOGIN_RATE_MAX=300   # the UI suites sign in many times from one address
 PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
 node "$E2E/test-c360.mjs" http://127.0.0.1:3236 "$PGURL" "$WORK/c360-state.json" > "$OUT/c360.txt" 2>&1 || rc=1
 [[ -f "$E2E/pw-c360.mjs" ]] && { node "$E2E/pw-c360.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-c360.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-register.mjs" ]] && { node "$E2E/pw-register.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-register.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-theme.mjs" ]] && { node "$E2E/pw-theme.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-theme.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-ui.mjs" ]] && { node "$E2E/pw-ui.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-ui.txt" 2>&1 || rc=1; }
-for f in c360 pw-c360 pw-register pw-theme pw-ui; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+[[ -f "$E2E/pw-shell.mjs" ]] && { node "$E2E/pw-shell.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-shell.txt" 2>&1 || rc=1; }
+for f in c360 pw-c360 pw-register pw-theme pw-ui pw-shell; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"
 exit $rc

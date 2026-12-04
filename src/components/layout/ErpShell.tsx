@@ -1,61 +1,22 @@
+import { Bell, FolderSync, Menu as MenuIcon, PanelRightClose, PanelRightOpen, Send, UserPlus, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ThemeToggle } from '../../context/ThemeContext';
-import { ConnectionBadge } from '../system/ConnectionBadge';
-import { GlobalSearch, type OpenRef } from '../search/GlobalSearch';
-import React, { useMemo, useState } from 'react';
-import {
-  LayoutDashboard,
-  Users,
-  FileText,
-  Building2,
-  Archive,
-  Printer,
-  UserCog,
-  BarChart2,
-  Settings,
-  ServerCog,
-  KeyRound,
-  LogOut,
-  MessageCircle,
-  MessageSquare,
-  ShieldCheck,
-  Menu,
-  X,
-  UserPlus,
-  Search,
-  FolderSync,
-  Bell,
-  CheckCheck,
-  Send,
-  ExternalLink,
-  Trash2,
-  ShieldAlert,
-  Pencil,
-} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
-import {
-  AppSection,
-  ArchiveDocument,
-  Citizen,
-  Employee,
-  EmployeeNotification,
-  Ministry,
-  PrintedDocument,
-  RequestRecord,
-  ROLE_LABELS,
-} from '../../types/poms';
-import { formatDateTimeDMY } from '../../utils/formatters';
+import { Drawer } from '../../ui';
+import { cn } from '../../ui/cn';
+import type { AppSection, ArchiveDocument, Citizen, Employee, EmployeeNotification, Ministry, PrintedDocument, RequestRecord } from '../../types/poms';
+import { getLinkedFolderName, isFileSystemSyncSupported, pickLocalOfficeDirectory, syncLocalPCFolder } from '../../utils/localFolderSync';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { ChatTopbarButton } from '../chat/QuickChat';
-import {
-  getLinkedFolderName,
-  isFileSystemSyncSupported,
-  pickLocalOfficeDirectory,
-  syncLocalPCFolder,
-} from '../../utils/localFolderSync';
-import { SendTaskModal } from '../common/SendTaskModal';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { SendTaskModal } from '../common/SendTaskModal';
+import { GlobalSearch, type OpenRef } from '../search/GlobalSearch';
+import { ConnectionBadge } from '../system/ConnectionBadge';
+import { AccountMenu } from './AccountMenu';
+import { NAV_GROUPS, type NavItemDef } from './navConfig';
+import { NotificationsDrawer } from './NotificationsDrawer';
 
 interface ErpShellProps {
   activeSection: AppSection;
@@ -77,21 +38,83 @@ interface ErpShellProps {
   children: React.ReactNode;
 }
 
-interface NavItem {
-  id: AppSection;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  permission?: string;
-  badge?: number;
+const SIDEBAR_KEY = 'poms_sidebar';
+const OFFICE = 'مكتب النائب محمد كليب';
+
+interface SidebarProps {
+  groups: { title: string | null; items: NavItemDef[] }[];
+  activeSection: AppSection;
+  badges: Partial<Record<AppSection, number>>;
+  collapsed: boolean;
+  linkedDirName: string | null;
+  onNavigate: (s: AppSection) => void;
+  onLinkFolder: () => void;
+  onOpenCitizenPortal: () => void;
+  onToggleCollapsed?: () => void;
+  onClose?: () => void;
 }
 
-interface GlobalSearchResult {
-  key: string;
-  section: AppSection;
-  category: string;
-  title: string;
-  subtitle: string;
-  queryValue: string;
+/** One sidebar body for both the fixed desktop column and the phone drawer. Dark navy in both themes (tokens `--ui-side-*`). */
+function SidebarBody({ groups, activeSection, badges, collapsed, linkedDirName, onNavigate, onLinkFolder, onOpenCitizenPortal, onToggleCollapsed, onClose }: SidebarProps) {
+  const rail = collapsed;
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-ui-side-bg text-ui-side-text">
+      <div className={cn('flex items-center gap-3 border-b border-ui-side-border px-4 py-4', rail && 'justify-center px-2')}>
+        <img src="/assets/aistudio/emblem-160.webp" alt="النائب محمد كليب" width={44} height={44} className="size-11 shrink-0 rounded-ui-sm border-2 border-ui-accent object-cover object-top" />
+        {!rail && (
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold leading-tight text-white">{OFFICE}</p>
+            <p className="mt-0.5 text-[11px] font-semibold text-ui-side-gold">نظام الإدارة الموحد</p>
+          </div>
+        )}
+        {onClose && <button type="button" onClick={onClose} aria-label="إغلاق القائمة" className="ui-focus inline-flex size-9 items-center justify-center rounded-ui-sm text-ui-side-text hover:bg-ui-side-hover"><X className="size-5" /></button>}
+      </div>
+
+      <nav aria-label="التنقل الرئيسي" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+        {groups.map((g, gi) => (
+          <div key={g.title ?? 'main'} role="group" aria-label={g.title ?? undefined} className={cn(gi > 0 && 'mt-1')}>
+            {g.title && (rail ? <div className="mx-3 my-2 border-t border-ui-side-border" aria-hidden="true" /> : <p className="px-3 pb-1 pt-3 text-[11px] font-bold tracking-wide text-ui-side-muted">{g.title}</p>)}
+            {g.items.map((item) => {
+              const Icon = item.icon; const active = activeSection === item.id || (item.id === 'citizens360' && activeSection === 'citizens'); const badge = badges[item.id];
+              return (
+                <button key={item.id} type="button" onClick={() => onNavigate(item.id)} aria-current={active ? 'page' : undefined} title={rail ? item.label : undefined}
+                  className={cn('ui-focus ui-motion relative flex w-full items-center gap-3 rounded-ui-sm px-3 py-2.5 text-start text-[13px] font-semibold transition-colors', rail && 'justify-center px-0',
+                    active ? 'bg-ui-side-active text-ui-side-gold' : 'text-ui-side-text hover:bg-ui-side-hover')}>
+                  {active && <span aria-hidden="true" className="absolute inset-y-2 start-0 w-1 rounded-full bg-ui-accent" />}
+                  <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+                  <span className={cn('min-w-0 flex-1 truncate', rail && 'sr-only')}>{item.label}</span>
+                  {badge !== undefined && <span className={cn('font-mono-num rounded-full bg-ui-accent px-1.5 text-[11px] font-bold leading-5 text-ui-on-accent', rail && 'absolute end-1 top-0.5 px-1 text-[10px] leading-4')} aria-label={`${badge} بانتظار الإجراء`}>{badge}</span>}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+
+      <div className={cn('space-y-2 border-t border-ui-side-border p-3', rail && 'px-2')}>
+        {isFileSystemSyncSupported() && (
+          <button type="button" onClick={onLinkFolder} title={linkedDirName ? `مزامنة: ${linkedDirName}` : 'ربط مجلد حفظ على جهازك'}
+            className="ui-focus ui-motion flex w-full items-center justify-center gap-2 rounded-ui-sm border border-ui-accent/40 px-3 py-2 text-[11px] font-semibold text-ui-side-gold hover:bg-ui-side-hover">
+            <FolderSync className="size-4 shrink-0" aria-hidden="true" />
+            <span className={cn('truncate', rail && 'sr-only')}>{linkedDirName ? `مزامنة: ${linkedDirName}` : 'ربط مجلد حفظ على جهازك'}</span>
+          </button>
+        )}
+        <button type="button" onClick={onOpenCitizenPortal} title={rail ? 'بوابة المواطن' : undefined}
+          className="ui-focus ui-motion flex w-full items-center justify-center gap-2 rounded-ui-sm bg-ui-side-hover px-3 py-2 text-xs font-semibold text-ui-side-text hover:bg-ui-side-active">
+          <UserPlus className="size-4 shrink-0 text-ui-side-gold" aria-hidden="true" />
+          <span className={cn(rail && 'sr-only')}>بوابة المواطن <bdi dir="ltr">(/register)</bdi></span>
+        </button>
+        {onClose && <div className="flex justify-center md:hidden"><PWAInstallButton compact /></div>}
+        {onToggleCollapsed && (
+          <button type="button" onClick={onToggleCollapsed} aria-expanded={!rail} aria-label={rail ? 'توسيع القائمة' : 'طيّ القائمة'} title={rail ? 'توسيع القائمة' : 'طيّ القائمة'}
+            className="ui-focus ui-motion flex w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-1.5 text-[11px] font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
+            {rail ? <PanelRightOpen className="size-4" aria-hidden="true" /> : <PanelRightClose className="size-4" aria-hidden="true" />}
+            <span className={cn(rail && 'sr-only')}>طيّ القائمة</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function ErpShell({
@@ -116,201 +139,36 @@ export function ErpShell({
   const { employee, hasPermission, signOut } = useAuth();
   const { showToast } = useToast();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(SIDEBAR_KEY) === 'collapsed'; } catch { return false; } });
   const [showChangePassword, setShowChangePassword] = useState(false);
-  const [omniQuery, setOmniQuery] = useState('');
-  const [omniOpen, setOmniOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifFilter, setNotifFilter] = useState<'all' | 'admin_alerts' | 'tasks'>('all');
   const [sendTaskOpen, setSendTaskOpen] = useState(false);
   const [linkedDirName, setLinkedDirName] = useState<string | null>(() => getLinkedFolderName());
+  const mainRef = useRef<HTMLElement>(null);
 
   const isSuperAdmin = employee?.role === 'super_admin';
   const unreadCount = notifications.filter((n) => !n.isRead).length;
-  const adminAlertsCount = notifications.filter(
-    (n) => (n.category === 'admin_edit_alert' || n.category === 'admin_delete_alert') && !n.isRead
-  ).length;
-  const filteredNotifications = notifications.filter((n) => {
-    if (notifFilter === 'admin_alerts') {
-      return n.category === 'admin_edit_alert' || n.category === 'admin_delete_alert';
-    }
-    if (notifFilter === 'tasks') {
-      return n.category !== 'admin_edit_alert' && n.category !== 'admin_delete_alert';
-    }
-    return true;
-  });
+  const adminAlertsCount = notifications.filter((n) => (n.category === 'admin_edit_alert' || n.category === 'admin_delete_alert') && !n.isRead).length;
 
-  const navItems: Array<NavItem & { superAdminOnly?: boolean }> = [
-    { id: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard },
-    {
-      id: 'citizens360',
-      label: 'المواطنون (Citizen 360)',
-      icon: Users,
-      permission: 'c360.view',
-      badge: pendingReviewCount > 0 ? pendingReviewCount : undefined,
-    },
-    { id: 'requests', label: 'الطلبات (صادر / وارد)', icon: FileText, permission: 'requests.view' },
-    { id: 'outgoing', label: 'الصادر', icon: Send, permission: 'archive.view' },
-    { id: 'incoming', label: 'الوارد', icon: FileText, permission: 'archive.view' },
-    { id: 'directory', label: 'دليل المؤسسات والخدمات', icon: Building2, permission: 'directory.view' },
-    { id: 'health', label: 'الخدمات الصحية', icon: ShieldAlert, permission: 'health.view' },
-    { id: 'ministries', label: 'الوزارات والجهات', icon: Building2, permission: 'ministries.view' },
-    { id: 'archive', label: 'الأرشيف والمجلد المحلي', icon: Archive, permission: 'archive.view' },
-    {
-      id: 'letters',
-      label: 'الخطابات والطباعة',
-      icon: Printer,
-      badge: pendingPrintCount > 0 ? pendingPrintCount : undefined,
-    },
-    { id: 'employees', label: 'الموظفون والأداء', icon: UserCog, permission: 'employees.manage' },
-    { id: 'reports', label: 'التقارير والتصدير', icon: BarChart2, permission: 'reports.view' },
-    {
-      id: 'trash',
-      label: 'سلة المهملات',
-      icon: Trash2,
-      superAdminOnly: true,
-      badge: trashCount > 0 ? trashCount : undefined,
-    },
-    { id: 'messenger', label: 'الدردشة الداخلية', icon: MessageSquare, permission: 'chat.use' },
-    { id: 'whatsapp', label: 'إعدادات واتساب', icon: MessageCircle, permission: 'whatsapp.view' },
-    { id: 'chat_review', label: 'سجل المراسلات', icon: ShieldCheck, permission: 'chat.review' },
-    { id: 'system', label: 'مركز النظام', icon: ServerCog },
-    { id: 'settings', label: 'الإعدادات والتدقيق', icon: Settings, permission: 'settings.manage' },
-  ];
-
-  const visibleNav = navItems.filter((item) => {
-    if (item.superAdminOnly) return isSuperAdmin;
-    return !item.permission || hasPermission(item.permission);
-  });
-  const currentLabel = visibleNav.find((n) => n.id === activeSection || (activeSection === 'citizens' && n.id === 'citizens360'))?.label || 'لوحة التحكم';
-
-  const globalResults = useMemo<GlobalSearchResult[]>(() => {
-    const q = omniQuery.trim().toLowerCase();
-    if (q.length < 1) return [];
-    const results: GlobalSearchResult[] = [];
-
-    if (hasPermission('citizens.view')) {
-      for (const c of citizens) {
-        if (
-          c.fullName.toLowerCase().includes(q) ||
-          c.nationalId.includes(q) ||
-          c.phone.includes(q) ||
-          c.registrationNumber.toLowerCase().includes(q)
-        ) {
-          results.push({
-            key: `cit_${c.id}`,
-            section: 'citizens',
-            category: 'مواطن',
-            title: c.fullName,
-            subtitle: `${c.registrationNumber} · قومي: ${c.nationalId} · ${c.governorate}`,
-            queryValue: c.nationalId,
-          });
-        }
-      }
-    }
-
-    if (hasPermission('requests.view')) {
-      for (const r of requests) {
-        if (
-          r.requestNumber.toLowerCase().includes(q) ||
-          r.title.toLowerCase().includes(q) ||
-          r.citizenName.toLowerCase().includes(q) ||
-          (r.citizenNationalId || '').includes(q) ||
-          (r.citizenPhone || '').includes(q) ||
-          (r.saderNumber || '').toLowerCase().includes(q) ||
-          (r.waredNumber || '').toLowerCase().includes(q) ||
-          (r.ministryName || '').toLowerCase().includes(q)
-        ) {
-          results.push({
-            key: `req_${r.id}`,
-            section: 'requests',
-            category: r.requestType,
-            title: `${r.requestNumber} · ${r.title}`,
-            subtitle: `${r.citizenName} · ${r.status} · ${r.ministryName || 'بدون وزارة'}`,
-            queryValue: r.requestNumber,
-          });
-        }
-      }
-    }
-
-    if (hasPermission('ministries.view')) {
-      for (const m of ministries) {
-        if (m.name.toLowerCase().includes(q) || m.code.toLowerCase().includes(q)) {
-          results.push({
-            key: `min_${m.id}`,
-            section: 'ministries',
-            category: 'وزارة / جهة',
-            title: m.name,
-            subtitle: `${m.code} · ${m.sector}`,
-            queryValue: m.name,
-          });
-        }
-      }
-    }
-
-    if (hasPermission('archive.view')) {
-      for (const a of archiveDocs) {
-        if (
-          a.fileName.toLowerCase().includes(q) ||
-          a.archivePath.toLowerCase().includes(q) ||
-          a.requestNumber.toLowerCase().includes(q) ||
-          a.ministryName.toLowerCase().includes(q) ||
-          (a.citizenName || '').toLowerCase().includes(q)
-        ) {
-          results.push({
-            key: `arc_${a.id}`,
-            section: 'archive',
-            category: 'أرشيف',
-            title: a.fileName,
-            subtitle: a.archivePath,
-            queryValue: a.fileName,
-          });
-        }
-      }
-    }
-
-    if (hasPermission('employees.manage')) {
-      for (const e of employees) {
-        if (
-          e.fullName.toLowerCase().includes(q) ||
-          e.username.toLowerCase().includes(q) ||
-          e.jobTitle.toLowerCase().includes(q)
-        ) {
-          results.push({
-            key: `emp_${e.id}`,
-            section: 'employees',
-            category: 'موظف',
-            title: `${e.fullName} (${e.jobTitle})`,
-            subtitle: `@${e.username} · ${e.department}`,
-            queryValue: e.username,
-          });
-        }
-      }
-    }
-
-    for (const p of printedDocs) {
-      if (
-        p.referenceNumber.toLowerCase().includes(q) ||
-        p.title.toLowerCase().includes(q) ||
-        (p.citizenName || '').toLowerCase().includes(q)
-      ) {
-        results.push({
-          key: `prt_${p.id}`,
-          section: 'letters',
-          category: 'خطاب رسمي',
-          title: `${p.referenceNumber} · ${p.title}`,
-          subtitle: `${p.citizenName || '—'} · ${p.ministryName || '—'}`,
-          queryValue: p.referenceNumber,
-        });
-      }
-    }
-
-    return results.slice(0, 15);
-  }, [omniQuery, citizens, requests, ministries, archiveDocs, employees, printedDocs, hasPermission]);
-
-  const handleNavClick = (section: AppSection) => {
-    onSelectSection(section);
-    setMobileMenuOpen(false);
+  const groups = useMemo(
+    () => NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => (item.superAdminOnly ? isSuperAdmin : !item.permission || hasPermission(item.permission))) })).filter((g) => g.items.length > 0),
+    [isSuperAdmin, hasPermission],
+  );
+  const badges: Partial<Record<AppSection, number>> = {
+    ...(pendingReviewCount > 0 ? { citizens360: pendingReviewCount } : {}),
+    ...(pendingPrintCount > 0 ? { letters: pendingPrintCount } : {}),
+    ...(trashCount > 0 && isSuperAdmin ? { trash: trashCount } : {}),
   };
+  const currentLabel = groups.flatMap((g) => g.items).find((n) => n.id === activeSection || (activeSection === 'citizens' && n.id === 'citizens360'))?.label || 'لوحة التحكم';
+
+  const toggleCollapsed = () => setCollapsed((v) => { const next = !v; try { localStorage.setItem(SIDEBAR_KEY, next ? 'collapsed' : 'expanded'); } catch { /* the choice lasts for this session */ } return next; });
+  // the phone drawer must not stay open when the window grows into the desktop layout
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)'); const on = () => { if (mq.matches) setMobileMenuOpen(false); };
+    mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
+  }, []);
+
+  const handleNavClick = (section: AppSection) => { onSelectSection(section); setMobileMenuOpen(false); };
 
   const handleLinkLocalFolder = async () => {
     try {
@@ -321,425 +179,86 @@ export function ErpShell({
         showToast(`تم ربط مجلد "${name}" وحفظ بيانات المكتب وملفات Excel فيه بنجاح.`, 'success');
       }
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'تعذر ربط المجلد المحلي على الجهاز.',
-        'warning'
-      );
+      showToast(err instanceof Error ? err.message : 'تعذر ربط المجلد المحلي على الجهاز.', 'warning');
     }
   };
 
   const handleMarkNotificationRead = async (id: string) => {
-    try {
-      await apiRequest(`/api/notifications/${id}/read`, { method: 'POST' });
-      await onRefreshNotifications();
-    } catch {
-      // Ignore
-    }
+    try { await apiRequest(`/api/notifications/${id}/read`, { method: 'POST' }); await onRefreshNotifications(); } catch { /* ignore */ }
   };
-
   const handleMarkAllRead = async () => {
-    try {
-      await apiRequest('/api/notifications/read-all', { method: 'POST' });
-      await onRefreshNotifications();
-      showToast('تم تحديد جميع الإشعارات كمقروءة.', 'success');
-    } catch {
-      // Ignore
-    }
+    try { await apiRequest('/api/notifications/read-all', { method: 'POST' }); await onRefreshNotifications(); showToast('تم تحديد جميع الإشعارات كمقروءة.', 'success'); } catch { /* ignore */ }
+  };
+  const handleOpenNotificationTarget = async (n: EmployeeNotification) => {
+    if (!n.isRead) await handleMarkNotificationRead(n.id);
+    setNotifOpen(false);
+    if (n.targetRef) onJumpToSearchResult(n.targetSection, n.targetRef); else onSelectSection(n.targetSection);
   };
 
-  const handleOpenNotificationTarget = async (n: EmployeeNotification) => {
-    if (!n.isRead) {
-      await handleMarkNotificationRead(n.id);
-    }
-    setNotifOpen(false);
-    if (n.targetRef) {
-      onJumpToSearchResult(n.targetSection, n.targetRef);
-    } else {
-      onSelectSection(n.targetSection);
-    }
-  };
+  const sidebarCommon = { groups, activeSection, badges, linkedDirName, onLinkFolder: () => void handleLinkLocalFolder(), onOpenCitizenPortal };
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] flex">
-      {/* Mobile Sidebar Backdrop */}
-      {mobileMenuOpen && (
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden no-print"
-        />
-      )}
+    <div className="flex min-h-dvh bg-ui-bg text-ui-text">
+      <button type="button" onClick={() => mainRef.current?.focus()} className="ui-focus fixed start-3 top-3 z-[100] -translate-y-24 rounded-ui-sm bg-ui-brand px-4 py-2 text-sm font-bold text-ui-on-brand focus:translate-y-0 no-print">
+        تخطي إلى المحتوى الرئيسي
+      </button>
 
-      {/* Dark Navy Sidebar */}
-      <aside
-        className={`fixed lg:static inset-y-0 right-0 z-50 w-64 bg-[#0A1E3D] text-white flex flex-col justify-between transition-transform duration-200 no-print ${
-          mobileMenuOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
-        }`}
-      >
-        <div>
-          <div className="px-5 py-5 border-b border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <img
-                src="/assets/aistudio/Gemini_Generated_Image_mlu9oomlu9oomlu9_51cff395.jpeg"
-                alt="النائب محمد كليب"
-                className="w-11 h-11 rounded-xl object-cover object-top border-2 border-[#C5A253] shrink-0"
-              />
-              <div>
-                <h1 className="text-xs font-extrabold text-white leading-tight">مكتب النائب محمد كليب</h1>
-                <p className="text-[11px] text-[#C5A253] font-semibold mt-0.5">نظام الإدارة الموحد</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden p-1.5 rounded text-slate-300 hover:text-white"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <nav className="p-3 space-y-1">
-            {visibleNav.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeSection === item.id || (item.id === 'citizens360' && activeSection === 'citizens');
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavClick(item.id)}
-                  className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#0F2C59] text-[#C5A253] border border-[#C5A253]/30'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 truncate">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.badge !== undefined && (
-                    <span className="font-mono-num text-[11px] font-bold text-[#C5A253]">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="p-4 border-t border-white/10 space-y-2.5">
-          {isFileSystemSyncSupported() && (
-            <button
-              type="button"
-              onClick={() => void handleLinkLocalFolder()}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-[#C5A253]/40 bg-[#C5A253]/10 hover:bg-[#C5A253]/20 text-[11px] font-semibold text-[#C5A253] transition-colors cursor-pointer"
-            >
-              <FolderSync className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                {linkedDirName ? `مزامنة: ${linkedDirName}` : 'ربط مجلد حفظ على جهازك'}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onOpenCitizenPortal}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-100 transition-colors cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4 text-[#C5A253]" />
-            <span>بوابة المواطن (/register)</span>
-          </button>
-
-          {employee && (
-            <div className="pt-2 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white truncate">{employee.fullName}</p>
-                <p className="text-[11px] text-[#C5A253] truncate">
-                  {employee.jobTitle || ROLE_LABELS[employee.role]}
-                </p>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowChangePassword(true)}
-                  className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                  title="تغيير كلمة المرور"
-                  aria-label="تغيير كلمة المرور"
-                >
-                  <KeyRound className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                  title="تسجيل الخروج"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
-          {showChangePassword && <ChangePasswordModal onClose={() => setShowChangePassword(false)} />}
-        </div>
+      {/* Desktop sidebar (a native <dialog> drawer replaces it on phones and tablets) */}
+      <aside aria-label="القائمة الجانبية" className={cn('ui-motion no-print sticky top-0 hidden h-dvh shrink-0 border-e border-ui-side-border transition-[width] duration-200 lg:block', collapsed ? 'w-[4.5rem]' : 'w-64')}>
+        <SidebarBody {...sidebarCommon} collapsed={collapsed} onNavigate={onSelectSection} onToggleCollapsed={toggleCollapsed} />
       </aside>
+      <Drawer bare side="start" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} title="القائمة الرئيسية" className="w-[min(100%,18rem)] border-0 bg-ui-side-bg text-ui-side-text lg:hidden">
+        <SidebarBody {...sidebarCommon} collapsed={false} onNavigate={handleNavClick} onClose={() => setMobileMenuOpen(false)} />
+      </Drawer>
 
-      {/* Main Content Viewport */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 no-print">
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700"
-              aria-label="فتح القائمة"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500">
-              <span className="font-bold text-[#0F2C59] whitespace-nowrap">مكتب النائب محمد كليب</span>
-              <span aria-hidden="true">/</span>
-              <span className="font-semibold text-slate-800 whitespace-nowrap">{currentLabel}</span>
-            </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="no-print sticky top-0 z-30 flex items-center gap-2 border-b border-ui-border bg-ui-surface px-3 py-2.5 sm:gap-3 sm:px-5">
+          <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="فتح القائمة" aria-haspopup="dialog" aria-expanded={mobileMenuOpen}
+            className="ui-focus inline-flex size-10 shrink-0 items-center justify-center rounded-ui-sm border border-ui-border-strong text-ui-text hover:bg-ui-surface-2 lg:hidden">
+            <MenuIcon className="size-5" />
+          </button>
+          <div className="hidden shrink-0 items-center gap-2 text-xs text-ui-muted 2xl:flex">
+            <span className="whitespace-nowrap font-bold text-ui-link">{OFFICE}</span>
+            <span aria-hidden="true">/</span>
+            <span className="whitespace-nowrap font-semibold text-ui-text" aria-current="page">{currentLabel}</span>
           </div>
 
           {/* Global search: server engine (all sections), voice, Ctrl+K */}
           <GlobalSearch onOpen={onOpenSearchResult} />
 
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton compact />
+          <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="hidden xl:block"><PWAInstallButton compact /></div>
             <ConnectionBadge />
             <ThemeToggle />
-            {/* Send Task Quick Button */}
-            <button
-              type="button"
-              onClick={() => setSendTaskOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F2C59]/10 text-[#0F2C59] hover:bg-[#0F2C59]/15 text-xs font-semibold cursor-pointer whitespace-nowrap"
-              title="إرسال تكليف عمل لموظف"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>تكليف موظف</span>
+            <button type="button" onClick={() => setSendTaskOpen(true)} title="إرسال تكليف عمل لموظف"
+              aria-label="تكليف موظف" className="ui-focus ui-motion hidden items-center gap-1.5 whitespace-nowrap rounded-ui-sm bg-ui-brand-soft px-2.5 py-2 text-xs font-semibold text-ui-link hover:bg-ui-surface-2 sm:inline-flex">
+              <Send className="size-3.5" aria-hidden="true" /><span className="hidden xl:inline">تكليف موظف</span>
             </button>
-
-            {/* Notifications Bell & Panel */}
             <ChatTopbarButton />
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setNotifOpen((v) => !v)}
-                className="relative p-2 rounded-lg border border-slate-300 bg-white text-[#0F2C59] hover:bg-slate-50 cursor-pointer"
-                aria-label="إشعارات العمل"
-                title="إشعارات العمل والتكليفات"
-              >
-                <Bell className="w-4 h-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center font-mono-num">
-                    {unreadCount > 99 ? '99+' : unreadCount}
-                  </span>
-                )}
-              </button>
-
-              {notifOpen && (
-                <>
-                  <div
-                    onClick={() => setNotifOpen(false)}
-                    className="fixed inset-0 z-40"
-                  />
-                  <div className="absolute left-0 top-full mt-2 z-50 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
-                    <div className="px-4 py-3 bg-[#0F2C59] text-white flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-bold">
-                          {isSuperAdmin ? `إشعارات وتنبيهات الأدمن (${unreadCount} جديد)` : `إشعارات المهام والعمل (${unreadCount} جديد)`}
-                        </p>
-                        <p className="text-[10px] text-[#C5A253]">
-                          {isSuperAdmin
-                            ? 'تنبيهات التعديل والحذف الفورية والمهام'
-                            : 'المهام والطلبات الموجّهة لك للعمل عليها'}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        {unreadCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => void handleMarkAllRead()}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-semibold cursor-pointer"
-                            title="تحديد الكل كمقروء"
-                          >
-                            <CheckCheck className="w-3 h-3" />
-                            <span>قراءة الكل</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNotifOpen(false);
-                            setSendTaskOpen(true);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#C5A253] text-[#0F2C59] text-[10px] font-bold cursor-pointer"
-                        >
-                          <Send className="w-3 h-3" />
-                          <span>إرسال</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {isSuperAdmin && (
-                      <div className="px-3 py-2 bg-[#F5F7FA] border-b border-slate-200 flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setNotifFilter('all')}
-                          className={`flex-1 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                            notifFilter === 'all' ? 'bg-[#0F2C59] text-white' : 'text-slate-600 hover:bg-white'
-                          }`}
-                        >
-                          الكل
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setNotifFilter('admin_alerts')}
-                          className={`flex-1 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                            notifFilter === 'admin_alerts' ? 'bg-red-600 text-white' : 'text-slate-600 hover:bg-white'
-                          }`}
-                        >
-                          تنبيهات الرقابة {adminAlertsCount > 0 ? `(${adminAlertsCount})` : ''}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setNotifFilter('tasks')}
-                          className={`flex-1 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                            notifFilter === 'tasks' ? 'bg-[#0F2C59] text-white' : 'text-slate-600 hover:bg-white'
-                          }`}
-                        >
-                          التكليفات
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
-                      {filteredNotifications.length === 0 ? (
-                        <div className="p-6 text-center text-xs text-slate-500">
-                          لا توجد إشعارات في هذا التصنيف حالياً.
-                        </div>
-                      ) : (
-                        filteredNotifications.slice(0, 30).map((n) => {
-                          const isDeleteAlert = n.category === 'admin_delete_alert';
-                          const isEditAlert = n.category === 'admin_edit_alert';
-                          return (
-                            <div
-                              key={n.id}
-                              className={`p-3.5 transition-colors ${
-                                isDeleteAlert
-                                  ? n.isRead
-                                    ? 'bg-red-50/30'
-                                    : 'bg-red-50/80'
-                                  : isEditAlert
-                                    ? n.isRead
-                                      ? 'bg-amber-50/25'
-                                      : 'bg-amber-50/75'
-                                    : n.isRead
-                                      ? 'bg-white'
-                                      : 'bg-amber-50/60'
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  {isDeleteAlert ? (
-                                    <ShieldAlert className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                                  ) : isEditAlert ? (
-                                    <Pencil className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                  ) : !n.isRead ? (
-                                    <span className="w-2 h-2 rounded-full bg-red-600 shrink-0" />
-                                  ) : null}
-                                  <p
-                                    className={`text-xs font-bold truncate ${
-                                      isDeleteAlert ? 'text-red-800' : 'text-[#0F2C59]'
-                                    }`}
-                                  >
-                                    {n.title}
-                                  </p>
-                                </div>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                                    n.priority === 'طارئ'
-                                      ? 'bg-red-100 text-red-700'
-                                      : n.priority === 'عاجل'
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-slate-100 text-slate-700'
-                                  }`}
-                                >
-                                  {n.priority}
-                                </span>
-                              </div>
-
-                              <p className="text-[11px] text-slate-700 mt-1 leading-relaxed">
-                                {n.message}
-                              </p>
-
-                              <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-slate-500">
-                                <span>
-                                  بواسطة: <strong className="text-slate-700">{n.senderName}</strong>
-                                  {n.senderJobTitle ? ` (${n.senderJobTitle})` : ''}
-                                </span>
-                                <span className="font-mono-num">{formatDateTimeDMY(n.createdAt)}</span>
-                              </div>
-
-                              <div className="mt-2.5 flex items-center justify-end gap-2">
-                                {!n.isRead && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleMarkNotificationRead(n.id)}
-                                    className="px-2.5 py-1 rounded border border-slate-200 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                                  >
-                                    تمت القراءة
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => void handleOpenNotificationTarget(n)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-white text-[10px] font-semibold cursor-pointer ${
-                                    isDeleteAlert
-                                      ? 'bg-red-700 hover:bg-red-800'
-                                      : 'bg-[#0F2C59] hover:bg-[#0A1E3D]'
-                                  }`}
-                                >
-                                  <ExternalLink className="w-3 h-3" />
-                                  <span>{isDeleteAlert ? 'فتح سلة المهملات' : isEditAlert ? 'مراجعة السجل' : 'بدء العمل'}</span>
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                </>
+            <button type="button" onClick={() => setNotifOpen(true)} aria-label="إشعارات العمل" aria-haspopup="dialog" title="إشعارات العمل والتكليفات"
+              className="ui-focus ui-motion relative inline-flex size-9 items-center justify-center rounded-ui-sm border border-ui-border-strong bg-ui-surface text-ui-link hover:bg-ui-surface-2">
+              <Bell className="size-4" aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span className="font-mono-num absolute -end-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ui-danger px-1 text-[10px] font-bold text-ui-surface" aria-label={`${unreadCount} إشعار غير مقروء`}>
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
               )}
-            </div>
-
-            <button
-              type="button"
-              onClick={onOpenCitizenPortal}
-              className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-[#0F2C59] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>بوابة المواطن</span>
             </button>
+            {employee && <AccountMenu employee={employee} onChangePassword={() => setShowChangePassword(true)} onSignOut={() => void signOut()} />}
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 p-4 outline-none sm:p-6">
+          <div className="sr-only" role="status" aria-live="polite">{currentLabel}</div>
           {children}
         </main>
-        <footer className="px-4 py-3 text-center text-[11px] text-slate-400 border-t border-slate-200 bg-white">
-          تطوير وتنفيذ: عبده بدران
-        </footer>
+        <footer className="border-t border-ui-border bg-ui-surface px-4 py-3 text-center text-[11px] text-ui-muted">تطوير وتنفيذ: عبده بدران</footer>
       </div>
 
-      <SendTaskModal
-        isOpen={sendTaskOpen}
-        onClose={() => setSendTaskOpen(false)}
-        employees={employees}
-        onSent={onRefreshNotifications}
-      />
+      <NotificationsDrawer open={notifOpen} onClose={() => setNotifOpen(false)} notifications={notifications} isSuperAdmin={isSuperAdmin} unreadCount={unreadCount} adminAlertsCount={adminAlertsCount}
+        onMarkRead={(id) => void handleMarkNotificationRead(id)} onMarkAllRead={() => void handleMarkAllRead()} onOpenTarget={(n) => void handleOpenNotificationTarget(n)} onSend={() => setSendTaskOpen(true)} />
+      {showChangePassword && <ChangePasswordModal onClose={() => setShowChangePassword(false)} />}
+      <SendTaskModal isOpen={sendTaskOpen} onClose={() => setSendTaskOpen(false)} employees={employees} onSent={onRefreshNotifications} />
     </div>
   );
 }

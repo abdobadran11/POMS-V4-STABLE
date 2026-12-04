@@ -13,14 +13,14 @@ function useScrollLock(active: boolean) {
   }, [active]);
 }
 
-interface DialogBase { open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; footer?: ReactNode; dismissOnBackdrop?: boolean; className?: string }
+interface DialogBase { bare?: boolean; side?: 'start' | 'end'; open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; footer?: ReactNode; dismissOnBackdrop?: boolean; className?: string }
 
 /**
  * Native <dialog> opened with showModal(): focus is trapped, Esc closes, the page behind is inert, and focus returns to the opener when it closes — with no extra code.
  * Controlled: the parent owns `open`. Esc and a click on the dim backdrop call onClose (set dismissOnBackdrop={false} for forms that must not lose input).
  * Put `data-autofocus` on the element that should receive focus first (default: the dialog's first focusable control).
  */
-function DialogShell({ open, onClose, title, description, children, footer, dismissOnBackdrop = true, className, variant }: DialogBase & { variant: 'modal' | 'drawer' }) {
+function DialogShell({ open, onClose, title, description, children, footer, dismissOnBackdrop = true, className, variant, side = 'end', bare = false }: DialogBase & { variant: 'modal' | 'drawer' }) {
   const ref = useRef<HTMLDialogElement>(null); const id = useId(); const opener = useRef<Element | null>(null);
   useScrollLock(open);
   useEffect(() => {
@@ -36,12 +36,13 @@ function DialogShell({ open, onClose, title, description, children, footer, dism
   // an unmount while open must not leave the page inert
   useEffect(() => () => { ref.current?.open && ref.current.close(); }, []);
   return (
-    <dialog ref={ref} aria-labelledby={`${id}-t`} aria-describedby={description ? `${id}-d` : undefined}
+    <dialog ref={ref} aria-label={bare ? title : undefined} aria-labelledby={bare ? undefined : `${id}-t`} aria-describedby={description ? `${id}-d` : undefined}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onKeyDown={(e) => { if (ref.current) trapTab(e, ref.current); }}
       onMouseDown={(e) => { if (dismissOnBackdrop && e.target === ref.current) onClose(); }}
-      className={cn('ui-dialog ui-motion text-start', variant === 'modal' ? 'm-auto w-[min(100%-2rem,34rem)] max-h-[calc(100dvh-2rem)] rounded-ui-lg shadow-ui-2' : 'ui-drawer ms-auto me-0 my-0 h-dvh max-h-none w-[min(100%,28rem)] rounded-none shadow-ui-2', className)}>
-      {open && (
+      className={cn('ui-dialog ui-motion border border-ui-border bg-ui-raised text-start text-ui-text', variant === 'modal' ? 'm-auto w-[min(100%-2rem,34rem)] max-h-[calc(100dvh-2rem)] rounded-ui-lg shadow-ui-2' : cn('ui-drawer my-0 h-dvh max-h-none w-[min(100%,28rem)] rounded-none shadow-ui-2', side === 'end' ? 'ms-auto me-0' : 'me-auto ms-0 ui-drawer-start'), className)}>
+      {open && bare && <div className="flex h-full min-h-0 flex-col">{children}</div>}
+      {open && !bare && (
         <div className="flex max-h-[inherit] min-h-0 flex-col" style={variant === 'drawer' ? { height: '100dvh' } : undefined}>
           <header className="flex items-start justify-between gap-3 border-b border-ui-border px-5 py-4">
             <div className="min-w-0"><h2 id={`${id}-t`} className="text-lg font-bold">{title}</h2>{description && <p id={`${id}-d`} className="mt-1 text-sm text-ui-muted">{description}</p>}</div>
