@@ -11,10 +11,10 @@
 import type { Express, Request, Response } from 'express';
 import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../src/db/index.ts';
-import { auditLogs, citizens, ministries, printedDocs, requestHistory, requestMinistries, requests, trashItems } from '../src/db/schema.ts';
+import { archiveDocs, auditLogs, citizens, ministries, printedDocs, requestHistory, requestMinistries, requests, trashItems } from '../src/db/schema.ts';
 import { hasPermission } from './rbac.ts';
 import { mapCitizenRow, mapRequestRow } from './pgStore.ts';
-import { sanitizeRequestForClient } from './sanitize.ts';
+import { sanitizeAttachmentForClient, sanitizeRequestForClient } from './sanitize.ts';
 import type { ChatContext } from './chat.ts';
 
 type Authed = Request & { employee?: { uid: string; role: string; permissions: string[]; status?: string } };
@@ -207,5 +207,70 @@ export function registerListRoutes(app: Express, ctx: ChatContext) {
       pendingPrint: printPending.map((p) => ({ ...p, renderedContent: '', createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString() })), donePrint: printDone[0]?.n ?? 0,
       audit: audit.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
     });
+  }));
+
+  // ------------------------------------------------------------------------------------------------ classic archive: documents index
+  const archSort = { path: arKey(archiveDocs.archivePath), file: arKey(archiveDocs.fileName), ministry: arKey(archiveDocs.ministryName), type: arKey(archiveDocs.requestType), request: archiveDocs.requestNumber, month: archiveDocs.monthFolder, size: archiveDocs.fileSize, date: archiveDocs.createdAt } as const;
+  const SRC = sql`coalesce(nullif(${archiveDocs.sourceType}, ''), 'manual')`;
+  const archWhere = (q: Request['query']): SQL | undefined => {
+    const f: SQL[] = []; const text = str(q.q);
+    if (text) { const p = like(text); f.push(or(ilike(archiveDocs.fileName, p), ilike(archiveDocs.archivePath, p), ilike(archiveDocs.requestNumber, p), ilike(archiveDocs.ministryName, p), ilike(archiveDocs.monthFolder, p), ilike(archiveDocs.citizenName, p), ilike(archiveDocs.legacyBatchName, p), ilike(archiveDocs.relativeSubPath, p), ilike(archiveDocs.notes, p))!); }
+    const source = str(q.source); if (!isAll(source)) f.push(sql`${SRC} = ${source}`);
+    const type = str(q.type); if (!isAll(type)) f.push(eq(archiveDocs.requestType, type));
+    const ministry = str(q.ministry); if (!isAll(ministry)) f.push(eq(archiveDocs.ministryName, ministry));
+    const month = str(q.month); if (!isAll(month)) f.push(eq(archiveDocs.monthFolder, month));
+    return f.length ? and(...f) : undefined;
+  };
+  const mapArchiveRow = (a: typeof archiveDocs.$inferSelect) => ({ ...a, createdAt: a.createdAt.toISOString() });
+  app.get('/api/lists/archive-docs', requireAuth, requirePerm('archive.view'), asyncHandler(async (req, res) => {
+    const where = archWhere(req.query); const order = orderFor(archSort, str(req.query.sort), str(req.query.dir), archiveDocs.createdAt, archiveDocs.id);
+    if (str(req.query.ids) === '1') { const r = await db.select({ id: archiveDocs.id }).from(archiveDocs).where(where).orderBy(...order).limit(EXPORT_CAP); res.json({ ids: r.map((x) => x.id) }); return; }
+    if (str(req.query.all) === '1') { const r = await db.select().from(archiveDocs).where(where).orderBy(...order).limit(EXPORT_CAP); res.json({ items: r.map(mapArchiveRow), total: r.length }); return; }
+    const { page, pageSize, offset } = pageOf(req.query);
+    const [{ n: total }] = await db.select({ n: sql<number>`count(*)::int` }).from(archiveDocs).where(where);
+    const r = await db.select().from(archiveDocs).where(where).orderBy(...order).limit(pageSize).offset(offset);
+    // filter menus and the "all (N)" label come from the whole index, not from the page
+    const [months, mins, srcs] = await Promise.all([
+      db.execute(sql`select distinct month_folder m from archive_docs where month_folder <> '' order by 1 desc`),
+      db.execute(sql`select distinct ministry_name m from archive_docs where ministry_name <> '' order by 1`),
+      db.execute(sql`select coalesce(nullif(source_type, ''), 'manual') s, count(*)::int n from archive_docs group by 1`),
+    ]);
+    const sourceCounts: Record<string, number> = {}; let all = 0; for (const x of rowsOf<{ s: string; n: number }>(srcs)) { sourceCounts[x.s] = x.n; all += x.n; }
+    res.json({ items: r.map(mapArchiveRow), total, page, pageSize, facets: { months: rowsOf<{ m: string }>(months).map((x) => x.m), ministries: rowsOf<{ m: string }>(mins).map((x) => x.m), sourceCounts, all } });
+  }));
+
+  // ------------------------------------------------------------------------------------------------ ministry follow-up (request_ministries joined with the request)
+  const linkSort: Record<string, SQL> = { no: sql`l.ministry_request_number`, ministry: arKey(sql`l.ministry_name`), status: sql`l.dispatch_status`, request: sql`r.request_number`, citizen: arKey(sql`r.citizen_name`), sent: sql`l.sent_at`, date: sql`l.created_at` };
+  const linkFilter = (q: Request['query'], withStatus: boolean): SQL => {
+    const f: SQL[] = [sql`true`]; const text = str(q.q);
+    if (text) { const p = like(text); f.push(sql`(l.ministry_name ilike ${p} or l.ministry_request_number ilike ${p} or coalesce(l.official_response, '') ilike ${p} or coalesce(l.action_note, '') ilike ${p} or r.request_number ilike ${p} or r.title ilike ${p} or r.citizen_name ilike ${p})`); }
+    const ministry = str(q.ministry); if (!isAll(ministry)) f.push(sql`l.ministry_name = ${ministry}`);
+    const status = str(q.status); if (withStatus && !isAll(status)) f.push(sql`l.dispatch_status = ${status}`);
+    return sql.join(f, sql` and `);
+  };
+  const mapLink = (x: Record<string, unknown>) => ({
+    id: x.id, requestId: x.request_id, ministryId: x.ministry_id, ministryName: x.ministry_name, ministryRequestNumber: x.ministry_request_number, dispatchStatus: x.dispatch_status,
+    sentAt: x.sent_at instanceof Date ? x.sent_at.toISOString() : x.sent_at ?? null, sentByUid: x.sent_by_uid, sentByName: x.sent_by_name, officialResponse: x.official_response, actionNote: x.action_note,
+    replyAttachments: ((x.reply_attachments as unknown[]) ?? []).map(sanitizeAttachmentForClient), version: x.version,
+    createdAt: x.created_at instanceof Date ? x.created_at.toISOString() : x.created_at, updatedAt: x.updated_at instanceof Date ? x.updated_at.toISOString() : x.updated_at,
+    request: { id: x.request_id, requestNumber: x.r_number, title: x.r_title, citizenName: x.r_citizen },
+  });
+  const LINK_FROM = sql`request_ministries l join requests r on r.id = l.request_id`;
+  app.get('/api/lists/ministry-links', requireAuth, requirePerm('requests.view'), asyncHandler(async (req, res) => {
+    const q = req.query; const where = linkFilter(q, true); const d = str(q.dir) === 'asc' ? sql`asc` : sql`desc`;
+    const sk = linkSort[str(q.sort)]; const orderBy = sk ? sql`${sk} ${d}, l.id ${d}` : sql`l.created_at desc, l.id desc`;
+    const cols = sql`l.*, r.request_number r_number, r.title r_title, r.citizen_name r_citizen`;
+    if (str(q.groups) === '1') { // folder view: how many follow-ups per status and ministry (the rows themselves load when a folder is opened)
+      const g = rowsOf<{ status: string; ministry: string; n: number }>(await db.execute(sql`select l.dispatch_status status, l.ministry_name ministry, count(*)::int n from ${LINK_FROM} where ${linkFilter(q, false)} group by 1, 2`));
+      const mins = rowsOf<{ m: string }>(await db.execute(sql`select distinct ministry_name m from request_ministries where ministry_name <> '' order by 1`)).map((x) => x.m);
+      res.json({ groups: g, ministries: mins }); return;
+    }
+    if (str(q.all) === '1') { const r = rowsOf(await db.execute(sql`select ${cols} from ${LINK_FROM} where ${where} order by ${orderBy} limit ${EXPORT_CAP}`)); res.json({ items: r.map(mapLink), total: r.length }); return; }
+    const { page, pageSize, offset } = pageOf(q);
+    const total = rowsOf<{ n: number }>(await db.execute(sql`select count(*)::int n from ${LINK_FROM} where ${where}`))[0].n;
+    const r = rowsOf(await db.execute(sql`select ${cols} from ${LINK_FROM} where ${where} order by ${orderBy} limit ${pageSize} offset ${offset}`));
+    const mins = rowsOf<{ m: string }>(await db.execute(sql`select distinct ministry_name m from request_ministries where ministry_name <> '' order by 1`)).map((x) => x.m);
+    const all = rowsOf<{ n: number }>(await db.execute(sql`select count(*)::int n from request_ministries`))[0].n;
+    res.json({ items: r.map(mapLink), total, page, pageSize, facets: { ministries: mins, all } });
   }));
 }

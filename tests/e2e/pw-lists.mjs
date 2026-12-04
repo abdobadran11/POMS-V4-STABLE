@@ -128,6 +128,30 @@ try {
   check(`archive (classic): 50 of ${NA} rows drawn`, (await rowsOf(A).count()) === 50);
   await mainSearch().fill('مستند اصطناعي 437'); await nap(500); check('archive (classic): search finds a document from a later page', (await rowsOf(A).count()) >= 1 && (await rowsOf(A).first().innerText()).includes('437'));
 
+  // classic archive on the server: page 2, sort, filters, labels from the whole index, filtered export, follow-up tab (table + folders), request picker in the upload form
+  { const sqlN = async (t) => Number((await db.query(t)).rows[0].n); const NAdb = await sqlN('select count(*) n from archive_docs'); const NL = await sqlN('select count(*) n from request_ministries');
+    check('archive (classic): tab labels carry the totals of the whole index', new RegExp(`قائمة المستندات \\(${NAdb}\\)`).test(await page.locator('#main-content').innerText()), NAdb);
+    await mainSearch().fill(''); await nap(900); const f1 = await rowsOf(A).first().innerText(); await A.locator('nav[aria-label="ترقيم الصفحات"]').first().getByRole('button', { name: 'الصفحة التالية' }).click(); await nap(700);
+    check('archive (classic): page 2 comes from the server and differs', (await rowsOf(A).first().innerText()) !== f1 && /51–100/.test((await pagerText(A)).replace(/\s+/g, ' ')));
+    await A.getByRole('button', { name: 'ترتيب حسب اسم الملف' }).click(); await nap(700); check('archive (classic): sort by file name is applied over ALL rows (aria-sort)', (await A.locator('th[aria-sort=ascending]').count()) === 1);
+    const monthSel = page.locator('main select').filter({ has: page.locator('option', { hasText: 'كل الشهور' }) }).first(); const month = await db.query(`select month_folder m, count(*)::int n from archive_docs group by 1 order by 2 desc limit 1`);
+    await monthSel.selectOption(month.rows[0].m); await nap(800); check(`archive (classic): month filter total ${month.rows[0].n} = SQL`, new RegExp(`${month.rows[0].n}`).test((await pagerText(A)).replace(/\s+/g, ' ')), await pagerText(A));
+    const exp = await download(() => page.getByRole('button', { name: /تصدير Excel/ }).first().click()); const wb = XLSX.read(exp.buf); const rowsX = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+    check(`archive (classic): the Excel export holds EVERY filtered row (${rowsX.length} = ${month.rows[0].n}), not the page`, rowsX.length === month.rows[0].n, rowsX.length);
+    await monthSel.selectOption('الكل'); await nap(500);
+    await page.getByRole('button', { name: /طلبات الوزارات \(/ }).click(); await nap(1200);
+    check(`archive (classic): follow-up tab label = SQL total ${NL}`, new RegExp(`طلبات الوزارات \\(${NL}\\)`).test(await page.locator('#main-content').innerText()), NL);
+    check('archive (classic): follow-up folders show per-status counts from the database', /\d+ طلب/.test(await page.locator('#main-content').innerText()));
+    const fold = page.locator('main details details').first(); await page.locator('main details > summary').first().click().catch(() => undefined);
+    await page.getByRole('button', { name: 'عرض الجدول' }).click(); const T2 = page.getByTestId('archive-ministry-table'); await T2.waitFor({ timeout: 20000 });
+    check('archive (classic): follow-up table is paged (50 rows, total from the server)', (await rowsOf(T2).count()) === 50 && new RegExp(`${NL}`).test((await pagerText(T2)).replace(/\s+/g, ' ')), await pagerText(T2));
+    await mainSearch().fill('REQ-SYN-37'); await nap(900); const nT = await rowsOf(T2).count(); check('archive (classic): follow-up search runs on the server', nT >= 1 && nT < 50 && (await rowsOf(T2).first().innerText()).includes('REQ-SYN-37'), nT);
+    await mainSearch().fill(''); await nap(500);
+    await page.getByRole('button', { name: 'عرض المجلدات' }).click(); await nap(900); await page.locator('main details > summary').first().click(); await nap(300);
+    await page.locator('main details details > summary').first().click(); await nap(1200); check('archive (classic): opening a ministry folder loads its follow-ups on demand', (await page.locator('main details details').first().innerText()).includes('رقم طلب الوزارة'));
+    void fold;
+    await page.getByRole('button', { name: /قائمة المستندات/ }).click(); await nap(700);
+  }
   // ---------------------------------------------------------------- print layout is unchanged: chrome hidden, content kept
   await open('dashboard'); await page.emulateMedia({ media: 'print' });
   const pr = await page.evaluate(() => ({ aside: getComputedStyle(document.querySelector('aside')).display, header: getComputedStyle(document.querySelector('header')).display, main: getComputedStyle(document.querySelector('main')).display }));

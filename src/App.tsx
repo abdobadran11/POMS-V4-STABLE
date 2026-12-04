@@ -87,7 +87,7 @@ const NEEDS: Partial<Record<AppSection, HeavyKey[]>> = {
   reports: ['citizens', 'requests'],
   trash: ['trashItems'],
   settings: ['auditLogs', 'citizens', 'requests', 'storageStats'],
-  archive: ['archiveDocs', 'requests', 'requestMinistries', 'storageStats'],
+  archive: ['storageStats'],
   messenger: ['requests', 'archiveDocs'],
   chat_review: ['requests'],
 };
@@ -372,9 +372,7 @@ function PomsAppContent() {
           openDocumentId={openTarget?.section === 'archive' ? openTarget.documentId : undefined}
           openFolderId={openTarget?.section === 'archive' ? openTarget.folderId : undefined}
           openNonce={openTarget?.nonce}
-          archiveDocs={data.archiveDocs}
-          requests={data.requests}
-          requestMinistries={data.requestMinistries}
+          dataVersion={data.dataVersion}
           ministries={data.ministries}
           localTree={data.localTree}
           officeBaseDir={data.officeBaseDir}

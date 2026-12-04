@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   FolderTree,
@@ -23,6 +23,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
+import { fetchAllIds, fetchAllRows, useServerList } from '../../lib/serverList';
 import {
   ArchiveDocument,
   ArchiveSourceType,
@@ -42,7 +43,7 @@ import {
   toIsoDate,
 } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
-import { DataTable, type Column } from '../../ui';
+import { Combobox, DataTable, type Column } from '../../ui';
 import {
   syncArchiveFileToPCFolder,
   syncLegacyArchiveFileToPCFolder,
@@ -77,15 +78,19 @@ const DISPATCH_STATUS_LABELS: Record<MinistryDispatchStatus, string> = {
   needs_review: 'يحتاج مراجعة داخلية',
 };
 
+/** A ministry follow-up as the server list returns it: the link plus the few fields of its request the screen shows. */
+type FollowUp = MinistryRequestLink & { request: { id: string; requestNumber: string; title: string; citizenName: string } };
+interface DocFacets { facets?: { months: string[]; ministries: string[]; sourceCounts: Record<string, number>; all: number } }
+interface LinkFacets { facets?: { ministries: string[]; all: number } }
+
 interface ArchiveViewProps {
-  archiveDocs: ArchiveDocument[];
-  requests: RequestRecord[];
-  requestMinistries: MinistryRequestLink[];
+  /** bumped by the app after every save/delete: the server lists refetch */
+  dataVersion: number;
   ministries: Ministry[];
   localTree: LocalFolderNode[];
   officeBaseDir: string;
   storageStats?: StorageStats | null;
-  loading: boolean;
+  loading?: boolean;
   openUploadInitially?: boolean;
   onConsumeOpenUpload?: () => void;
   initialSearchQuery?: string;
@@ -164,15 +169,54 @@ function FolderNodeItem({
   );
 }
 
+/** One ministry folder of the follow-up view: the rows are fetched (one page) only when the folder is opened. */
+function FollowUpFolder({ status, ministry, count, q, canUpdate, version, onOpen }: { status: MinistryDispatchStatus; ministry: string; count: number; q: string; canUpdate: boolean; version: number; onOpen: (l: FollowUp) => void }) {
+  const [open, setOpen] = useState(false);
+  const list = useServerList<FollowUp>('/api/lists/ministry-links', { status, ministry, q, pageSize: 100, sort: 'date', dir: 'desc' }, version, open);
+  return (
+    <details className="rounded-lg border border-slate-200 bg-slate-50" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="flex items-center justify-between gap-3 px-3 py-3 cursor-pointer hover:bg-slate-100 list-none">
+        <span className="flex items-center gap-2 text-xs font-bold text-slate-800"><FolderOpen className="w-4 h-4 text-[#C5A253]" />{ministry}</span>
+        <span className="text-[11px] font-semibold text-slate-500">{count} طلب</span>
+      </summary>
+      <div className="border-t border-slate-200 p-3 space-y-3">
+        {open && list.loading && list.items.length === 0 && <div className="h-10 rounded bg-slate-100 animate-pulse" role="status" aria-label="جارٍ التحميل" />}
+        {list.items.map((link) => (
+          <div key={link.id} className="rounded-lg border border-slate-200 bg-white p-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-bold text-[#0F2C59]">رقم طلب الوزارة: {link.ministryRequestNumber || 'غير محدد'}</p>
+                <p className="text-xs text-slate-600">الطلب الأصلي: {link.request?.requestNumber || 'طلب غير متاح'}</p>
+                <p className="text-xs text-slate-700">المواطن: {link.request?.citizenName || '—'}</p>
+                {link.request?.title && <p className="text-xs text-slate-500">{link.request.title}</p>}
+              </div>
+              {canUpdate && (
+                <button type="button" onClick={() => onOpen(link)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2C59] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#0A1E3D] cursor-pointer whitespace-nowrap">
+                  <FileText className="w-3.5 h-3.5" />
+                  متابعة الوزارة
+                </button>
+              )}
+            </div>
+            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+              <div className="rounded-md bg-slate-50 p-2"><span className="font-semibold text-slate-500">تاريخ الإرسال:</span><span className="mr-1 text-slate-700">{link.sentAt ? formatDateTimeDMY(link.sentAt) : 'لم يُسجل إرسال'}</span></div>
+              <div className="rounded-md bg-slate-50 p-2"><span className="font-semibold text-slate-500">مرفقات الرد:</span><span className="mr-1 text-slate-700">{link.replyAttachments?.length || 0}</span></div>
+            </div>
+            {link.officialResponse && <div className="mt-2 rounded-md bg-slate-50 p-2 text-xs whitespace-pre-wrap"><span className="font-bold text-slate-600">الرد الرسمي: </span><span className="text-slate-700">{link.officialResponse}</span></div>}
+            {link.actionNote && <div className="mt-2 rounded-md bg-slate-50 p-2 text-xs whitespace-pre-wrap"><span className="font-bold text-slate-600">ملاحظات المتابعة: </span><span className="text-slate-700">{link.actionNote}</span></div>}
+          </div>
+        ))}
+        {open && list.total > list.items.length && <p className="text-[11px] text-slate-500 text-center">يُعرض أحدث {list.items.length} من {list.total} — استخدم البحث أو عرض الجدول للمزيد.</p>}
+      </div>
+    </details>
+  );
+}
+
 export function ArchiveView({
-  archiveDocs,
-  requests,
-  requestMinistries,
+  dataVersion,
   ministries,
   localTree,
   officeBaseDir,
   storageStats,
-  loading,
   openUploadInitially,
   onConsumeOpenUpload,
   initialSearchQuery,
@@ -184,7 +228,6 @@ export function ArchiveView({
 
   const [tab, setTab] = useState<'records' | 'folders' | 'requests'>('records');
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
-  const deferredQuery = useDeferredValue(searchQuery); // typing stays instant; filtering thousands of records follows without blocking the key press
   const [sourceFilter, setSourceFilter] = useState<'الكل' | ArchiveSourceType>('الكل');
   const [typeFilter, setTypeFilter] = useState('الكل');
   const [ministryFilter, setMinistryFilter] = useState('الكل');
@@ -195,7 +238,7 @@ export function ArchiveView({
   const [showLegacyModal, setShowLegacyModal] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<PreviewDocumentPayload | null>(null);
 
-  const [selectedMinistryLink, setSelectedMinistryLink] = useState<MinistryRequestLink | null>(null);
+  const [selectedMinistryLink, setSelectedMinistryLink] = useState<FollowUp | null>(null);
   const [ministryDispatchStatus, setMinistryDispatchStatus] = useState<MinistryDispatchStatus>('not_sent');
   const [ministryOfficialResponse, setMinistryOfficialResponse] = useState('');
   const [ministryActionNote, setMinistryActionNote] = useState('');
@@ -262,94 +305,35 @@ export function ArchiveView({
   const canUpload = hasPermission('archive.upload');
   const canDelete = hasPermission('archive.delete');
 
-  const availableMonths = useMemo(() => {
-    const set = new Set<string>();
-    for (const d of archiveDocs) {
-      if (d.monthFolder) set.add(d.monthFolder);
-    }
-    return Array.from(set).sort().reverse();
-  }, [archiveDocs]);
-
-  const availableMinistries = useMemo(() => {
-    const set = new Set<string>(ministries.map((m) => m.name));
-    for (const d of archiveDocs) {
-      if (d.ministryName) set.add(d.ministryName);
-    }
-    for (const link of requestMinistries) {
-      if (link.ministryName) set.add(link.ministryName);
-    }
-    return Array.from(set).sort();
-  }, [ministries, archiveDocs, requestMinistries]);
-
-  const requestById = useMemo(() => new Map(requests.map((r) => [r.id, r] as const)), [requests]);
-
-  const filteredMinistryRequests = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
-    return requestMinistries.filter((link) => {
-      const request = requestById.get(link.requestId);
-      if (ministryFilter !== 'الكل' && link.ministryName !== ministryFilter) return false;
-      if (!q) return true;
-      return [
-        link.ministryName,
-        link.ministryRequestNumber || '',
-        link.officialResponse || '',
-        link.actionNote || '',
-        request?.requestNumber || '',
-        request?.title || '',
-        request?.citizenName || '',
-      ].some((value) => value.toLowerCase().includes(q));
-    });
-  }, [requestMinistries, requestById, deferredQuery, ministryFilter]);
-
-  const groupedMinistryRequests = useMemo(() => {
-    const grouped: Partial<
-      Record<MinistryDispatchStatus, Record<string, MinistryRequestLink[]>>
-    > = {};
-
-    for (const link of filteredMinistryRequests) {
-      const ministryGroups =
-        grouped[link.dispatchStatus] ??
-        (grouped[link.dispatchStatus] = {});
-
-      (ministryGroups[link.ministryName] ??= []).push(link);
-    }
-
-    return grouped;
-  }, [filteredMinistryRequests]);
-
-  const dispatchStatusOrder: MinistryDispatchStatus[] = [
-    'not_sent',
-    'waiting_reply',
-    'in_progress',
-    'completed',
-    'rejected',
-    'needs_info',
-    'deferred',
-    'needs_review',
-  ];
-
-  const filtered = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
-    return archiveDocs.filter((d) => {
-      const effectiveSource: ArchiveSourceType = d.sourceType || 'manual';
-      if (sourceFilter !== 'الكل' && effectiveSource !== sourceFilter) return false;
-      if (typeFilter !== 'الكل' && d.requestType !== typeFilter) return false;
-      if (ministryFilter !== 'الكل' && d.ministryName !== ministryFilter) return false;
-      if (monthFilter !== 'الكل' && d.monthFolder !== monthFilter) return false;
-      if (!q) return true;
-      return (
-        d.fileName.toLowerCase().includes(q) ||
-        d.archivePath.toLowerCase().includes(q) ||
-        d.requestNumber.toLowerCase().includes(q) ||
-        d.ministryName.toLowerCase().includes(q) ||
-        d.monthFolder.includes(q) ||
-        (d.citizenName || '').toLowerCase().includes(q) ||
-        (d.legacyBatchName || '').toLowerCase().includes(q) ||
-        (d.relativeSubPath || '').toLowerCase().includes(q) ||
-        (d.notes || '').toLowerCase().includes(q)
-      );
-    });
-  }, [archiveDocs, deferredQuery, sourceFilter, typeFilter, ministryFilter, monthFilter]);
+  // The database searches, filters, sorts and counts; the browser receives one page (see docs/ui/10-DATA-ARCHITECTURE.md).
+  const docFilters = { q: searchQuery.trim(), source: sourceFilter, type: typeFilter, ministry: ministryFilter, month: monthFilter };
+  const [docSort, setDocSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
+  const [docPg, setDocPg] = useState({ page: 1, size: 50, key: '' });
+  const docKey = JSON.stringify([docFilters, docSort]);
+  const docPage = docPg.key === docKey ? docPg.page : 1;
+  const docs = useServerList<ArchiveDocument, DocFacets>('/api/lists/archive-docs', { ...docFilters, sort: docSort?.id, dir: docSort?.dir, page: docPage, pageSize: docPg.size }, dataVersion, tab === 'records');
+  const linkFilters = { q: searchQuery.trim(), ministry: ministryFilter };
+  const [linkSort, setLinkSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
+  const [linkPg, setLinkPg] = useState({ page: 1, size: 50, key: '' });
+  const linkKey = JSON.stringify([linkFilters, linkSort]);
+  const linkPage = linkPg.key === linkKey ? linkPg.page : 1;
+  const links = useServerList<FollowUp, LinkFacets>('/api/lists/ministry-links', { ...linkFilters, sort: linkSort?.id, dir: linkSort?.dir, page: linkPage, pageSize: linkPg.size }, dataVersion, tab === 'requests' && ministryArchiveView === 'table');
+  const [groups, setGroups] = useState<{ groups: { status: MinistryDispatchStatus; ministry: string; n: number }[]; ministries: string[] } | null>(null);
+  useEffect(() => {
+    if (tab !== 'requests' || ministryArchiveView !== 'folders') return;
+    let on = true; const t = window.setTimeout(() => { apiRequest<{ groups: { status: MinistryDispatchStatus; ministry: string; n: number }[]; ministries: string[] }>(`/api/lists/ministry-links?groups=1&q=${encodeURIComponent(linkFilters.q)}&ministry=${encodeURIComponent(linkFilters.ministry)}`).then((g) => { if (on) setGroups(g); }).catch(() => { if (on) setGroups({ groups: [], ministries: [] }); }); }, 250);
+    return () => { on = false; window.clearTimeout(t); };
+  }, [tab, ministryArchiveView, linkFilters.q, linkFilters.ministry, dataVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [facetsKeep, setFacetsKeep] = useState<DocFacets['facets']>();
+  useEffect(() => { if (docs.extra?.facets) setFacetsKeep(docs.extra.facets); }, [docs.extra]);
+  const [linkFacetsKeep, setLinkFacetsKeep] = useState<LinkFacets['facets']>();
+  useEffect(() => { if (links.extra?.facets) setLinkFacetsKeep(links.extra.facets); }, [links.extra]);
+  const availableMonths = facetsKeep?.months ?? [];
+  const availableMinistries = useMemo(() => Array.from(new Set<string>([...ministries.map((m) => m.name), ...(facetsKeep?.ministries ?? []), ...(linkFacetsKeep?.ministries ?? []), ...(groups?.ministries ?? [])])).sort(), [ministries, facetsKeep, linkFacetsKeep, groups]);
+  const docsTotalAll = facetsKeep?.all ?? 0;
+  const linksTotalAll = linkFacetsKeep?.all ?? groups?.groups.reduce((n, g) => n + g.n, 0) ?? 0;
+  const groupTotal = groups?.groups.reduce((n, g) => n + g.n, 0) ?? 0;
+  const dispatchStatusOrder: MinistryDispatchStatus[] = ['not_sent', 'waiting_reply', 'in_progress', 'completed', 'rejected', 'needs_info', 'deferred', 'needs_review'];
 
   if (!canView) {
     return (
@@ -365,19 +349,32 @@ export function ArchiveView({
     );
   }
 
-  const handleSelectRequest = (reqId: string) => {
-    const req = requests.find((r) => r.id === reqId);
-    if (!req) return;
-    setRequestNumber(req.requestNumber);
-    setRequestType(req.requestType);
-    setMinistryName(req.ministryName || 'عام');
-    setCitizenName(req.citizenName);
-    if (req.submissionDate && req.submissionDate.length >= 7) {
-      setMonthFolder(req.submissionDate.slice(0, 7));
+  const handleSelectRequest = async (reqId: string) => {
+    if (!reqId) return;
+    try {
+      const { request: req } = await apiRequest<{ request: RequestRecord }>(`/api/lists/requests/${reqId}`);
+      setRequestNumber(req.requestNumber);
+      setRequestType(req.requestType);
+      setMinistryName(req.ministryName || 'عام');
+      setCitizenName(req.citizenName);
+      if (req.submissionDate && req.submissionDate.length >= 7) setMonthFolder(req.submissionDate.slice(0, 7));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر تحميل بيانات الطلب.', 'error');
     }
   };
+  const searchRequests = async (q: string) => {
+    const r = await apiRequest<{ items: RequestRecord[]; total: number }>(`/api/lists/requests?q=${encodeURIComponent(q)}&pageSize=30`);
+    return { options: r.items.map((x) => ({ value: x.id, label: `${x.requestNumber} · ${x.citizenName} (${x.title})` })), total: r.total };
+  };
+  // the request behind the open follow-up (the WhatsApp message uses its details)
+  const [followRequest, setFollowRequest] = useState<RequestRecord | null>(null);
+  useEffect(() => {
+    setFollowRequest(null); if (!selectedMinistryLink) return; let on = true;
+    apiRequest<{ request: RequestRecord }>(`/api/lists/requests/${selectedMinistryLink.requestId}`).then((r) => { if (on) setFollowRequest(r.request); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [selectedMinistryLink?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openMinistryFollowUp = (link: MinistryRequestLink) => {
+  const openMinistryFollowUp = (link: FollowUp) => {
     setSelectedMinistryLink(link);
     setMinistryDispatchStatus(link.dispatchStatus);
     setMinistryOfficialResponse(link.officialResponse || '');
@@ -756,8 +753,10 @@ export function ArchiveView({
     }
   };
 
-  const handleExportArchiveExcel = () => {
-    const rows = filtered.map((d) => ({
+  const handleExportArchiveExcel = async () => {
+    const all = await fetchAllRows<ArchiveDocument>('/api/lists/archive-docs', { ...docFilters, sort: docSort?.id, dir: docSort?.dir }).catch(() => null);
+    if (!all) { showToast('تعذر تجهيز بيانات التصدير.', 'error'); return; }
+    const rows = all.map((d) => ({
       'اسم الملف': d.fileName,
       'الوزارة / الجهة': d.ministryName,
       'نوع الطلب': d.requestType,
@@ -774,16 +773,18 @@ export function ArchiveView({
     );
   };
 
-  const handleExportArchivePdf = () => {
+  const handleExportArchivePdf = async () => {
+    const all = await fetchAllRows<ArchiveDocument>('/api/lists/archive-docs', { ...docFilters, sort: docSort?.id, dir: docSort?.dir }).catch(() => null);
+    if (!all) { showToast('تعذر تجهيز بيانات التصدير.', 'error'); return; }
     exportTableToArabicPdf({
       title: 'فهرس الأرشيف الإلكتروني المنظم',
       subtitle: 'كشف المستندات المؤرشفة حسب الوزارة ونوع الطلب والشهر',
       summary: [
-        { label: 'إجمالي الملفات المعروضة', value: filtered.length },
-        { label: 'الوزارات', value: new Set(filtered.map((d) => d.ministryName)).size },
+        { label: 'إجمالي الملفات المعروضة', value: all.length },
+        { label: 'الوزارات', value: new Set(all.map((d) => d.ministryName)).size },
       ],
       columns: ['اسم الملف', 'الوزارة', 'نوع الطلب', 'الشهر', 'رقم الطلب', 'المواطن', 'الصيغة', 'التاريخ', 'المسار المحلي'],
-      rows: filtered.map((d) => [
+      rows: all.map((d) => [
         d.fileName,
         d.ministryName,
         d.requestType,
@@ -820,34 +821,34 @@ export function ArchiveView({
     }
   };
 
-  const ministryLinkColumns: Column<MinistryRequestLink>[] = [
+  const ministryLinkColumns: Column<FollowUp>[] = [
     {
-      id: 'no', header: 'رقم طلب الوزارة / الطلب الأصلي', label: 'رقم طلب الوزارة', sort: (x, y) => (x.ministryRequestNumber || '').localeCompare(y.ministryRequestNumber || ''), className: 'min-w-[190px] align-top',
+      id: 'no', header: 'رقم طلب الوزارة / الطلب الأصلي', label: 'رقم طلب الوزارة', sortKey: 'no', sort: (x, y) => (x.ministryRequestNumber || '').localeCompare(y.ministryRequestNumber || ''), className: 'min-w-[190px] align-top',
       cell: (link) => {
-        const parentRequest = requestById.get(link.requestId);
+        const parentRequest = link.request;
         return (<><p className="font-bold text-[#0F2C59]">{link.ministryRequestNumber}</p><p className="text-slate-500 mt-1">الطلب الأصلي: {parentRequest?.requestNumber || 'طلب غير متاح'}</p><p className="text-slate-700 mt-1">{parentRequest?.citizenName || '—'}</p><p className="text-slate-500 mt-1">{parentRequest?.title || ''}</p></>);
       },
     },
-    { id: 'ministry', header: 'الوزارة', sort: (x, y) => x.ministryName.localeCompare(y.ministryName, 'ar'), className: 'font-semibold text-slate-700 min-w-[140px] align-top', cell: (l) => l.ministryName },
+    { id: 'ministry', sortKey: 'ministry', header: 'الوزارة', sort: (x, y) => x.ministryName.localeCompare(y.ministryName, 'ar'), className: 'font-semibold text-slate-700 min-w-[140px] align-top', cell: (l) => l.ministryName },
     { id: 'dispatch', header: 'حالة الوزارة', className: 'min-w-[150px] align-top', cell: (l) => <span className="inline-flex rounded-md px-2 py-1 bg-slate-100 text-slate-700 font-semibold">{DISPATCH_STATUS_LABELS[l.dispatchStatus] || l.dispatchStatus}</span> },
-    { id: 'sent', header: 'تاريخ الإرسال', sort: (x, y) => String(x.sentAt ?? '').localeCompare(String(y.sentAt ?? '')), className: 'text-slate-600 min-w-[130px] align-top', cell: (l) => (l.sentAt ? formatDateTimeDMY(l.sentAt) : 'لم يُسجل إرسال') },
+    { id: 'sent', sortKey: 'sent', header: 'تاريخ الإرسال', sort: (x, y) => String(x.sentAt ?? '').localeCompare(String(y.sentAt ?? '')), className: 'text-slate-600 min-w-[130px] align-top', cell: (l) => (l.sentAt ? formatDateTimeDMY(l.sentAt) : 'لم يُسجل إرسال') },
     { id: 'resp', header: 'الرد الرسمي', className: 'text-slate-600 min-w-[200px] whitespace-pre-wrap align-top', cell: (l) => (<>{l.officialResponse || 'لا يوجد رد مسجل'}{l.replyAttachments?.length > 0 && <p className="text-[11px] text-[#0F2C59] mt-1">المرفقات: {l.replyAttachments.length}</p>}</>) },
     { id: 'note', header: 'ملاحظات المتابعة', className: 'text-slate-600 min-w-[180px] whitespace-pre-wrap align-top', cell: (l) => l.actionNote || '—' },
     ...(canUpdate ? [{
       id: 'action', header: 'الإجراء', className: 'min-w-[145px] align-top',
-      cell: (l: MinistryRequestLink) => (<button type="button" onClick={() => openMinistryFollowUp(l)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2C59] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#0A1E3D] cursor-pointer"><FileText className="w-3.5 h-3.5" />متابعة الوزارة</button>),
+      cell: (l: FollowUp) => (<button type="button" onClick={() => openMinistryFollowUp(l)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2C59] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#0A1E3D] cursor-pointer"><FileText className="w-3.5 h-3.5" />متابعة الوزارة</button>),
     }] : []),
   ];
 
   const archiveDocColumns: Column<ArchiveDocument>[] = [
-    { id: 'path', header: 'المسار الهرمي المحلي', label: 'المسار', sort: (x, y) => x.archivePath.localeCompare(y.archivePath, 'ar'), className: 'text-slate-600 max-w-[260px]', cell: (d) => (<span className="inline-flex items-center gap-1.5 text-[#0F2C59] font-semibold break-all"><FolderTree className="w-3.5 h-3.5 shrink-0" /><span>{d.archivePath}</span></span>) },
+    { id: 'path', sortKey: 'path', header: 'المسار الهرمي المحلي', label: 'المسار', sort: (x, y) => x.archivePath.localeCompare(y.archivePath, 'ar'), className: 'text-slate-600 max-w-[260px]', cell: (d) => (<span className="inline-flex items-center gap-1.5 text-[#0F2C59] font-semibold break-all"><FolderTree className="w-3.5 h-3.5 shrink-0" /><span>{d.archivePath}</span></span>) },
     {
-      id: 'file', header: 'اسم الملف', sort: (x, y) => x.fileName.localeCompare(y.fileName, 'ar'),
+      id: 'file', sortKey: 'file', header: 'اسم الملف', sort: (x, y) => x.fileName.localeCompare(y.fileName, 'ar'),
       cell: (d) => (<><p className="font-bold text-slate-900">{d.fileName}</p><p className="text-[11px] text-slate-500 mt-0.5">{SOURCE_LABELS[d.sourceType || 'manual']}{d.legacyBatchName ? ` · ${d.legacyBatchName}` : ''}{d.fileSize ? ` · ${formatBytesLabel(d.fileSize)}` : ''}</p></>),
     },
-    { id: 'ministry', header: 'الوزارة / النوع', label: 'الوزارة', sort: (x, y) => x.ministryName.localeCompare(y.ministryName, 'ar'), className: 'text-slate-600', cell: (d) => (<>{d.ministryName} · <span className="font-semibold">{d.requestType}</span></>) },
-    { id: 'month', header: 'الشهر', sort: (x, y) => x.monthFolder.localeCompare(y.monthFolder), className: 'font-mono-num text-slate-700', cell: (d) => d.monthFolder },
-    { id: 'date', header: 'تاريخ الأرشفة', sort: (x, y) => String(x.createdAt ?? '').localeCompare(String(y.createdAt ?? '')), className: 'font-mono-num text-slate-500', cell: (d) => formatDateTimeDMY(d.createdAt) },
+    { id: 'ministry', sortKey: 'ministry', header: 'الوزارة / النوع', label: 'الوزارة', sort: (x, y) => x.ministryName.localeCompare(y.ministryName, 'ar'), className: 'text-slate-600', cell: (d) => (<>{d.ministryName} · <span className="font-semibold">{d.requestType}</span></>) },
+    { id: 'month', sortKey: 'month', header: 'الشهر', sort: (x, y) => x.monthFolder.localeCompare(y.monthFolder), className: 'font-mono-num text-slate-700', cell: (d) => d.monthFolder },
+    { id: 'date', sortKey: 'date', header: 'تاريخ الأرشفة', sort: (x, y) => String(x.createdAt ?? '').localeCompare(String(y.createdAt ?? '')), className: 'font-mono-num text-slate-500', cell: (d) => formatDateTimeDMY(d.createdAt) },
     {
       id: 'actions', header: 'الإجراءات',
       cell: (d) => (
@@ -878,7 +879,7 @@ export function ArchiveView({
                 tab === 'records' ? 'bg-white text-[#0F2C59] shadow-sm' : 'text-slate-600'
               }`}
             >
-              قائمة المستندات ({archiveDocs.length})
+              قائمة المستندات ({docsTotalAll})
             </button>
             <button
               type="button"
@@ -896,14 +897,14 @@ export function ArchiveView({
                 tab === 'requests' ? 'bg-white text-[#0F2C59] shadow-sm' : 'text-slate-600'
               }`}
             >
-              طلبات الوزارات ({requestMinistries.length})
+              طلبات الوزارات ({linksTotalAll})
             </button>
           </div>
-          {filtered.length > 0 && (
+          {tab === 'records' && docs.total > 0 && (
             <>
               <button
                 type="button"
-                onClick={handleExportArchiveExcel}
+                onClick={() => void handleExportArchiveExcel()}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/20 cursor-pointer"
               >
                 <FileSpreadsheet className="w-4 h-4" />
@@ -911,7 +912,7 @@ export function ArchiveView({
               </button>
               <button
                 type="button"
-                onClick={handleExportArchivePdf}
+                onClick={() => void handleExportArchivePdf()}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer"
               >
                 <FileDown className="w-4 h-4" />
@@ -1022,7 +1023,15 @@ export function ArchiveView({
             <p className="text-xs text-slate-500 mt-1">
               كل سطر يمثل ارتباطًا مستقلًا بين طلب ووزارة، مع الاحتفاظ بسجل الطلب الأصلي دون تكراره.
             </p>
-            <div className="mt-3 max-w-sm">
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+              <div>
+                <label htmlFor="archive-links-search" className="block text-xs font-semibold text-slate-600 mb-1.5">بحث في طلبات الوزارات</label>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                  <input id="archive-links-search" aria-label="بحث في طلبات الوزارات" type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="رقم الطلب، المواطن، الوزارة، الرد..." className="w-full rounded-lg border border-slate-300 pr-9 pl-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none" />
+                </div>
+              </div>
+              <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                 تصفية حسب الوزارة
               </label>
@@ -1038,6 +1047,7 @@ export function ArchiveView({
                   </option>
                 ))}
               </select>
+              </div>
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -1068,30 +1078,20 @@ export function ArchiveView({
               </button>
             </div>
           </div>
-          {loading ? (
-            <div className="p-8 text-center text-xs text-slate-500">جارٍ تحميل طلبات الوزارات...</div>
-          ) : ministryArchiveView === 'folders' ? (
+          {ministryArchiveView === 'folders' ? (
             <div className="p-4 space-y-3">
-              {filteredMinistryRequests.length === 0 ? (
+              {groups === null ? (
+                <div className="space-y-2" role="status" aria-label="جارٍ التحميل">{[1, 2, 3].map((i) => <div key={i} className="h-12 rounded-lg bg-slate-100 animate-pulse" />)}</div>
+              ) : groupTotal === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500">
                   لا توجد طلبات وزارات مطابقة للبحث أو التصفية الحالية.
                 </div>
               ) : (
                 dispatchStatusOrder.map((status) => {
-                  const ministryGroups = groupedMinistryRequests[status] || {};
-                  const ministryEntries = Object.entries(ministryGroups).sort(
-                    ([nameA], [nameB]) => nameA.localeCompare(nameB, 'ar')
-                  );
-                  const statusCount = ministryEntries.reduce(
-                    (total, [, links]) => total + links.length,
-                    0
-                  );
-
+                  const ministryEntries = groups.groups.filter((g) => g.status === status).sort((x, y) => x.ministry.localeCompare(y.ministry, 'ar'));
+                  const statusCount = ministryEntries.reduce((total, g) => total + g.n, 0);
                   return (
-                    <details
-                      key={status}
-                      className="rounded-xl border border-slate-200 bg-white overflow-hidden"
-                    >
+                    <details key={status} className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                       <summary className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 list-none">
                         <span className="flex items-center gap-2 text-sm font-bold text-[#0F2C59]">
                           <FolderOpen className="w-5 h-5 text-[#C5A253]" />
@@ -1101,102 +1101,12 @@ export function ArchiveView({
                           {statusCount} طلب
                         </span>
                       </summary>
-
                       <div className="border-t border-slate-100 p-3 space-y-2">
                         {ministryEntries.length === 0 ? (
-                          <p className="px-3 py-4 text-xs text-slate-400">
-                            لا توجد طلبات في هذه الحالة حاليًا.
-                          </p>
+                          <p className="px-3 py-4 text-xs text-slate-400">لا توجد طلبات في هذه الحالة حاليًا.</p>
                         ) : (
-                          ministryEntries.map(([ministry, links]) => (
-                            <details
-                              key={`${status}-${ministry}`}
-                              className="rounded-lg border border-slate-200 bg-slate-50"
-                            >
-                              <summary className="flex items-center justify-between gap-3 px-3 py-3 cursor-pointer hover:bg-slate-100 list-none">
-                                <span className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                                  <FolderOpen className="w-4 h-4 text-[#C5A253]" />
-                                  {ministry}
-                                </span>
-                                <span className="text-[11px] font-semibold text-slate-500">
-                                  {links.length} طلب
-                                </span>
-                              </summary>
-
-                              <div className="border-t border-slate-200 p-3 space-y-3">
-                                {links.map((link) => {
-                                  const parentRequest = requests.find(
-                                    (item) => item.id === link.requestId
-                                  );
-
-                                  return (
-                                    <div
-                                      key={link.id}
-                                      className="rounded-lg border border-slate-200 bg-white p-3"
-                                    >
-                                      <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div className="min-w-0 space-y-1">
-                                          <p className="text-xs font-bold text-[#0F2C59]">
-                                            رقم طلب الوزارة: {link.ministryRequestNumber || 'غير محدد'}
-                                          </p>
-                                          <p className="text-xs text-slate-600">
-                                            الطلب الأصلي: {parentRequest?.requestNumber || 'طلب غير متاح'}
-                                          </p>
-                                          <p className="text-xs text-slate-700">
-                                            المواطن: {parentRequest?.citizenName || '—'}
-                                          </p>
-                                          {parentRequest?.title && (
-                                            <p className="text-xs text-slate-500">
-                                              {parentRequest.title}
-                                            </p>
-                                          )}
-                                        </div>
-
-                                        {canUpdate && (
-                                          <button
-                                            type="button"
-                                            onClick={() => openMinistryFollowUp(link)}
-                                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2C59] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#0A1E3D] cursor-pointer whitespace-nowrap"
-                                          >
-                                            <FileText className="w-3.5 h-3.5" />
-                                            متابعة الوزارة
-                                          </button>
-                                        )}
-                                      </div>
-
-                                      <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                                        <div className="rounded-md bg-slate-50 p-2">
-                                          <span className="font-semibold text-slate-500">تاريخ الإرسال:</span>
-                                          <span className="mr-1 text-slate-700">
-                                            {link.sentAt ? formatDateTimeDMY(link.sentAt) : 'لم يُسجل إرسال'}
-                                          </span>
-                                        </div>
-                                        <div className="rounded-md bg-slate-50 p-2">
-                                          <span className="font-semibold text-slate-500">مرفقات الرد:</span>
-                                          <span className="mr-1 text-slate-700">
-                                            {link.replyAttachments?.length || 0}
-                                          </span>
-                                        </div>
-                                      </div>
-
-                                      {link.officialResponse && (
-                                        <div className="mt-2 rounded-md bg-slate-50 p-2 text-xs whitespace-pre-wrap">
-                                          <span className="font-bold text-slate-600">الرد الرسمي: </span>
-                                          <span className="text-slate-700">{link.officialResponse}</span>
-                                        </div>
-                                      )}
-
-                                      {link.actionNote && (
-                                        <div className="mt-2 rounded-md bg-slate-50 p-2 text-xs whitespace-pre-wrap">
-                                          <span className="font-bold text-slate-600">ملاحظات المتابعة: </span>
-                                          <span className="text-slate-700">{link.actionNote}</span>
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </details>
+                          ministryEntries.map((g) => (
+                            <FollowUpFolder key={`${status}-${g.ministry}`} status={status} ministry={g.ministry} count={g.n} q={linkFilters.q} canUpdate={canUpdate} version={dataVersion} onOpen={openMinistryFollowUp} />
                           ))
                         )}
                       </div>
@@ -1205,7 +1115,7 @@ export function ArchiveView({
                 })
               )}
             </div>
-          ) : filteredMinistryRequests.length === 0 ? (
+          ) : links.total === 0 && !links.loading ? (
             <div className="p-12 text-center">
               <Archive className="w-8 h-8 text-slate-300 mx-auto mb-3" />
               <h3 className="text-sm font-bold text-slate-800">لا توجد طلبات وزارات مطابقة</h3>
@@ -1214,13 +1124,14 @@ export function ArchiveView({
               </p>
             </div>
           ) : (
-            <DataTable<MinistryRequestLink>
+            <DataTable<FollowUp>
               testId="archive-ministry-table"
               caption="طلبات الوزارات ومتابعتها"
-              rows={filteredMinistryRequests}
+              rows={links.items}
               columns={ministryLinkColumns}
               rowKey={(l) => l.id}
-              resetKey={`${deferredQuery}|${ministryFilter}`}
+              resetKey={linkKey}
+              remote={{ total: links.total, page: linkPage, pageSize: linkPg.size, sort: linkSort, busy: links.loading, onPage: (p) => setLinkPg({ page: p, size: linkPg.size, key: linkKey }), onPageSize: (n) => setLinkPg({ page: 1, size: n, key: linkKey }), onSort: setLinkSort }}
             />
           )}
         </div>
@@ -1230,7 +1141,7 @@ export function ArchiveView({
             <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg w-fit max-w-full overflow-x-auto">
               {(
                 [
-                  ['الكل', `الكل (${archiveDocs.length})`],
+                  ['الكل', `الكل (${docsTotalAll})`],
                   ['handwritten_request', 'طلبات خط اليد'],
                   ['ministry_reply', 'ردود الوزارات'],
                   ['legacy_import', 'الأرشيف القديم'],
@@ -1302,30 +1213,31 @@ export function ArchiveView({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            {loading ? (
+            {docs.loading && docs.items.length === 0 && docs.total === 0 ? (
               <div className="p-8 space-y-3">
                 {[1, 2, 3].map((i) => (
                   <div key={i} className="h-10 bg-slate-100 rounded animate-pulse" />
                 ))}
               </div>
-            ) : filtered.length === 0 ? (
+            ) : docs.total === 0 && !docs.loading ? (
               <div className="p-12 text-center">
                 <div className="w-14 h-14 rounded-full bg-[#0F2C59]/10 text-[#0F2C59] flex items-center justify-center mx-auto mb-4">
                   <Archive className="w-7 h-7" />
                 </div>
-                <h3 className="text-base font-bold text-slate-900 mb-1.5">الأرشيف فارغ حالياً</h3>
+                <h3 className="text-base font-bold text-slate-900 mb-1.5">{docsTotalAll === 0 ? 'الأرشيف فارغ حالياً' : 'لا توجد مستندات مطابقة'}</h3>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  عند رفع الملفات أو أرشفة الخطابات، سيتم حفظها تلقائياً داخل مجلد الوزارة ← مجلد نوع الطلب ← مجلد الشهر لسهولة جلبها لاحقاً.
+                  {docsTotalAll === 0 ? 'عند رفع الملفات أو أرشفة الخطابات، سيتم حفظها تلقائياً داخل مجلد الوزارة ← مجلد نوع الطلب ← مجلد الشهر.' : 'غيّر البحث أو المرشحات.'}
                 </p>
               </div>
             ) : (
               <DataTable<ArchiveDocument>
                 testId="archive-docs-table"
                 caption="مستندات الأرشيف التقليدي"
-                rows={filtered}
+                rows={docs.items}
                 columns={archiveDocColumns}
                 rowKey={(d) => d.id}
-                resetKey={`${deferredQuery}|${sourceFilter}|${typeFilter}|${ministryFilter}|${monthFilter}`}
+                resetKey={docKey}
+                remote={{ total: docs.total, page: docPage, pageSize: docPg.size, sort: docSort, busy: docs.loading, onPage: (p) => setDocPg({ page: p, size: docPg.size, key: docKey }), onPageSize: (n) => setDocPg({ page: 1, size: n, key: docKey }), onSort: setDocSort }}
               />
             )}
           </div>
@@ -1347,7 +1259,7 @@ export function ArchiveView({
                     ministryId={selectedMinistryLink.ministryId}
                     ministryName={selectedMinistryLink.ministryName}
                     link={selectedMinistryLink}
-                    request={requests.find((r) => r.id === selectedMinistryLink.requestId) || null}
+                    request={followRequest}
                     context="متابعة الصادر والوارد"
                     label="واتساب الوزارة"
                   />
@@ -1374,7 +1286,7 @@ export function ArchiveView({
               <div>
                 <p className="text-[11px] text-slate-500">رقم الطلب الأصلي</p>
                 <p className="text-sm font-semibold text-slate-800 font-mono-num">
-                  {requests.find((r) => r.id === selectedMinistryLink.requestId)?.requestNumber || 'غير متاح'}
+                  {selectedMinistryLink.request?.requestNumber || 'غير متاح'}
                 </p>
               </div>
               <div className="sm:col-span-2">
@@ -1386,7 +1298,7 @@ export function ArchiveView({
               <div className="sm:col-span-2">
                 <p className="text-[11px] text-slate-500">المواطن / صاحب الطلب</p>
                 <p className="text-xs text-slate-700">
-                  {requests.find((r) => r.id === selectedMinistryLink.requestId)?.citizenName || '—'}
+                  {selectedMinistryLink.request?.citizenName || '—'}
                 </p>
               </div>
             </div>
@@ -1512,20 +1424,10 @@ export function ArchiveView({
               </button>
             </div>
             <form onSubmit={handleUploadSubmit} className="space-y-4">
-              {requests.length > 0 && (
+              {hasPermission('requests.view') && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">ربط بطلب حالي (اختياري)</label>
-                  <select
-                    onChange={(e) => handleSelectRequest(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="">-- اختر طلباً لملء البيانات تلقائياً --</option>
-                    {requests.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.requestNumber} · {r.citizenName} ({r.title})
-                      </option>
-                    ))}
-                  </select>
+                  <Combobox value="" search={searchRequests} onChange={(v) => void handleSelectRequest(v)} placeholder="اكتب رقم الطلب أو اسم المواطن لملء البيانات تلقائياً" />
                 </div>
               )}
 

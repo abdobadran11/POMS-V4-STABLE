@@ -10,10 +10,11 @@ async function api(method, p, body, token) { const h = { 'X-Requested-With': 'XM
 const login = async (u, p) => (await api('POST', '/api/auth/login', { username: u, password: p })).data?.token;
 const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
 const A = await login(USER, PASS); const q = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-const pw = () => crypto.randomBytes(8).toString('hex'); const P = { ls_viewer: pw(), ls_reqonly: pw(), ls_nobody: pw() };
+const pw = () => crypto.randomBytes(8).toString('hex'); const P = { ls_viewer: pw(), ls_reqonly: pw(), ls_nobody: pw(), ls_arch: pw() };
 const mkU = async (u, perms) => { const r = await api('POST', '/api/employees', { username: u, password: P[u], fullName: `موظف ${u}`, jobTitle: 'موظف', department: 'عام', role: 'employee', permissions: perms, status: 'active' }, A); if (r.status !== 200) throw new Error(JSON.stringify(r.data)); return login(u, P[u]); };
 const viewer = await mkU('ls_viewer', ['citizens.view', 'requests.view', 'ministries.view']); const reqonly = await mkU('ls_reqonly', ['requests.view']); const nobody = await mkU('ls_nobody', ['archive.view']);
 
+for (const t of ['archive_docs', 'requests', 'citizens']) await pg.query(`DELETE FROM ${t} WHERE id LIKE 'lst-%'`); // leftovers of an interrupted run
 // ---- data: a few records through the API (links, history), many through SQL
 const mk = async (name, code) => (await api('POST', '/api/ministries', { name, code }, A)).data.ministry;
 const mA = await mk('وزارة اختبار القوائم أ', 'LST-A'); const mB = await mk('وزارة اختبار القوائم ب', 'LST-B');
@@ -22,11 +23,11 @@ const cx = await cit('مواطن قوائم رابط', '29501010101019');
 const rLink = (await api('POST', '/api/requests', { citizenId: cx.id, ministryIds: [mA.id, mB.id], title: 'طلب مرتبط بجهتين', description: 'اختبار الربط', requestType: 'علاج', priority: 'عادي', direction: 'وارد' }, A)).data.request;
 check('setup: a request linked to two ministries exists', rLink?.id && mA?.id && mB?.id, rLink);
 await pg.query(`INSERT INTO citizens (id, seq_number, registration_number, full_name, age, national_id, phone, whatsapp, governorate, center, village, detailed_address, review_status, registration_source, registered_by_uid, registered_by_name, version, created_at, updated_at)
-  SELECT 'lst-c-' || g, 700000 + g, 'LST-' || g, CASE WHEN g = 7 THEN 'خصم 100% كامل' WHEN g = 8 THEN 'تحت_خط سفلي' WHEN g = 9 THEN 'مسار\\عكسي' ELSE 'مواطن قائمة ' || g END, 20 + g % 50, lpad((8000000 + g)::text, 14, '3'), '012' || lpad(g::text, 8, '0'), '', (ARRAY['القاهرة','الجيزة','أسيوط'])[1 + g % 3], 'مركز', '', 'عنوان', CASE WHEN g % 10 = 0 THEN 'بانتظار المراجعة' ELSE 'معتمد' END, 'staff', 'lst', 'lst', 1, now() - (g || ' minutes')::interval, now() FROM generate_series(1, 120) g`);
+  SELECT 'lst-c-' || g, 70000 + g, 'LST-' || g, CASE WHEN g = 7 THEN 'خصم 100% كامل' WHEN g = 8 THEN 'تحت_خط سفلي' WHEN g = 9 THEN 'مسار\\عكسي' ELSE 'مواطن قائمة ' || g END, 20 + g % 50, lpad((8000000 + g)::text, 14, '3'), '012' || lpad(g::text, 8, '0'), '', (ARRAY['القاهرة','الجيزة','أسيوط'])[1 + g % 3], 'مركز', '', 'عنوان', CASE WHEN g % 10 = 0 THEN 'بانتظار المراجعة' ELSE 'معتمد' END, 'staff', 'lst', 'lst', 1, now() - (g || ' minutes')::interval, now() FROM generate_series(1, 120) g`);
 await pg.query(`INSERT INTO requests (id, request_number, direction, request_type, title, description, citizen_id, citizen_name, citizen_national_id, citizen_phone, ministry_id, ministry_name, status, priority, created_by_uid, created_by_name, submission_date, created_at, updated_at, version)
   SELECT 'lst-r-' || g, 'LST-REQ-' || g, CASE WHEN g % 3 = 0 THEN 'صادر' ELSE 'وارد' END, 'طلب', 'طلب قائمة رقم ' || g, 'وصف ' || g, 'lst-c-' || (1 + g % 120), 'مواطن قائمة ' || (1 + g % 120), lpad((8000000 + 1 + g % 120)::text, 14, '3'), '012' || lpad((1 + g % 120)::text, 8, '0'), $1, 'وزارة اختبار القوائم أ', CASE WHEN g % 4 = 0 THEN 'منتهي' ELSE 'جديد' END, 'عادي', 'lst', 'lst', '2026-01-01', now() - (g || ' minutes')::interval, now(), 1 FROM generate_series(1, 90) g`, [mA.id]);
 await pg.query(`INSERT INTO citizens (id, seq_number, registration_number, full_name, age, national_id, phone, whatsapp, governorate, center, village, detailed_address, review_status, registration_source, registered_by_uid, registered_by_name, version, created_at, updated_at)
-  SELECT 'lst-c-s' || n, 800000 + n, 'LSTS-' || n, nm, 30, lpad((7000000 + n)::text, 14, '4'), '013' || lpad(n::text, 8, '0'), '', 'القاهرة', 'مركز', '', 'عنوان', 'معتمد', 'staff', 'lst', 'lst', 1, now(), now() FROM unnest(ARRAY['أيمن سورت','ابراهيم سورت','إسلام سورت','بسمة سورت']) WITH ORDINALITY AS t(nm, n)`);
+  SELECT 'lst-c-s' || n, 80000 + n, 'LSTS-' || n, nm, 30, lpad((7000000 + n)::text, 14, '4'), '013' || lpad(n::text, 8, '0'), '', 'القاهرة', 'مركز', '', 'عنوان', 'معتمد', 'staff', 'lst', 'lst', 1, now(), now() FROM unnest(ARRAY['أيمن سورت','ابراهيم سورت','إسلام سورت','بسمة سورت']) WITH ORDINALITY AS t(nm, n)`);
 const N = { cit: Number((await sql(`SELECT count(*) n FROM citizens`))[0].n), req: Number((await sql(`SELECT count(*) n FROM requests`))[0].n), lstCit: 121 };
 
 // ---- unauthenticated / permissions
@@ -92,6 +93,34 @@ r = await L(`/api/lists/lookup/citizens?${q({ q: 'خصم', limit: 5 })}`); check
 const dash = await api('GET', '/api/lists/dashboard/role', undefined, A); check('role dashboard summary: totals equal SQL totals (not page sizes)', dash.status === 200 && dash.data.citizens?.total === N.cit && dash.data.requests?.total === N.req && dash.data.citizens?.pendingReview === pend, dash.data && [dash.data.citizens, dash.data.requests]);
 check('role dashboard carries no letter bodies', !JSON.stringify(dash.data).includes('"renderedContent":"'));
 
+// ---- classic archive index + ministry follow-ups (phase 4)
+await pg.query(`INSERT INTO archive_docs (id, archive_path, rel_file_path, month_folder, request_type, ministry_id, ministry_name, request_id, request_number, citizen_id, citizen_name, file_name, file_format, mime_type, file_size, uploaded_by_uid, uploaded_by_name, notes, source_type, created_at)
+  SELECT 'lst-a-' || g, 'أرشيف/قائمة/' || (CASE WHEN g % 2 = 0 THEN '2026-01' ELSE '2026-02' END), 'lst/' || g || '.pdf', CASE WHEN g % 2 = 0 THEN '2026-01' ELSE '2026-02' END, 'طلب', '', CASE WHEN g % 3 = 0 THEN 'وزارة اختبار القوائم أ' ELSE 'وزارة اختبار القوائم ب' END, '', 'LST-AR-' || g, '', '', 'مستند قائمة ' || g || CASE WHEN g = 7 THEN ' 100% جاهز' ELSE '' END, 'pdf', 'application/pdf', g * 10, 'u', 'u', '', CASE WHEN g % 5 = 0 THEN 'legacy_import' ELSE 'manual' END, now() - (g || ' minutes')::interval FROM generate_series(1, 60) g`);
+check('archive-docs: no token → 401; without archive.view → 403', (await api('GET', '/api/lists/archive-docs')).status === 401 && (await api('GET', '/api/lists/archive-docs', undefined, reqonly)).status === 403 && (await api('GET', '/api/lists/archive-docs', undefined, viewer)).status === 403);
+const archU = await mkU('ls_arch', ['archive.view']); const ad = async (o, t = A) => (await api('GET', `/api/lists/archive-docs?${q(o)}`, undefined, t)).data;
+check('archive-docs: allowed with archive.view', (await api('GET', '/api/lists/archive-docs', undefined, archU)).status === 200);
+r = await ad({ q: 'مستند قائمة', pageSize: 25 }); check(`archive-docs: search total ${r.total} = 60, 25 rows, facets for the filter menus`, r.total === 60 && r.items.length === 25 && r.facets.months.includes('2026-01') && r.facets.all >= 60 && r.facets.sourceCounts.manual >= 1, [r.total, r.facets]);
+r = await ad({ q: 'مستند قائمة', month: '2026-01', pageSize: 100 }); check('archive-docs: month filter = 30', r.total === 30 && r.items.every((x) => x.monthFolder === '2026-01'), r.total);
+r = await ad({ q: 'مستند قائمة', source: 'legacy_import', pageSize: 100 }); check('archive-docs: source filter = 12 (legacy)', r.total === 12);
+r = await ad({ q: 'مستند قائمة', source: 'manual', pageSize: 100 }); check('archive-docs: "manual" source counts rows with the default source = 48', r.total === 48, r.total);
+r = await ad({ q: 'مستند قائمة', ministry: 'وزارة اختبار القوائم أ', pageSize: 100 }); check('archive-docs: ministry filter = 20', r.total === 20);
+r = await ad({ q: 'LST-AR-4', pageSize: 100 }); check('archive-docs: search by request number', r.total === 11, r.total);
+r = await ad({ q: '%' }); check('archive-docs: "%" matches only a literal percent sign', r.total === 1, r.total);
+r = await ad({ q: "'; DROP TABLE archive_docs; --" }); check('archive-docs: SQL text is inert', r.total === 0 && Number((await sql(`SELECT count(*) n FROM archive_docs WHERE id LIKE 'lst-a-%'`))[0].n) === 60);
+r = await ad({ q: 'مستند قائمة', sort: 'size', dir: 'desc', pageSize: 5 }); check('archive-docs: sort by size descending runs in the database', r.items.map((x) => x.fileSize).join() === '600,590,580,570,560', r.items.map((x) => x.fileSize));
+r = await ad({ q: 'مستند قائمة', ids: 1 }); check('archive-docs: ids=1 returns every matching id', r.ids.length === 60); r = await ad({ q: 'مستند قائمة', all: 1 }); check('archive-docs: all=1 returns every matching row (export)', r.items.length === 60);
+check('archive-docs: rows carry no file bytes', !Object.keys((await ad({ pageSize: 5 })).items[0]).some((k) => /dataurl|base64|content/i.test(k)));
+const a1 = Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n); await ad({ pageSize: 5 }); check('archive-docs: listing writes no audit rows', Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n) === a1);
+const ml = async (o, t = A) => (await api('GET', `/api/lists/ministry-links?${q(o)}`, undefined, t)).data;
+check('ministry-links: 401 without a token, 403 without requests.view', (await api('GET', '/api/lists/ministry-links')).status === 401 && (await api('GET', '/api/lists/ministry-links', undefined, nobody)).status === 403 && (await api('GET', '/api/lists/ministry-links', undefined, reqonly)).status === 200);
+const NLk = Number((await sql(`SELECT count(*) n FROM request_ministries`))[0].n); r = await ml({ pageSize: 50 }); check(`ministry-links: total ${r.total} = SQL ${NLk}; facets.all and ministry names`, r.total === NLk && r.facets.all === NLk && r.facets.ministries.includes('وزارة اختبار القوائم أ'), [r.total, NLk]);
+r = await ml({ ministry: 'وزارة اختبار القوائم ب' }); check('ministry-links: ministry filter + joined request fields', r.total === 1 && r.items[0].request.requestNumber === rLink.requestNumber && r.items[0].request.citizenName === 'مواطن قوائم رابط', r.items?.[0]?.request);
+r = await ml({ q: 'مواطن قوائم رابط' }); check('ministry-links: search reaches the citizen name of the request', r.total === 2, r.total);
+r = await ml({ groups: 1 }); check('ministry-links: groups=1 counts per status and ministry', Array.isArray(r.groups) && r.groups.reduce((n, g) => n + g.n, 0) === NLk && r.groups.some((g) => g.status === 'not_sent'), r.groups);
+r = await ml({ status: 'not_sent', ministry: 'وزارة اختبار القوائم أ', pageSize: 100 }); check('ministry-links: status + ministry rows of one folder', r.items.length >= 1 && r.items.every((x) => x.dispatchStatus === 'not_sent'));
+r = await ml({ q: "x' OR 1=1 --" }); check('ministry-links: SQL text is inert', r.total === 0);
+check('ministry-links: reply attachments carry no storage path', !JSON.stringify((await ml({ pageSize: 50 })).items).includes('relFilePath'));
+
 // ---- /api/data scopes (old answer kept for compatibility)
 const full = (await api('GET', '/api/data', undefined, A)).data; check('/api/data without scope still answers with everything (compatibility)', Array.isArray(full.citizens) && full.citizens.length === N.cit && Array.isArray(full.requests) && full.requests.length === N.req && Array.isArray(full.ministries));
 const core = (await api('GET', '/api/data?scope=core', undefined, A)).data; check('scope=core carries reference data only (no citizens/requests/archive/audit)', Array.isArray(core.ministries) && !('citizens' in core) && !('requests' in core) && !('archiveDocs' in core) && !('auditLogs' in core) && !('printedDocs' in core), Object.keys(core));
@@ -109,5 +138,5 @@ await cit('مواطن قوائم تدقيق', '29601010101018'); check('creating
 const after = await L(`/api/lists/citizens?${q({ q: 'قوائم تدقيق' })}`); check('a newly added citizen shows up in the server list immediately', after.total === 1);
 const newId = after.items[0].id; await api('DELETE', `/api/citizens/${newId}`, undefined, A); check('a deleted citizen leaves the list', (await L(`/api/lists/citizens?${q({ q: 'قوائم تدقيق' })}`)).total === 0);
 
-await pg.query(`DELETE FROM requests WHERE id LIKE 'lst-r-%'`); await pg.query(`DELETE FROM citizens WHERE id LIKE 'lst-c-%'`); await pg.end();
+await pg.query(`DELETE FROM archive_docs WHERE id LIKE 'lst-a-%'`); await pg.query(`DELETE FROM requests WHERE id LIKE 'lst-r-%'`); await pg.query(`DELETE FROM citizens WHERE id LIKE 'lst-c-%'`); await pg.end();
 const ok = results.filter(Boolean).length; console.log(`\n${ok}/${results.length} passed`); process.exit(ok === results.length ? 0 : 1);
