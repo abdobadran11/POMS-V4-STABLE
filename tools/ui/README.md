@@ -6,9 +6,10 @@ Everything here runs against a **separate synthetic database** (`poms_ui_preview
 |---|---|
 | `preview-run.sh [port] [development\|production]` | Starts this worktree on the synthetic DB (default 3110, dev server with HMR). `production` serves the built `dist/` for load-speed measurements. Raises the login rate limit (`POMS_LOGIN_RATE_MAX`) for these preview servers only. |
 | `seed-synthetic.mjs <url> [citizens] [requests]` | Creates test accounts (credentials generated at run time → `~/POMS-Dev/ui-preview/credentials.txt`, mode 600), the official ministries list, made-up citizens/requests and a few synthetic PDFs. Refuses non-local URLs and port 3000. |
-| `capture.mjs <url> <dir> [label]` | Chrome (Playwright) screenshots of every screen: 23 views × desktop/mobile × light/dark = 92–96 PNG + `index.html` + `report.json` (console errors, external requests, 4xx, horizontal scroll). |
+| `capture.mjs <url> <dir> [label]` | Chrome (Playwright) screenshots of every screen (`CAPTURE_EXTRA=1` adds the phase-1 states): 23 views × desktop/mobile × light/dark = 92–96 PNG + `index.html` + `report.json` (console errors, external requests, 4xx, horizontal scroll). |
+| `pairs.mjs <before> <after> <out.html> [regex]` | Side-by-side before/after page from two capture folders. |
 | `compare.mjs <before> <after> [out.json]` | Pixel comparison of two capture folders; writes diff images. |
-| `measure.mjs <url> <out.json> [label] [runs] [cpu]` | Cold-load timings (FCP/LCP/DCL/long-task time/JS bytes/heap) with a 4× CPU throttle and no cache, median of N runs. |
+| `measure.mjs <url> <out.json> [label] [runs] [cpu]` | Cold-load timings (FCP/LCP/DCL/long-task time/JS bytes/heap) with a 4× CPU throttle and no cache, median of N runs. `MEASURE_NET=wifi` (10 Mbit/s, 40 ms) or `slow` adds network emulation. |
 
 Typical run:
 
