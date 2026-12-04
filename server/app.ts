@@ -11,6 +11,8 @@ import { registerSystemRoutes } from './system/routes.ts';
 import { bindSession, enforceSession, idempotency, loginGate, logLogin, originOf, remoteGuard } from './system/security.ts';
 import { versionInfo } from './system/version.ts';
 import { compressJsonResponses } from './staticCompress.ts';
+import { sanitizeAttachmentForClient, sanitizeRequestForClient } from './sanitize.ts';
+import { registerListRoutes } from './lists.ts';
 import { registerC360Routes } from './c360/routes.ts';
 import { registerDirectoryRoutes } from './directory/routes.ts';
 import { registerHealthRoutes } from './directory/health.ts';
@@ -336,20 +338,6 @@ function sanitizeDirectoryEmployee(emp: ActiveEmployee) {
     completedRequestsCount: 0,
     createdAt: emp.createdAt,
     updatedAt: emp.updatedAt,
-  };
-}
-
-function sanitizeAttachmentForClient(att: unknown) {
-  if (!att || typeof att !== 'object') return att;
-  const { relFilePath: _ignored, ...safe } = att as Record<string, unknown>;
-  return safe;
-}
-
-function sanitizeRequestForClient(reqItem: ReturnType<typeof mapRequestRow>) {
-  return {
-    ...reqItem,
-    handwrittenAttachments: (reqItem.handwrittenAttachments || []).map(sanitizeAttachmentForClient),
-    ministryReplyAttachments: (reqItem.ministryReplyAttachments || []).map(sanitizeAttachmentForClient),
   };
 }
 
@@ -1609,6 +1597,11 @@ export function createPomsApp() {
       const canViewAudit = emp.role === 'super_admin' || hasPermission(emp, 'settings.manage');
       const canViewWa = hasPermission(emp, 'whatsapp.view');
       const canOpenWa = canViewWa && hasPermission(emp, 'whatsapp.open');
+      // ?scope=core → everything except the big lists (what the app loads at sign-in); ?scope=heavy&keys=a,b → only those big lists; no scope → all of it (old behaviour, kept for compatibility)
+      const scope = req.query.scope === 'core' || req.query.scope === 'heavy' ? String(req.query.scope) : 'all';
+      const keySet = new Set(String(req.query.keys ?? '').split(',').map((k) => k.trim()).filter(Boolean));
+      const HEAVY_KEYS = ['citizens', 'requests', 'requestHistory', 'requestMinistries', 'archiveDocs', 'auditLogs', 'printedDocs', 'trashItems', 'storageStats'];
+      const want = (k: string) => (scope === 'all' ? true : scope === 'core' ? !HEAVY_KEYS.includes(k) : keySet.has(k));
       const canManageWaGroups =
         canViewWa &&
         (hasPermission(emp, 'whatsapp.create') ||
@@ -1634,38 +1627,44 @@ export function createPomsApp() {
         waGroupRows,
         waTemplateRows,
       ] = await Promise.all([
-        hasPermission(emp, 'citizens.view') ? db.select().from(citizens).orderBy(desc(citizens.createdAt)) : [],
-        hasPermission(emp, 'requests.view') ? db.select().from(requests).orderBy(desc(requests.createdAt)) : [],
-        hasPermission(emp, 'requests.view')
+        want('citizens') && hasPermission(emp, 'citizens.view') ? db.select().from(citizens).orderBy(desc(citizens.createdAt)) : [],
+        want('requests') && hasPermission(emp, 'requests.view') ? db.select().from(requests).orderBy(desc(requests.createdAt)) : [],
+        want('requestHistory') && hasPermission(emp, 'requests.view')
           ? db.select().from(requestHistory).orderBy(desc(requestHistory.createdAt))
           : [],
-        hasPermission(emp, 'requests.view')
+        want('requestMinistries') && hasPermission(emp, 'requests.view')
           ? db.select().from(requestMinistries).orderBy(desc(requestMinistries.createdAt))
           : [],
-        hasPermission(emp, 'ministries.view') ? db.select().from(ministries) : [],
-        db.select().from(employees),
-        db.select().from(secretariats),
-        hasPermission(emp, 'archive.view') ? db.select().from(archiveDocs).orderBy(desc(archiveDocs.createdAt)) : [],
-        db.select().from(letterTemplates).orderBy(desc(letterTemplates.createdAt)),
-        db.select().from(printedDocs).orderBy(desc(printedDocs.createdAt)),
-        db
+        want('ministries') && hasPermission(emp, 'ministries.view') ? db.select().from(ministries) : [],
+        want('employees') ? db.select().from(employees) : [],
+        want('secretariats') ? db.select().from(secretariats) : [],
+        want('archiveDocs') && hasPermission(emp, 'archive.view') ? db.select().from(archiveDocs).orderBy(desc(archiveDocs.createdAt)) : [],
+        want('letterTemplates') ? db.select().from(letterTemplates).orderBy(desc(letterTemplates.createdAt)) : [],
+        want('printedDocs') ? db.select().from(printedDocs).orderBy(desc(printedDocs.createdAt)) : [],
+        !want('notifications')
+          ? []
+          : db
           .select()
           .from(notifications)
           .where(eq(notifications.recipientUid, emp.uid))
           .orderBy(desc(notifications.createdAt))
           .limit(300),
-        emp.role === 'super_admin' || hasPermission(emp, 'trash.restore')
+        want('trashItems') && (emp.role === 'super_admin' || hasPermission(emp, 'trash.restore'))
           ? db.select().from(trashItems).orderBy(desc(trashItems.deletedAt))
           : [],
-        canViewAudit ? db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(500) : [],
-        db.select().from(officeSettings).where(eq(officeSettings.id, 'main')).limit(1),
-        emp.role === 'super_admin' || hasPermission(emp, 'backups.manage') ? listBackupsPg() : [],
-        canManageWaGroups
+        want('auditLogs') && canViewAudit ? db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(500) : [],
+        want('officeSettings') ? db.select().from(officeSettings).where(eq(officeSettings.id, 'main')).limit(1) : [],
+        want('backups') && (emp.role === 'super_admin' || hasPermission(emp, 'backups.manage')) ? listBackupsPg() : [],
+        !want('whatsappGroups')
+          ? []
+          : canManageWaGroups
           ? db.select().from(whatsappGroups).orderBy(whatsappGroups.name)
           : canViewWa
             ? db.select().from(whatsappGroups).where(eq(whatsappGroups.isActive, true)).orderBy(whatsappGroups.name)
             : [],
-        hasPermission(emp, 'whatsapp.templates')
+        !want('whatsappTemplates')
+          ? []
+          : hasPermission(emp, 'whatsapp.templates')
           ? db.select().from(whatsappTemplates).orderBy(whatsappTemplates.createdAt)
           : canViewWa
             ? db
@@ -1677,7 +1676,7 @@ export function createPomsApp() {
       ]);
 
       const settings = settingsRows[0];
-      res.json({
+      const payload = {
         citizens: citRows.map(mapCitizenRow),
         requests: reqRows.map((r) => sanitizeRequestForClient(mapRequestRow(r))),
         requestHistory: histRows.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })),
@@ -1739,10 +1738,14 @@ export function createPomsApp() {
         customDistricts: settings?.customDistricts || {},
         officeBaseDir: OFFICE_BASE_DIR,
         storageStats:
-          hasPermission(emp, 'archive.view') || hasPermission(emp, 'settings.manage')
+          want('storageStats') && (hasPermission(emp, 'archive.view') || hasPermission(emp, 'settings.manage'))
             ? computeStorageStats()
             : null,
-      });
+      };
+      if (scope === 'all') { res.json(payload); return; }
+      // partial answers carry only the keys they were asked for, so the browser never overwrites a list it did not request
+      const keep = Object.fromEntries(Object.entries(payload).filter(([k]) => (scope === 'core' ? !HEAVY_KEYS.includes(k) : keySet.has(k))));
+      res.json({ ...keep, ...(scope === 'core' ? { officeSettings: payload.officeSettings, customDistricts: payload.customDistricts, officeBaseDir: payload.officeBaseDir } : {}) });
     })
   );
 
@@ -5581,6 +5584,7 @@ export function createPomsApp() {
   };
   registerChatRoutes(app, chatCtx);
   registerDashboardRoutes(app, chatCtx);
+  registerListRoutes(app, chatCtx);
   registerDmsRoutes(app, chatCtx);
   registerSearchRoutes(app, chatCtx);
   registerVoiceRoutes(app, chatCtx);

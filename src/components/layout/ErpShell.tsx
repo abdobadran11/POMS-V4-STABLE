@@ -6,7 +6,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
 import { Drawer } from '../../ui';
 import { cn } from '../../ui/cn';
-import type { AppSection, ArchiveDocument, Citizen, Employee, EmployeeNotification, Ministry, PrintedDocument, RequestRecord } from '../../types/poms';
+import type { AppSection, Citizen, Employee, EmployeeNotification, Ministry, PrintedDocument, RequestRecord } from '../../types/poms';
 import { getLinkedFolderName, isFileSystemSyncSupported, pickLocalOfficeDirectory, syncLocalPCFolder } from '../../utils/localFolderSync';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { ChatTopbarButton } from '../chat/QuickChat';
@@ -27,12 +27,10 @@ interface ErpShellProps {
   pendingReviewCount: number;
   pendingPrintCount: number;
   trashCount?: number;
-  citizens: Citizen[];
-  requests: RequestRecord[];
   ministries: Ministry[];
-  archiveDocs: ArchiveDocument[];
   employees: Employee[];
-  printedDocs: PrintedDocument[];
+  /** Reads the big lists for the local-folder mirror only when the user links or syncs the folder (they are not kept in memory otherwise). */
+  loadSyncData: () => Promise<{ citizens: Citizen[]; requests: RequestRecord[]; printedDocs: PrintedDocument[] }>;
   notifications: EmployeeNotification[];
   onRefreshNotifications: () => Promise<void>;
   children: React.ReactNode;
@@ -126,12 +124,9 @@ export function ErpShell({
   pendingReviewCount,
   pendingPrintCount,
   trashCount = 0,
-  citizens,
-  requests,
   ministries,
-  archiveDocs,
   employees,
-  printedDocs,
+  loadSyncData,
   notifications,
   onRefreshNotifications,
   children,
@@ -175,7 +170,7 @@ export function ErpShell({
       const name = await pickLocalOfficeDirectory();
       if (name) {
         setLinkedDirName(name);
-        await syncLocalPCFolder({ citizens, employees, requests, ministries, notifications, printedDocs });
+        await syncLocalPCFolder({ ...(await loadSyncData()), employees, ministries, notifications });
         showToast(`تم ربط مجلد "${name}" وحفظ بيانات المكتب وملفات Excel فيه بنجاح.`, 'success');
       }
     } catch (err) {

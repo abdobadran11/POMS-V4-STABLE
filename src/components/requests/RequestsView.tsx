@@ -1,5 +1,5 @@
 import { LinkedArchiveDocs } from '../archive/smart/LinkedArchiveDocs';
-import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -23,6 +23,7 @@ import {
   Citizen,
   Employee,
   Ministry,
+  MinistryRequestLink,
   REQUEST_PRIORITIES,
   REQUEST_STATUSES,
   REQUEST_TYPES,
@@ -48,13 +49,17 @@ import {
   toIsoDate,
 } from '../../utils/formatters';
 import { exportDocumentToArabicPdf, exportTableToArabicPdf } from '../../utils/pdfExport';
-import { Combobox, DataTable, Field, Input, Select, Textarea, useFieldErrors, type Column, type ComboOption } from '../../ui';
+import { Combobox, DataTable, Field, Input, Select, Textarea, useFieldErrors, type Column } from '../../ui';
+import { fetchAllIds, fetchAllRows, fetchByIds, useServerList, type ListParams } from '../../lib/serverList';
 import { MinistryPicker } from './MinistryPicker';
 
+/** A request as the server list sends it: with the ministries it was sent to. */
+type RequestRow = RequestRecord & { ministryLinks?: MinistryRequestLink[] };
+
 interface RequestsViewProps {
-  requests: RequestRecord[];
-  history: RequestHistory[];
-  citizens: Citizen[];
+  /** Total citizens in the database (the request form needs at least one). */
+  totalCitizens: number;
+  dataVersion: number;
   ministries: Ministry[];
   employees: Employee[];
   loading: boolean;
@@ -67,9 +72,8 @@ interface RequestsViewProps {
 }
 
 export function RequestsView({
-  requests,
-  history,
-  citizens,
+  totalCitizens,
+  dataVersion,
   ministries,
   employees,
   loading,
@@ -84,17 +88,26 @@ export function RequestsView({
   const { showToast } = useToast();
 
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
-  const deferredQuery = useDeferredValue(searchQuery); // typing stays instant; filtering thousands of records follows without blocking the key press
   const [directionFilter, setDirectionFilter] = useState<'الكل' | 'وارد' | 'صادر'>('الكل');
   const [statusFilter, setStatusFilter] = useState<string>('الكل');
   const [typeFilter, setTypeFilter] = useState<string>('الكل');
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<RequestRecord | null>(null);
-  useEffect(() => { // a global-search hit opens its request directly
-    if (!openRequestId) return; const r = requests.find((x) => x.id === openRequestId); if (r) setSelectedRequest(r);
+  const [detailHistory, setDetailHistory] = useState<RequestHistory[]>([]);
+  const [detailLinks, setDetailLinks] = useState<MinistryRequestLink[]>([]);
+  useEffect(() => { // a global-search hit opens its request directly (one record from the server, not a search in a loaded list)
+    if (!openRequestId) return; let on = true;
+    apiRequest<{ request: RequestRow }>(`/api/lists/requests/${encodeURIComponent(openRequestId)}`).then((d) => { if (on) openDetailsRef.current?.(d.request); }).catch(() => undefined);
+    return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openRequestId, openNonce, requests.length]);
+  }, [openRequestId, openNonce]);
+  const selectedId = selectedRequest?.id;
+  useEffect(() => { // history and ministry links of the open request; re-read after every save (dataVersion)
+    setDetailHistory([]); setDetailLinks([]); if (!selectedId) return; let on = true;
+    apiRequest<{ request: RequestRow; history: RequestHistory[]; links: MinistryRequestLink[] }>(`/api/lists/requests/${encodeURIComponent(selectedId)}`).then((d) => { if (on) { setDetailHistory(d.history); setDetailLinks(d.links); setSelectedRequest((cur) => (cur && cur.id === d.request.id ? { ...cur, ...d.request } : cur)); } }).catch(() => undefined);
+    return () => { on = false; };
+  }, [selectedId, dataVersion]);
 
   // Create form state
   const [direction, setDirection] = useState<'وارد' | 'صادر'>('وارد');
@@ -141,39 +154,20 @@ export function RequestsView({
   const canUpdate = hasPermission('requests.update');
   const canDelete = hasPermission('requests.delete');
 
-  const citizenLookup = useMemo(() => {
-    const map = new Map<string, Citizen>();
-    for (const c of citizens) map.set(c.id, c);
-    return map;
-  }, [citizens]);
-
-  const citizenOptions = useMemo<ComboOption[]>(() => citizens.map((c) => ({ value: c.id, label: c.fullName, hint: c.nationalId, search: `${c.fullName} ${c.nationalId} ${c.phone ?? ''} ${c.registrationNumber ?? ''}` })), [citizens]);
   const activeEmployees = useMemo(() => employees.filter((emp) => emp.status === 'active'), [employees]);
+  // the citizen picker asks the server (all citizens, not a loaded subset)
+  const searchCitizens = useCallback(async (q: string) => { const r = await apiRequest<{ items: { id: string; fullName: string; nationalId: string; phone: string; registrationNumber: string }[]; total: number }>(`/api/lists/lookup/citizens?limit=50&q=${encodeURIComponent(q)}`); return { options: r.items.map((c) => ({ value: c.id, label: c.fullName, hint: c.nationalId, search: `${c.fullName} ${c.nationalId} ${c.phone} ${c.registrationNumber}` })), total: r.total }; }, []);
 
-  const filteredRequests = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
-    return requests.filter((r) => {
-      if (q) {
-        const cit = citizenLookup.get(r.citizenId);
-        const match =
-          r.requestNumber.toLowerCase().includes(q) ||
-          r.title.toLowerCase().includes(q) ||
-          r.citizenName.toLowerCase().includes(q) ||
-          (r.citizenNationalId || cit?.nationalId || '').toLowerCase().includes(q) ||
-          (r.citizenPhone || cit?.whatsapp || cit?.phone || '').toLowerCase().includes(q) ||
-          (r.ministryName || '').toLowerCase().includes(q) ||
-          (r.saderNumber || '').toLowerCase().includes(q) ||
-          (r.waredNumber || '').toLowerCase().includes(q) ||
-          r.requestType.toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      if (directionFilter !== 'الكل' && r.direction !== directionFilter) return false;
-      if (statusFilter !== 'الكل' && r.status !== statusFilter) return false;
-      if (typeFilter !== 'الكل' && r.requestType !== typeFilter) return false;
-      return true;
-    });
-  }, [requests, citizenLookup, deferredQuery, directionFilter, statusFilter, typeFilter]);
+  // The database searches, filters, sorts and counts; the browser receives one page.
+  const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
+  const [pg, setPg] = useState({ page: 1, size: 50, key: '' });
+  const filters: ListParams = { q: searchQuery.trim(), direction: directionFilter === 'الكل' ? '' : directionFilter, status: statusFilter === 'الكل' ? '' : statusFilter, type: typeFilter === 'الكل' ? '' : typeFilter };
+  const filterKey = JSON.stringify([filters, sort]);
+  const page = pg.key === filterKey ? pg.page : 1;
+  const list = useServerList<RequestRow>('/api/lists/requests', { ...filters, sort: sort?.id, dir: sort?.dir, page, pageSize: pg.size }, dataVersion);
+  const filteredRequests = list.items;
 
+  const openDetailsRef = useRef<((r: RequestRecord) => void) | null>(null);
   const openDetails = (r: RequestRecord) => {
     setSelectedRequest(r);
     setNextStatus(r.status);
@@ -185,6 +179,7 @@ export function RequestsView({
     setExtraHandwrittenFiles([]);
     setShowAddHandwrittenPanel(false);
   };
+  openDetailsRef.current = openDetails;
 
   const handleOpenSavedAttachment = async (reqRecord: RequestRecord, att: RequestAttachment) => {
     setLoadingAttId(att.id);
@@ -251,8 +246,7 @@ export function RequestsView({
   };
 
   const getWhatsAppLink = (r: RequestRecord): string | null => {
-    const cit = citizenLookup.get(r.citizenId);
-    const phone = r.citizenPhone || cit?.whatsapp || cit?.phone;
+    const phone = r.citizenPhone;
     return buildWhatsAppRequestUrl({
       phone,
       citizenName: r.citizenName,
@@ -382,8 +376,12 @@ export function RequestsView({
     }
   };
 
-  const handleExportExcel = (onlySelected = false) => {
-    const rows = (onlySelected ? filteredRequests.filter((r) => selectedIds.has(r.id)) : filteredRequests).map((r) => ({
+  /** Every matching request (or only the selected ones) comes from the server, not from the visible page. */
+  const rowsToExport = async (onlySelected: boolean) => (onlySelected ? fetchByIds<RequestRecord>('/api/lists/requests', [...selectedIds]) : fetchAllRows<RequestRecord>('/api/lists/requests', { ...filters, sort: sort?.id, dir: sort?.dir }));
+
+  const handleExportExcel = async (onlySelected = false) => {
+    let all: RequestRecord[]; try { all = await rowsToExport(onlySelected); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر قراءة الطلبات للتصدير.', 'error'); return; }
+    const rows = all.map((r) => ({
       'رقم الطلب': r.requestNumber,
       'الاتجاه': r.direction,
       'رقم الصادر': r.saderNumber || '',
@@ -406,14 +404,15 @@ export function RequestsView({
     );
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
+    let all: RequestRecord[]; try { all = await rowsToExport(false); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر قراءة الطلبات للتصدير.', 'error'); return; }
     exportTableToArabicPdf({
       title: 'سجل الطلبات والشكاوى (الصادر والوارد)',
       subtitle: 'كشف المعاملات المسجلة وحالات المتابعة والجهات المختصة',
       summary: [
-        { label: 'إجمالي المعاملات', value: filteredRequests.length },
-        { label: 'مكتمل', value: filteredRequests.filter((r) => r.status === 'مكتمل').length },
-        { label: 'قيد التنفيذ / المراجعة', value: filteredRequests.filter((r) => r.status !== 'مكتمل' && r.status !== 'مرفوض').length },
+        { label: 'إجمالي المعاملات', value: all.length },
+        { label: 'مكتمل', value: all.filter((r) => r.status === 'مكتمل').length },
+        { label: 'قيد التنفيذ / المراجعة', value: all.filter((r) => r.status !== 'مكتمل' && r.status !== 'مرفوض').length },
       ],
       columns: [
         'رقم الطلب',
@@ -427,7 +426,7 @@ export function RequestsView({
         'المسؤول',
         'تاريخ التقديم',
       ],
-      rows: filteredRequests.map((r) => [
+      rows: all.map((r) => [
         r.requestNumber,
         r.direction,
         r.requestType,
@@ -444,7 +443,7 @@ export function RequestsView({
   };
 
   const handleExportSingleRequestPdf = (req: RequestRecord) => {
-    const reqHistory = history.filter((h) => h.requestId === req.id);
+    const reqHistory = detailHistory.filter((h) => h.requestId === req.id);
     const historySummary =
       reqHistory.length > 0
         ? `\n\nسجل المتابعة التاريخي:\n` +
@@ -475,7 +474,7 @@ export function RequestsView({
     });
   };
 
-  const requestColumns: Column<RequestRecord>[] = [
+  const requestColumns: Column<RequestRow>[] = [
     {
       id: 'no', header: 'رقم الطلب', sort: (x, y) => x.requestNumber.localeCompare(y.requestNumber), className: 'font-mono-num font-bold text-[#0F2C59]',
       cell: (r) => (<>{r.requestNumber}<span className="block text-[11px] font-normal text-slate-500">{r.saderNumber || r.waredNumber || ''}</span></>),
@@ -500,7 +499,7 @@ export function RequestsView({
     },
     {
       id: 'citizen', header: 'المواطن والرقم القومي', label: 'المواطن', sort: (x, y) => x.citizenName.localeCompare(y.citizenName, 'ar'),
-      cell: (r) => (<><p className="font-semibold text-slate-800">{r.citizenName}</p><p className="text-[11px] font-mono-num text-slate-500">{r.citizenNationalId || citizenLookup.get(r.citizenId)?.nationalId || '—'}</p></>),
+      cell: (r) => (<><p className="font-semibold text-slate-800">{r.citizenName}</p><p className="text-[11px] font-mono-num text-slate-500">{r.citizenNationalId || '—'}</p></>),
     },
     { id: 'ministry', header: 'الوزارة / الجهة', sort: (x, y) => (x.ministryName || '').localeCompare(y.ministryName || '', 'ar'), className: 'text-slate-600', cell: (r) => r.ministryName || '—' },
     { id: 'status', header: 'الحالة', sort: (x, y) => x.status.localeCompare(y.status, 'ar'), cell: (r) => <StatusTag status={r.status} /> },
@@ -525,7 +524,7 @@ export function RequestsView({
                 <MessageCircle className="w-3.5 h-3.5" /><span>واتساب</span>
               </a>
             )}
-            <MinistryWhatsAppButton request={r} compact context="قائمة الطلبات" />
+            <MinistryWhatsAppButton request={r} links={r.ministryLinks} compact context="قائمة الطلبات" />
           </div>
         );
       },
@@ -565,7 +564,7 @@ export function RequestsView({
             <>
               <button
                 type="button"
-                onClick={() => handleExportExcel()}
+                onClick={() => void handleExportExcel()}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/20 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />
@@ -573,7 +572,7 @@ export function RequestsView({
               </button>
               <button
                 type="button"
-                onClick={handleExportPdf}
+                onClick={() => void handleExportPdf()}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer whitespace-nowrap"
               >
                 <FileDown className="w-4 h-4" />
@@ -636,13 +635,13 @@ export function RequestsView({
 
       {/* Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        {loading ? (
+        {list.loading && list.items.length === 0 && !list.error ? (
           <div className="p-8 space-y-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-10 bg-slate-100 rounded animate-pulse" />
             ))}
           </div>
-        ) : filteredRequests.length === 0 ? (
+        ) : list.total === 0 && !list.loading ? (
           <div className="p-12 text-center">
             <div className="w-14 h-14 rounded-full bg-[#0F2C59]/10 text-[#0F2C59] flex items-center justify-center mx-auto mb-4">
               <FileText className="w-7 h-7" />
@@ -653,19 +652,20 @@ export function RequestsView({
             </p>
           </div>
         ) : (
-          <DataTable<RequestRecord>
+          <DataTable<RequestRow>
             testId="requests-table"
             caption="سجل الطلبات والمعاملات"
             rows={filteredRequests}
             columns={requestColumns}
             rowKey={(r) => r.id}
-            resetKey={`${deferredQuery}|${directionFilter}|${statusFilter}|${typeFilter}`}
+            resetKey={filterKey}
+            remote={{ total: list.total, page, pageSize: pg.size, sort, busy: list.loading, onPage: (p) => setPg({ page: p, size: pg.size, key: filterKey }), onPageSize: (n) => setPg({ page: 1, size: n, key: filterKey }), onSort: setSort, loadAllIds: () => fetchAllIds('/api/lists/requests', { ...filters, sort: sort?.id, dir: sort?.dir }) }}
             selectable
             selected={selectedIds}
             onSelectedChange={setSelectedIds}
             selectionLabel={(r) => `تحديد الطلب ${r.requestNumber}`}
             onRowActivate={openDetails}
-            bulkActions={<button type="button" onClick={() => handleExportExcel(true)} className="ui-focus inline-flex items-center gap-1.5 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 px-3 py-1.5 text-xs font-semibold text-[#0F2C59]">تصدير المحدد (Excel)</button>}
+            bulkActions={<button type="button" onClick={() => void handleExportExcel(true)} className="ui-focus inline-flex items-center gap-1.5 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 px-3 py-1.5 text-xs font-semibold text-[#0F2C59]">تصدير المحدد (Excel)</button>}
           />
         )}
       </div>
@@ -688,7 +688,7 @@ export function RequestsView({
               </button>
             </div>
 
-            {citizens.length === 0 ? (
+            {totalCitizens === 0 ? (
               <div className="p-6 text-center bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-600">
                 لا يوجد مواطنون مسجلون حالياً. يرجى تسجيل مواطن أولاً من قسم "المواطنين" لربط الطلب به.
               </div>
@@ -708,7 +708,7 @@ export function RequestsView({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field label="المواطن (ابحث بالاسم أو الرقم القومي أو الهاتف)" required error={errors.citizenId}>
-                    {(p) => <Combobox {...p} name="citizenId" options={citizenOptions} value={citizenId} onChange={(v) => { setCitizenId(v); clear('citizenId'); }} placeholder="اكتب اسم المواطن أو رقمه القومي…" />}
+                    {(p) => <Combobox {...p} name="citizenId" search={searchCitizens} value={citizenId} onChange={(v) => { setCitizenId(v); clear('citizenId'); }} placeholder="اكتب اسم المواطن أو رقمه القومي…" />}
                   </Field>
                   <div>
                     <p className="mb-1.5 text-sm font-semibold text-ui-text">الوزارة / الجهة المعنية</p>
@@ -818,7 +818,7 @@ export function RequestsView({
                     <span>إرسال الحالة واتساب</span>
                   </a>
                 )}
-                <MinistryWhatsAppButton request={selectedRequest} context="تفاصيل الطلب" />
+                <MinistryWhatsAppButton request={selectedRequest} links={detailLinks} context="تفاصيل الطلب" />
                 <button
                   type="button"
                   onClick={() => setSelectedRequest(null)}
@@ -1116,8 +1116,7 @@ export function RequestsView({
                 <span>سجل المتابعة التاريخي</span>
               </h4>
               <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
-                {history
-                  .filter((h) => h.requestId === selectedRequest.id)
+                {detailHistory
                   .map((h) => {
                     const linkedAtts = [
                       ...(selectedRequest.handwrittenAttachments || []),

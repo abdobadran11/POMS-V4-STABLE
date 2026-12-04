@@ -10,18 +10,27 @@ const norm = (s: string) => s.toLowerCase().replace(/[ً-ٰٟ]/g, '').replace(/[
  * Searchable single choice for long lists (thousands of citizens): type to filter, ↑ ↓ to move, Enter to pick, Esc to close. Only the first `maxResults` matches are drawn, so the list
  * never puts thousands of nodes on the page. Accessible combobox/listbox pattern (aria-activedescendant); pass the props `<Field>` gives you (id, aria-describedby, aria-invalid).
  */
-export function Combobox({ options, value, onChange, placeholder = 'اكتب للبحث…', emptyText = 'لا توجد نتائج مطابقة', maxResults = 50, className, ...aria }: {
-  options: ComboOption[]; value: string; onChange: (value: string) => void; placeholder?: string; emptyText?: string; maxResults?: number; className?: string;
+export function Combobox({ options = [], value, onChange, search, placeholder = 'اكتب للبحث…', emptyText = 'لا توجد نتائج مطابقة', maxResults = 50, className, ...aria }: {
+  options?: ComboOption[]; value: string; onChange: (value: string, option?: ComboOption) => void;
+  /** Server search: when given, `options` is ignored and every search (after 250 ms of typing) asks the server, which looks through ALL records. */
+  search?: (q: string) => Promise<{ options: ComboOption[]; total: number }>; placeholder?: string; emptyText?: string; maxResults?: number; className?: string;
   id?: string; 'aria-describedby'?: string; 'aria-invalid'?: true; 'aria-required'?: true; name?: string;
 }) {
   const auto = useId(); const id = aria.id ?? auto; const listId = `${id}-list`; const root = useRef<HTMLDivElement>(null); const input = useRef<HTMLInputElement>(null);
-  const selected = useMemo(() => options.find((o) => o.value === value), [options, value]);
+  const [chosen, setChosen] = useState<ComboOption | undefined>(undefined);
+  const [remote, setRemote] = useState<{ options: ComboOption[]; total: number }>({ options: [], total: 0 });
+  const selected = useMemo(() => (search ? (chosen?.value === value ? chosen : undefined) : options.find((o) => o.value === value)), [options, value, search, chosen]);
   const [text, setText] = useState(selected?.label ?? ''); const [open, setOpen] = useState(false); const [active, setActive] = useState(0); const [typing, setTyping] = useState(false);
   useEffect(() => { if (!typing) setText(selected?.label ?? ''); }, [selected, typing]);
   const haystack = useMemo(() => options.map((o) => norm(o.search ?? `${o.label} ${o.hint ?? ''}`)), [options]);
   const q = norm(useDeferredValue(typing ? text : ''));
-  const matches = useMemo(() => { const out: ComboOption[] = []; let total = 0; for (let i = 0; i < options.length; i++) { if (!q || haystack[i].includes(q)) { total++; if (out.length < maxResults) out.push(options[i]); } } return { out, total }; }, [options, haystack, q, maxResults]);
-  const pick = (o: ComboOption) => { onChange(o.value); setText(o.label); setTyping(false); setOpen(false); };
+  useEffect(() => { // server search: the first look (no text) and every change of the text
+    if (!search || !open) return; let on = true; const t = window.setTimeout(() => { search(typing ? text.trim() : '').then((r) => { if (on) { setRemote(r); setActive(0); } }).catch(() => undefined); }, typing ? 250 : 0);
+    return () => { on = false; window.clearTimeout(t); };
+  }, [search, open, text, typing]);
+  const matches = useMemo(() => {
+    if (search) return { out: remote.options.slice(0, maxResults), total: remote.total }; const out: ComboOption[] = []; let total = 0; for (let i = 0; i < options.length; i++) { if (!q || haystack[i].includes(q)) { total++; if (out.length < maxResults) out.push(options[i]); } } return { out, total }; }, [options, haystack, q, maxResults, search, remote]);
+  const pick = (o: ComboOption) => { setChosen(o); onChange(o.value, o); setText(o.label); setTyping(false); setOpen(false); };
   const close = (revert = true) => { setOpen(false); setTyping(false); if (revert) setText(selected?.label ?? ''); };
   useEffect(() => { if (!open) return; const down = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) close(); }; document.addEventListener('mousedown', down); return () => document.removeEventListener('mousedown', down); }); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { document.getElementById(`${id}-opt-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, id]);

@@ -13,10 +13,10 @@ import { LoginScreen } from './components/auth/LoginScreen';
 import { ErpShell } from './components/layout/ErpShell';
 import { RoleDashboard } from './components/dashboards/RoleDashboard';
 import { WhatsAppProvider } from './components/whatsapp/WhatsAppContext';
-import { ChatProvider } from './components/chat/ChatContext';
+import { ChatProvider, useChat } from './components/chat/ChatContext';
 import { QuickChatPanel } from './components/chat/QuickChat';
 import { ExecutiveDashboard } from './components/dashboards/ExecutiveDashboard';
-import { usePomsData } from './hooks/usePomsData';
+import { usePomsData, type HeavyKey } from './hooks/usePomsData';
 // heavy sections load on first use (code splitting): the first screen opens faster on modest office PCs
 // Screens load the first time they are opened (Excel/Word/QR/charts are on-demand too); likely next screens are fetched while the browser is idle — see prefetchLikelyScreens
 const CitizenRegisterPortal = lazy(() => import('./components/portal/CitizenRegisterPortal').then((m) => ({ default: m.CitizenRegisterPortal })));
@@ -80,6 +80,25 @@ function prefetchLikelyScreens() {
   idle(() => { void import('./components/c360/CitizensHub'); void import('./components/requests/RequestsView'); void import('./components/archive/smart/ArchiveHub'); void import('./components/chat/ChatWindow'); }, { timeout: 6000 });
 }
 
+/** Big lists a screen still reads from memory (screens converted to server lists need none). They load the first time the screen opens, then stay fresh through refresh(). */
+const NEEDS: Partial<Record<AppSection, HeavyKey[]>> = {
+  letters: ['requests', 'citizens', 'printedDocs', 'requestMinistries'],
+  employees: ['requests', 'requestHistory', 'printedDocs'],
+  reports: ['citizens', 'requests'],
+  trash: ['trashItems'],
+  settings: ['auditLogs', 'citizens', 'requests', 'storageStats'],
+  archive: ['archiveDocs', 'requests', 'requestMinistries', 'storageStats'],
+  messenger: ['requests', 'archiveDocs'],
+  chat_review: ['requests'],
+};
+
+/** The quick chat panel attaches requests and archive documents: its lists load the first time the panel is opened. */
+function EnsureChatData({ ensure }: { ensure: (keys: HeavyKey[]) => Promise<void> }) {
+  const chat = useChat();
+  useEffect(() => { if (chat.quickOpen) void ensure(['requests', 'archiveDocs']); }, [chat.quickOpen, ensure]);
+  return null;
+}
+
 function PomsAppContent() {
   const { employee, loading, hasPermission } = useAuth();
   const data = usePomsData();
@@ -115,6 +134,8 @@ function PomsAppContent() {
   }, []);
 
   useEffect(() => { if (employee && !isPublicPortal) prefetchLikelyScreens(); }, [employee, isPublicPortal]);
+  const ensureData = data.ensure;
+  useEffect(() => { const keys = NEEDS[activeSection]; if (employee && keys) void ensureData(keys); }, [activeSection, employee, ensureData]);
 
   useEffect(() => {
     if (employee && !isPublicPortal) {
@@ -168,11 +189,14 @@ function PomsAppContent() {
     return <LoginScreen onOpenCitizenPortal={() => navigatePortal(true)} />;
   }
 
-  const pendingReviewCount = data.citizens.filter((c) => c.reviewStatus === 'بانتظار المراجعة').length;
-  const pendingPrintCount = data.printedDocs.filter((p) => p.status === 'pending_print').length;
+  // sidebar badges come from the database, never from counting a loaded list
+  const pendingReviewCount = data.counts.pendingReview;
+  const pendingPrintCount = data.counts.pendingPrint;
+  const heavyLoading = data.loadingData || data.loadingHeavy;
 
   return (
     <ChatProvider>
+    <EnsureChatData ensure={data.ensure} />
     <WhatsAppProvider
       groups={data.whatsappGroups}
       templates={data.whatsappTemplates}
@@ -191,13 +215,10 @@ function PomsAppContent() {
       onOpenCitizenPortal={() => navigatePortal(true)}
       pendingReviewCount={pendingReviewCount}
       pendingPrintCount={pendingPrintCount}
-      trashCount={data.trashItems.length}
-      citizens={data.citizens}
-      requests={data.requests}
+      trashCount={data.counts.trash}
       ministries={data.ministries}
-      archiveDocs={data.archiveDocs}
       employees={data.employees}
-      printedDocs={data.printedDocs}
+      loadSyncData={data.loadSyncData}
       notifications={data.notifications}
       onRefreshNotifications={data.refreshNotifications}
     >
@@ -205,7 +226,6 @@ function PomsAppContent() {
       {activeSection === 'dashboard' && <DashWidgets onNavigate={setActiveSection} refreshKey={c3Version} />}
       {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
         <ExecutiveDashboard
-          requests={data.requests}
           employees={data.employees}
           ministries={data.ministries}
           onNavigate={setActiveSection}
@@ -218,12 +238,9 @@ function PomsAppContent() {
           }}
           fallback={
           <RoleDashboard
-            citizens={data.citizens}
-            requests={data.requests}
             ministries={data.ministries}
             employees={data.employees}
-            printedDocs={data.printedDocs}
-            auditLogs={data.auditLogs}
+            dataVersion={data.dataVersion}
             onNavigate={setActiveSection}
             onQuickCreateCitizen={() => {
               openRegister();
@@ -251,12 +268,9 @@ function PomsAppContent() {
 
       {activeSection === 'dashboard' && !hasPermission('dashboard.manager') && (
         <RoleDashboard
-          citizens={data.citizens}
-          requests={data.requests}
           ministries={data.ministries}
           employees={data.employees}
-          printedDocs={data.printedDocs}
-          auditLogs={data.auditLogs}
+          dataVersion={data.dataVersion}
           onNavigate={setActiveSection}
           onQuickCreateCitizen={() => {
             openRegister();
@@ -291,8 +305,8 @@ function PomsAppContent() {
           startTab={activeSection === 'citizens' && searchCarryOver?.section === 'citizens' ? 'legacy' : undefined}
           legacy={(openProfile) => (
             <CitizensView
-              citizens={data.citizens}
-              requests={data.requests}
+              totalCitizens={data.counts.citizens}
+              dataVersion={data.dataVersion}
               customDistricts={data.customDistricts}
               onCustomDistrictsChange={data.setCustomDistricts}
               loading={data.loadingData}
@@ -322,9 +336,8 @@ function PomsAppContent() {
 
       {activeSection === 'requests' && (
         <RequestsView
-          requests={data.requests}
-          history={data.requestHistory}
-          citizens={data.citizens}
+          totalCitizens={data.counts.citizens}
+          dataVersion={data.dataVersion}
           ministries={data.ministries}
           employees={data.employees}
           loading={data.loadingData}
@@ -345,7 +358,7 @@ function PomsAppContent() {
       {activeSection === 'ministries' && (
         <MinistriesView
           ministries={data.ministries}
-          requests={data.requests}
+          dataVersion={data.dataVersion}
           loading={data.loadingData}
           openCreateInitially={openCreateMinistry}
           onConsumeOpenCreate={() => setOpenCreateMinistry(false)}
@@ -366,7 +379,7 @@ function PomsAppContent() {
           localTree={data.localTree}
           officeBaseDir={data.officeBaseDir}
           storageStats={data.storageStats}
-          loading={data.loadingData}
+          loading={heavyLoading}
           openUploadInitially={openUploadArchive}
           onConsumeOpenUpload={() => setOpenUploadArchive(false)}
           initialSearchQuery={searchCarryOver?.section === 'archive' ? searchCarryOver.query : undefined}
@@ -410,7 +423,7 @@ function PomsAppContent() {
       {activeSection === 'trash' && (
         <TrashView
           trashItems={data.trashItems}
-          loading={data.loadingData}
+          loading={heavyLoading}
           initialSearchQuery={searchCarryOver?.section === 'trash' ? searchCarryOver.query : undefined}
           onRefresh={data.refresh}
         />

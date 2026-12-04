@@ -1,5 +1,5 @@
 import { LinkedArchiveDocs } from '../archive/smart/LinkedArchiveDocs';
-import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Search,
@@ -39,10 +39,13 @@ import {
 } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
 import { DataTable, Field, Input, Select, Textarea, useFieldErrors, type Column } from '../../ui';
+import { fetchAllIds, fetchAllRows, fetchByIds, useServerList, type ListParams } from '../../lib/serverList';
 
 interface CitizensViewProps {
-  citizens: Citizen[];
-  requests: RequestRecord[];
+  /** Total citizens in the database (not the size of a page). */
+  totalCitizens: number;
+  /** Changes after every save/refresh: the server list re-reads itself. */
+  dataVersion: number;
   customDistricts: Record<string, string[]>;
   onCustomDistrictsChange: (next: Record<string, string[]>) => void;
   loading: boolean;
@@ -64,8 +67,8 @@ interface IdImageState {
 }
 
 export function CitizensView({
-  citizens,
-  requests,
+  totalCitizens,
+  dataVersion,
   customDistricts,
   onCustomDistrictsChange,
   loading,
@@ -80,7 +83,6 @@ export function CitizensView({
   const { showToast } = useToast();
 
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
-  const deferredQuery = useDeferredValue(searchQuery); // typing stays instant; filtering thousands of records follows without blocking the key press
   const [statusFilter, setStatusFilter] = useState<string>('الكل');
   const [govFilter, setGovFilter] = useState<string>('الكل');
   const [ageRange, setAgeRange] = useState<string>('الكل');
@@ -92,6 +94,7 @@ export function CitizensView({
   const [viewingCitizen, setViewingCitizen] = useState<Citizen | null>(null);
   const [idDocs, setIdDocs] = useState<{ front?: string; back?: string }>({});
   const [loadingDocs, setLoadingDocs] = useState(false);
+  const [profileRequests, setProfileRequests] = useState<RequestRecord[]>([]);
 
   // Form states
   const [fullName, setFullName] = useState('');
@@ -129,29 +132,22 @@ export function CitizensView({
   const canReview = hasPermission('citizens.review');
   const canExport = hasPermission('citizens.export');
   const canViewIdCards = hasPermission('citizens.view_id_cards');
+  const viewingId = viewingCitizen?.id;
+  useEffect(() => {
+    setProfileRequests([]);
+    if (!viewingId || !hasPermission('requests.view')) return;
+    let on = true; apiRequest<{ items: RequestRecord[] }>(`/api/lists/requests?citizenId=${encodeURIComponent(viewingId)}&pageSize=100`).then((r) => { if (on) setProfileRequests(r.items); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [viewingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const filteredCitizens = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
-    return citizens.filter((c) => {
-      if (q) {
-        const matches =
-          c.fullName.toLowerCase().includes(q) ||
-          c.nationalId.includes(q) ||
-          c.phone.includes(q) ||
-          (c.whatsapp || '').includes(q) ||
-          c.registrationNumber.toLowerCase().includes(q) ||
-          c.governorate.toLowerCase().includes(q) ||
-          c.center.toLowerCase().includes(q);
-        if (!matches) return false;
-      }
-      if (statusFilter !== 'الكل' && c.reviewStatus !== statusFilter) return false;
-      if (govFilter !== 'الكل' && c.governorate !== govFilter) return false;
-      if (ageRange === '18-30' && (c.age < 18 || c.age > 30)) return false;
-      if (ageRange === '31-50' && (c.age < 31 || c.age > 50)) return false;
-      if (ageRange === '51+' && c.age < 51) return false;
-      return true;
-    });
-  }, [citizens, deferredQuery, statusFilter, govFilter, ageRange]);
+  // The database searches, filters, sorts and counts; the browser receives one page.
+  const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
+  const [pg, setPg] = useState({ page: 1, size: 50, key: '' });
+  const filters: ListParams = { q: searchQuery.trim(), status: statusFilter === 'الكل' ? '' : statusFilter, governorate: govFilter === 'الكل' ? '' : govFilter, age: ageRange === 'الكل' ? '' : ageRange };
+  const filterKey = JSON.stringify([filters, sort]);
+  const page = pg.key === filterKey ? pg.page : 1; // any change of search / filter / sort returns to page 1
+  const list = useServerList<Citizen>('/api/lists/citizens', { ...filters, sort: sort?.id, dir: sort?.dir, page, pageSize: pg.size }, dataVersion);
+  const filteredCitizens = list.items;
 
   const openCreateModal = () => {
     if (onRegisterNew) { onRegisterNew(); return; }
@@ -310,9 +306,13 @@ export function CitizensView({
     }
   };
 
-  const handleExportExcel = (onlySelected = false) => {
+  /** Every matching record (or only the selected ones) comes from the server, not from the visible page. */
+  const rowsToExport = async (onlySelected: boolean) => (onlySelected ? fetchByIds<Citizen>('/api/lists/citizens', [...selectedIds]) : fetchAllRows<Citizen>('/api/lists/citizens', { ...filters, sort: sort?.id, dir: sort?.dir }));
+
+  const handleExportExcel = async (onlySelected = false) => {
     if (!canExport) return;
-    const rows = (onlySelected ? filteredCitizens.filter((c) => selectedIds.has(c.id)) : filteredCitizens).map((c) => ({
+    let all: Citizen[]; try { all = await rowsToExport(onlySelected); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر قراءة السجلات للتصدير.', 'error'); return; }
+    const rows = all.map((c) => ({
       'الرقم المسلسل': c.seqNumber,
       'رقم التسجيل': c.registrationNumber,
       'الاسم الرباعي': c.fullName,
@@ -335,15 +335,16 @@ export function CitizensView({
     );
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     if (!canExport) return;
+    let all: Citizen[]; try { all = await rowsToExport(false); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر قراءة السجلات للتصدير.', 'error'); return; }
     exportTableToArabicPdf({
       title: 'سجل قاعدة بيانات المواطنين',
       subtitle: 'تقرير شامل ببيانات المواطنين المسجلين وحالات المراجعة',
       summary: [
-        { label: 'إجمالي المعروض', value: filteredCitizens.length },
-        { label: 'بيانات كاملة', value: filteredCitizens.filter((c) => c.reviewStatus === 'بيانات كاملة').length },
-        { label: 'بانتظار المراجعة', value: filteredCitizens.filter((c) => c.reviewStatus === 'بانتظار المراجعة').length },
+        { label: 'إجمالي المعروض', value: all.length },
+        { label: 'بيانات كاملة', value: all.filter((c) => c.reviewStatus === 'بيانات كاملة').length },
+        { label: 'بانتظار المراجعة', value: all.filter((c) => c.reviewStatus === 'بانتظار المراجعة').length },
       ],
       columns: [
         '#',
@@ -357,7 +358,7 @@ export function CitizensView({
         'الحالة',
         'تاريخ التسجيل',
       ],
-      rows: filteredCitizens.map((c) => [
+      rows: all.map((c) => [
         c.seqNumber,
         c.registrationNumber,
         c.fullName,
@@ -451,7 +452,7 @@ export function CitizensView({
         <div>
           <h2 className="text-lg font-bold text-[#0F2C59]">قاعدة بيانات المواطنين</h2>
           <p className="text-xs text-slate-500 mt-1">
-            إجمالي السجلات المسجلة: <span className="font-bold text-slate-800 font-mono-num">{citizens.length}</span> مواطن · الحفظ التلقائي في <span className="font-bold text-[#0F2C59]">سجل_المواطنين.xlsx</span> ومجلد منفصل لكل مواطن
+            إجمالي السجلات المسجلة: <span className="font-bold text-slate-800 font-mono-num">{totalCitizens}</span> مواطن · الحفظ التلقائي في <span className="font-bold text-[#0F2C59]">سجل_المواطنين.xlsx</span> ومجلد منفصل لكل مواطن
           </p>
         </div>
 
@@ -489,11 +490,11 @@ export function CitizensView({
               <span>شيت المواطنين (.xlsx)</span>
             </button>
           )}
-          {canExport && citizens.length > 0 && (
+          {canExport && totalCitizens > 0 && (
             <>
               <button
                 type="button"
-                onClick={() => handleExportExcel()}
+                onClick={() => void handleExportExcel()}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/20 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />
@@ -501,7 +502,7 @@ export function CitizensView({
               </button>
               <button
                 type="button"
-                onClick={handleExportPdf}
+                onClick={() => void handleExportPdf()}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <FileDown className="w-4 h-4" />
@@ -565,28 +566,28 @@ export function CitizensView({
 
       {/* Citizens Table or Empty State */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        {loading ? (
+        {list.loading && list.items.length === 0 && !list.error ? (
           <div className="p-8 space-y-3">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="h-10 bg-slate-100 rounded animate-pulse" />
             ))}
           </div>
-        ) : filteredCitizens.length === 0 ? (
+        ) : list.total === 0 && !list.loading ? (
           <div className="p-12 text-center">
             <div className="w-14 h-14 rounded-full bg-[#0F2C59]/10 text-[#0F2C59] flex items-center justify-center mx-auto mb-4">
               <Users className="w-7 h-7" />
             </div>
             <h3 className="text-base font-bold text-slate-900 mb-1.5">
-              {citizens.length === 0
+              {totalCitizens === 0
                 ? 'جدول المواطنين فارغ حالياً'
                 : 'لا توجد نتائج مطابقة لمعايير البحث'}
             </h3>
             <p className="text-xs text-slate-500 max-w-md mx-auto mb-6 leading-relaxed">
-              {citizens.length === 0
+              {totalCitizens === 0
                 ? 'لم يتم تسجيل أي مواطنين بعد. يمكنك البدء بتسجيل مواطن جديد مباشرة، أو استيراد ملف Excel، أو انتظار التسجيلات الواردة من بوابة المواطن.'
                 : 'جرّب تغيير كلمات البحث أو إعادة ضبط فلاتر المحافظة والحالة.'}
             </p>
-            {citizens.length === 0 && canCreate && (
+            {totalCitizens === 0 && canCreate && (
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
@@ -616,13 +617,14 @@ export function CitizensView({
             rows={filteredCitizens}
             columns={citizenColumns}
             rowKey={(c) => c.id}
-            resetKey={`${deferredQuery}|${statusFilter}|${govFilter}|${ageRange}`}
+            resetKey={filterKey}
+            remote={{ total: list.total, page, pageSize: pg.size, sort, busy: list.loading, onPage: (p) => setPg({ page: p, size: pg.size, key: filterKey }), onPageSize: (n) => setPg({ page: 1, size: n, key: filterKey }), onSort: setSort, loadAllIds: () => fetchAllIds('/api/lists/citizens', { ...filters, sort: sort?.id, dir: sort?.dir }) }}
             selectable
             selected={selectedIds}
             onSelectedChange={setSelectedIds}
             selectionLabel={(c) => `تحديد ${c.fullName}`}
             onRowActivate={(c) => void openProfile(c)}
-            bulkActions={canExport ? <button type="button" onClick={() => handleExportExcel(true)} className="ui-focus inline-flex items-center gap-1.5 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 px-3 py-1.5 text-xs font-semibold text-[#0F2C59]"><Download className="w-3.5 h-3.5" aria-hidden="true" />تصدير المحدد (Excel)</button> : undefined}
+            bulkActions={canExport ? <button type="button" onClick={() => void handleExportExcel(true)} className="ui-focus inline-flex items-center gap-1.5 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 px-3 py-1.5 text-xs font-semibold text-[#0F2C59]"><Download className="w-3.5 h-3.5" aria-hidden="true" />تصدير المحدد (Excel)</button> : undefined}
           />
         )}
       </div>
@@ -830,12 +832,11 @@ export function CitizensView({
 
             <div>
               <h4 className="text-xs font-bold text-[#0F2C59] mb-2">الطلبات المرتبطة بهذا المواطن</h4>
-              {requests.filter((r) => r.citizenId === viewingCitizen.id).length === 0 ? (
+              {profileRequests.length === 0 ? (
                 <p className="text-xs text-slate-500">لا توجد طلبات مسجلة لهذا المواطن.</p>
               ) : (
                 <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
-                  {requests
-                    .filter((r) => r.citizenId === viewingCitizen.id)
+                  {profileRequests
                     .map((r) => (
                       <div key={r.id} className="p-3 flex items-center justify-between gap-2">
                         <div>

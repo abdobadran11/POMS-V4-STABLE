@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   Plus,
@@ -16,16 +16,21 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
-import { Ministry, RequestRecord } from '../../types/poms';
+import { Ministry } from '../../types/poms';
+import { fetchAllIds, fetchAllRows, useServerList, type ListParams } from '../../lib/serverList';
 import { exportRowsToExcel, toIsoDate } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
 import { StatusTag } from '../common/StatusTag';
 import { DataTable, Field, Input, useFieldErrors, type Column } from '../../ui';
 import { MinistryWhatsAppPanelButton } from '../whatsapp/MinistryWhatsAppPanel';
 
+/** A ministry with its request totals, computed by the database. */
+type MinistryRow = Ministry & { requestCount?: number; completedCount?: number };
+
 interface MinistriesViewProps {
+  /** Reference list (names for pickers and the default code); the table itself comes from the server. */
   ministries: Ministry[];
-  requests: RequestRecord[];
+  dataVersion: number;
   loading: boolean;
   openCreateInitially?: boolean;
   onConsumeOpenCreate?: () => void;
@@ -35,7 +40,7 @@ interface MinistriesViewProps {
 
 export function MinistriesView({
   ministries,
-  requests,
+  dataVersion,
   loading,
   openCreateInitially,
   onConsumeOpenCreate,
@@ -46,7 +51,6 @@ export function MinistriesView({
   const { showToast } = useToast();
 
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
-  const deferredQuery = useDeferredValue(searchQuery); // typing stays instant; filtering thousands of records follows without blocking the key press
   const [sectorFilter, setSectorFilter] = useState<string>('all');
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Ministry | null>(null);
@@ -89,39 +93,15 @@ export function MinistriesView({
     return Array.from(set);
   }, [ministries]);
 
-  const filtered = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
-    return ministries.filter((m) => {
-      if (sectorFilter !== 'all' && m.sector !== sectorFilter) return false;
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.code.toLowerCase().includes(q) ||
-        m.sector.toLowerCase().includes(q) ||
-        m.departments.some((d) => d.toLowerCase().includes(q))
-      );
-    });
-  }, [ministries, deferredQuery, sectorFilter]);
+  // The database searches, filters, sorts and counts (including each ministry's request totals); the browser receives one page.
+  const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
+  const [pg, setPg] = useState({ page: 1, size: 50, key: '' });
+  const filters: ListParams = { q: searchQuery.trim(), sector: sectorFilter === 'all' ? '' : sectorFilter };
+  const filterKey = JSON.stringify([filters, sort]);
+  const page = pg.key === filterKey ? pg.page : 1;
+  const list = useServerList<MinistryRow>('/api/lists/ministries', { ...filters, sort: sort?.id, dir: sort?.dir, page, pageSize: pg.size }, dataVersion);
+  const filtered = list.items;
 
-  const statsByMinistry = useMemo(() => {
-    const map = new Map<string, { total: number; completed: number }>();
-    for (const r of requests) {
-      if (!r.ministryId) continue;
-      const e = map.get(r.ministryId) ?? { total: 0, completed: 0 };
-      e.total += 1; if (r.status === 'مكتمل') e.completed += 1; map.set(r.ministryId, e);
-    }
-    return map;
-  }, [requests]);
-
-  const requestCountByMinistry = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of requests) {
-      if (r.ministryId) {
-        map.set(r.ministryId, (map.get(r.ministryId) || 0) + 1);
-      }
-    }
-    return map;
-  }, [requests]);
 
   const openCreate = () => {
     resetErrors();
@@ -279,14 +259,17 @@ export function MinistriesView({
     }
   };
 
-  const handleExportMinistriesExcel = () => {
-    const rows = filtered.map((m) => ({
+  const rowsToExport = () => fetchAllRows<MinistryRow>('/api/lists/ministries', { ...filters, sort: sort?.id, dir: sort?.dir });
+
+  const handleExportMinistriesExcel = async () => {
+    let all: MinistryRow[]; try { all = await rowsToExport(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر قراءة الجهات للتصدير.', 'error'); return; }
+    const rows = all.map((m) => ({
       'الكود': m.code,
       'اسم الوزارة / الجهة': m.name,
       'القطاع': m.sector,
       'مسؤول الاتصال': m.contactPerson || '—',
       'الهاتف': m.phone || '—',
-      'إجمالي الطلبات': requestCountByMinistry.get(m.id) || 0,
+      'إجمالي الطلبات': m.requestCount ?? 0,
       'الحالة': m.isActive ? 'نشط' : 'معطل',
     }));
     void exportRowsToExcel(rows, 'الوزارات', `الوزارات_والجهات_${toIsoDate()}.xlsx`).then(
@@ -295,29 +278,30 @@ export function MinistriesView({
     );
   };
 
-  const handleExportMinistriesPdf = () => {
+  const handleExportMinistriesPdf = async () => {
+    let all: MinistryRow[]; try { all = await rowsToExport(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر قراءة الجهات للتصدير.', 'error'); return; }
     exportTableToArabicPdf({
       title: 'دليل الوزارات والجهات الحكومية',
       subtitle: 'كشف الجهات المتعامل معها مكتب النائب محمد كليب وإحصائية الطلبات المرتبطة',
       summary: [
-        { label: 'إجمالي الجهات', value: filtered.length },
-        { label: 'جهات نشطة', value: filtered.filter((m) => m.isActive).length },
+        { label: 'إجمالي الجهات', value: all.length },
+        { label: 'جهات نشطة', value: all.filter((m) => m.isActive).length },
       ],
       columns: ['الكود', 'اسم الوزارة / الجهة', 'القطاع', 'مسؤول الاتصال', 'الهاتف', 'عدد الطلبات', 'الحالة'],
-      rows: filtered.map((m) => [
+      rows: all.map((m) => [
         m.code,
         m.name,
         m.sector,
         m.contactPerson || '—',
         m.phone || '—',
-        requestCountByMinistry.get(m.id) || 0,
+        m.requestCount ?? 0,
         m.isActive ? 'نشط' : 'معطل',
       ]),
     });
     showToast('تم فتح نافذة تصدير دليل الوزارات بصيغة PDF.', 'success');
   };
 
-  const ministryColumns: Column<Ministry>[] = [
+  const ministryColumns: Column<MinistryRow>[] = [
     { id: 'code', header: 'الكود', sort: (x, y) => x.code.localeCompare(y.code, undefined, { numeric: true }), className: 'font-mono-num font-bold text-[#0F2C59]', cell: (m) => m.code },
     {
       id: 'name', header: 'اسم الوزارة / الجهة', label: 'الاسم', sort: (x, y) => x.name.localeCompare(y.name, 'ar'), className: 'font-semibold text-slate-900',
@@ -326,14 +310,14 @@ export function MinistriesView({
     { id: 'sector', header: 'القطاع', sort: (x, y) => x.sector.localeCompare(y.sector, 'ar'), className: 'text-slate-600', cell: (m) => m.sector },
     { id: 'contact', header: 'مسؤول الاتصال', className: 'text-slate-600', cell: (m) => (<>{m.contactPerson || '—'}{m.phone && <span className="block font-mono-num text-[11px]">{m.phone}</span>}</>) },
     {
-      id: 'reqs', header: 'الطلبات المرتبطة', sort: (x, y) => (statsByMinistry.get(x.id)?.total ?? 0) - (statsByMinistry.get(y.id)?.total ?? 0), className: 'font-mono-num',
-      cell: (m) => { const st = statsByMinistry.get(m.id); return (<><span className="font-bold text-slate-900">{st?.total ?? 0}</span><span className="text-slate-400 mx-1">/</span><span className="text-emerald-700">مكتمل: {st?.completed ?? 0}</span></>); },
+      id: 'reqs', header: 'الطلبات المرتبطة', sort: (x, y) => (x.requestCount ?? 0) - (y.requestCount ?? 0), className: 'font-mono-num',
+      cell: (m) => (<><span className="font-bold text-slate-900">{m.requestCount ?? 0}</span><span className="text-slate-400 mx-1">/</span><span className="text-emerald-700">مكتمل: {m.completedCount ?? 0}</span></>),
     },
     { id: 'status', header: 'الحالة', sort: (x, y) => Number(y.isActive) - Number(x.isActive), cell: (m) => <StatusTag status={m.isActive ? 'نشط' : 'معطل'} /> },
-    ...(canViewWhatsApp ? [{ id: 'wa', header: 'واتساب', cell: (m: Ministry) => <MinistryWhatsAppPanelButton ministry={m} /> }] : []),
+    ...(canViewWhatsApp ? [{ id: 'wa', header: 'واتساب', cell: (m: MinistryRow) => <MinistryWhatsAppPanelButton ministry={m} /> }] : []),
     ...(canManage ? [{
       id: 'actions', header: 'إجراءات',
-      cell: (m: Ministry) => (
+      cell: (m: MinistryRow) => (
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => openEdit(m)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 cursor-pointer" title="تعديل" aria-label={`تعديل ${m.name}`}><Edit3 className="w-4 h-4" /></button>
           <button type="button" onClick={() => void toggleActive(m)} className="p-1.5 rounded hover:bg-slate-100 text-amber-700 cursor-pointer" title={m.isActive ? 'تعطيل' : 'تفعيل'} aria-label={`${m.isActive ? 'تعطيل' : 'تفعيل'} ${m.name}`}><Power className="w-4 h-4" /></button>
@@ -361,11 +345,11 @@ export function MinistriesView({
             <FileSpreadsheet className="w-4 h-4" />
             <span>شيت الوزارات (.xlsx)</span>
           </button>
-          {filtered.length > 0 && (
+          {list.total > 0 && (
             <>
               <button
                 type="button"
-                onClick={handleExportMinistriesExcel}
+                onClick={() => void handleExportMinistriesExcel()}
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/20 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
@@ -373,7 +357,7 @@ export function MinistriesView({
               </button>
               <button
                 type="button"
-                onClick={handleExportMinistriesPdf}
+                onClick={() => void handleExportMinistriesPdf()}
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer"
               >
                 <FileDown className="w-4 h-4" />
@@ -438,13 +422,13 @@ export function MinistriesView({
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        {loading ? (
+        {(loading || (list.loading && list.items.length === 0)) && !list.error ? (
           <div className="p-8 space-y-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-10 bg-slate-100 rounded animate-pulse" />
             ))}
           </div>
-        ) : filtered.length === 0 ? (
+        ) : list.total === 0 && !list.loading ? (
           <div className="p-12 text-center">
             <div className="w-14 h-14 rounded-full bg-[#0F2C59]/10 text-[#0F2C59] flex items-center justify-center mx-auto mb-4">
               <Building2 className="w-7 h-7" />
@@ -465,13 +449,14 @@ export function MinistriesView({
             )}
           </div>
         ) : (
-          <DataTable<Ministry>
+          <DataTable<MinistryRow>
             testId="ministries-table"
             caption="الوزارات والجهات"
             rows={filtered}
             columns={ministryColumns}
             rowKey={(m) => m.id}
-            resetKey={`${deferredQuery}|${sectorFilter}`}
+            resetKey={filterKey}
+            remote={{ total: list.total, page, pageSize: pg.size, sort, busy: list.loading, onPage: (p) => setPg({ page: p, size: pg.size, key: filterKey }), onPageSize: (n) => setPg({ page: 1, size: n, key: filterKey }), onSort: setSort, loadAllIds: () => fetchAllIds('/api/lists/ministries', { ...filters, sort: sort?.id, dir: sort?.dir }) }}
             onRowActivate={canManage ? openEdit : undefined}
           />
         )}

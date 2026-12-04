@@ -57,16 +57,18 @@ interface MinistryWhatsAppButtonProps {
   /** Compact button for table rows; the full one sits next to the citizen button in the request details. */
   compact?: boolean;
   context?: string;
+  /** The request's ministry links when the caller already has them (server lists send them with each row); otherwise the app-wide list is searched. */
+  links?: MinistryRequestLink[];
 }
 
 /** «واتساب الوزارة» for a request: every ministry the request was sent to, each with its own outgoing number. */
-export function MinistryWhatsAppButton({ request, compact, context = 'الطلبات' }: MinistryWhatsAppButtonProps) {
+export function MinistryWhatsAppButton({ request, compact, context = 'الطلبات', links }: MinistryWhatsAppButtonProps) {
   const { groups, ministries, requestMinistries, perms } = useWhatsApp();
   const { launch, dialogTargets, closeDialog } = useWhatsAppLauncher(context);
   if (!perms.canView) return null;
 
   const inputs: TargetInput[] = [];
-  for (const link of requestMinistries) {
+  for (const link of links ?? requestMinistries) {
     if (link.requestId === request.id && !inputs.some((m) => m.ministryId === link.ministryId)) {
       inputs.push({ ministryId: link.ministryId, ministryName: link.ministryName, link });
     }
