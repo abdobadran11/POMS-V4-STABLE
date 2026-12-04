@@ -18,7 +18,7 @@ TEST_HTTPS_PORT="${POMS_TEST_HTTPS_PORT:-3443}"   # set POMS_TEST_HTTPS_PORT=344
 
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 # test servers are killed by process tree AND by listening port (only processes started from this worktree), so none can outlive a run
-kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3233 3234 3235 3236 3238 3443 $TEST_HTTPS_PORT 3578; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
+kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3232 3233 3234 3235 3236 3238 3239 3443 $TEST_HTTPS_PORT 3578; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
 cleanup() {
   kill_ports
   for p in "${PIDS[@]}"; do killtree "$p"; done
@@ -69,12 +69,29 @@ if command -v google-chrome >/dev/null; then node "$E2E/pw-archive.mjs" http://1
 npx tsx "$E2E/test-nlu.mts" > "$OUT/nlu.txt" 2>&1 || rc=1
 npx tsx "$E2E/test-static-compress.mts" > "$OUT/static-compress.txt" 2>&1 || rc=1
 node "$E2E/test-bundle-budget.mjs" > "$OUT/bundle-budget.txt" 2>&1 || rc=1                # production bundle: heavy libraries stay out of the start-up chunk
+# The timing suite (search) runs ALONE: wait for the background suites first, so nothing else competes for the CPU while the 1.5 s limit is measured.
+# (The same suite runs again UNDER LOAD further down, as its own gate item: search-stress.)
+wait $W || rc=1
+wait $A || rc=1
 node "$E2E/test-search.mjs" http://127.0.0.1:3233 "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_search" > "$OUT/search.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null && [[ -f "$E2E/pw-search.mjs" ]]; then node "$E2E/pw-search.mjs" http://127.0.0.1:3233 "$OUT/screenshots" "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" > "$OUT/pw-search.txt" 2>&1 || rc=1; fi
 node "$E2E/test-archive.mjs" http://127.0.0.1:3230 "$WORK/office-poms_dms" "$WORK/archive-fixtures" "$WORK/archive-state.json" > "$OUT/archive.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null && [[ -f "$WORK/archive-state.json" ]]; then node "$E2E/ui-archive.mjs" http://localhost:3230 "$OUT/screenshots" "$WORK/archive-state.json" > "$OUT/ui-archive.txt" 2>&1 || rc=1; fi
-wait $W || rc=1
-wait $A || rc=1
+
+# search-stress: the same search suite (same assertions, same 1.5 s limit) on fresh servers and databases WHILE the whatsapp and auth suites run again, so contention is measured too.
+# A failure here is a failure of the gate (rc=1); the timings and the wall time are written into its output file.
+start_server 3235 poms_search_stress 127.0.0.1
+start_server 3232 poms_wa_stress 127.0.0.1
+start_server 3239 poms_auth_stress 0.0.0.0 POMS_SETUP_LOCAL_ONLY=true
+STRESS_PIDS=("${PIDS[@]: -3}")
+python3 -I "$E2E/test-whatsapp.py" http://127.0.0.1:3232 > "$OUT/search-stress-whatsapp.txt" 2>&1 & W2=$!
+python3 -I "$E2E/test-auth.py" http://127.0.0.1:3239 "${LAN_IP:+http://$LAN_IP:3239}" > "$OUT/search-stress-auth.txt" 2>&1 & A2=$!
+S0=$(date +%s)
+node "$E2E/test-search.mjs" http://127.0.0.1:3235 "$WORK/search-stress-state.json" "$WORK/no-voice-samples" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_search_stress" > "$OUT/search-stress.txt" 2>&1 || rc=1   # voice recordings are covered by the base run
+echo "search-stress: wall time $(( $(date +%s) - S0 )) s, running beside the whatsapp and auth suites" >> "$OUT/search-stress.txt"
+wait $W2 || rc=1
+wait $A2 || rc=1
+for p in "${STRESS_PIDS[@]}"; do killtree "$p"; done
 
 # Restart the chat server: messages must survive, then restore a backup on this test database.
 killtree "${PIDS[0]}"; sleep 2
@@ -98,8 +115,10 @@ cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
-for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu static-compress bundle-budget search pw-search post network pw-network c360 pw-c360 pw-register pw-theme pw-ui pw-shell pw-perf lists pw-lists system-units system pw-system updater; do
+for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 pw-c360 pw-register pw-theme pw-ui pw-shell pw-perf lists pw-lists system-units system pw-system updater; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
+echo "-- search timings (limit 1500 ms) --"
+for f in search search-stress; do [[ -f "$OUT/$f.txt" ]] && { printf '%-14s ' "$f"; grep -hE 'exact search under' "$OUT/$f.txt" | sed -E 's/^(PASS|FAIL) //' | head -1; grep -hE '^INFO search timings|^search-stress: wall' "$OUT/$f.txt" | sed 's/^/               /'; }; done
 echo "results: $OUT"
 exit $rc
