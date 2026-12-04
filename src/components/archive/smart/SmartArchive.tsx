@@ -73,6 +73,13 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
     if (filter.openDocId) setPreviewId(filter.openDocId);
   }, [filter]);
   useEffect(() => { const close = () => setMenu(null); window.addEventListener('click', close); window.addEventListener('scroll', close, true); return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); }; }, []);
+  const loadMore = useCallback(async () => {
+    if (!data || view === 'search') return; setBusy(true);
+    try {
+      const qs = new URLSearchParams({ view, folder: folderId ?? 'root', sort: sort.key, dir: sort.dir, offset: String(data.documents.length) }); if (typeFilter) qs.set('type', typeFilter);
+      const more = await dms.get<Browse>(`browse?${qs}`); setData((d) => (d ? { ...d, documents: [...d.documents, ...more.documents], hasMore: more.hasMore, totals: more.totals } : d));
+    } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر تحميل المزيد', 'error'); } finally { setBusy(false); }
+  }, [data, view, folderId, sort, typeFilter, showToast]);
   const refresh = useCallback(async () => { await Promise.all([load(), loadTree()]); }, [load, loadTree]);
 
   // ---------------------------------------------------------------- derived
@@ -271,6 +278,7 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
           </div>
           <div className="px-3 py-1.5 text-[12px] dms-muted border-t flex gap-4 dms-noprint" style={{ borderColor: 'var(--d-border)' }}>
             <span>{view === 'search' ? `${results?.length ?? 0} نتيجة` : `${data?.totals.folders ?? 0} مجلد · ${data?.totals.files ?? 0} ملف`}</span>
+            {view !== 'search' && data?.hasMore && <button type="button" className="dms-btn" data-testid="dms-more" disabled={busy} onClick={() => void loadMore()}>عرض المزيد ({data.documents.length} من {data.totals.files})</button>}
             {view !== 'search' && <span>{fmtBytes(data?.totals.size ?? 0)}</span>}{clip && <span>الحافظة: {clip.docs.length + clip.folders.length} ({clip.mode === 'cut' ? 'قص' : 'نسخ'})</span>}
           </div>
         </main>

@@ -41,3 +41,14 @@ export async function insertArchive(db, total) {
     select 'syn-' || g, 'أرشيف اصطناعي/' || to_char(date '2026-01-01' + (g % 330), 'YYYY-MM'), 'syn/' || g || '.pdf', to_char(date '2026-01-01' + (g % 330), 'YYYY-MM'), (array['شكوى','طلب','تزكية','علاج','وظيفة','خدمة عامة'])[1 + g % 6], '', (${arr(ms)})[1 + g % ${ms.length}], '', 'REQ-SYN-' || g, '', 'مواطن اصطناعي ' || g, 'مستند اصطناعي ' || g || '.pdf', 'pdf', 'application/pdf', 1000 + g, 'u0', 'النظام', 'synthetic' from generate_series(${have + 1}, ${total}) g on conflict do nothing`);
   return total - have;
 }
+
+/** Smart-archive index: 20 folders and `total` made-up documents spread over them (and the root). Index rows only (no files on disk). Ids/numbers are 'SYN-DMS-…'. */
+export async function insertDms(db, total) {
+  const have = await count(db, 'dms_documents', "where archive_no like 'SYN-DMS-%'"); if (have >= total) return 0; const n = total - have;
+  for (let i = 1; i <= 20; i++) await db.query(`insert into dms_folders (id, parent_id, name, path) select id, null, $1, '/' || id || '/' from (select gen_random_uuid() id) x where not exists (select 1 from dms_folders where name = $1 and parent_id is null)`, [`مجلد اصطناعي ${i}`]);
+  await db.query(`with f as (select id, path, row_number() over (order by name) rn from dms_folders where name like 'مجلد اصطناعي %' and parent_id is null)
+    insert into dms_documents (id, archive_no, folder_id, folder_path, name, ext, mime, size, sha256, title, owner_uid, owner_name, index_status, created_at, updated_at)
+    select gen_random_uuid(), 'SYN-DMS-' || (${have} + g), f.id, coalesce(f.path, '/'), 'مستند اصطناعي ' || (${have} + g) || '.pdf', 'pdf', 'application/pdf', 20000 + g * 37 % 900000, md5((${have} + g)::text), 'مستند اصطناعي ' || (${have} + g), 'syn', 'بيانات اصطناعية', 'done', now() - ((${have} + g) || ' minutes')::interval, now()
+    from generate_series(1, ${n}) g left join f on f.rn = (g % 21)`);
+  return n;
+}

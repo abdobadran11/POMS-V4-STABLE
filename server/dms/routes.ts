@@ -96,10 +96,14 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     }
     const sort = SORTS[String(req.query.sort)] ?? SORTS.name; const dir = req.query.dir === 'desc' ? 'DESC' : 'ASC';
     const extra = req.query.type ? (params.push(String(req.query.type).split(',')), ` AND d.ext = ANY($${params.length}::text[])`) : '';
+    // a folder can hold thousands of files: one page of them (default 300) plus the TRUE count and size of the whole folder; the explorer asks for more on demand
+    const limit = Math.min(2000, Math.max(50, Math.floor(Number(req.query.limit)) || 300)); const offset = Math.max(0, Math.floor(Number(req.query.offset)) || 0);
+    const fromWhere = `FROM dms_documents d ${join} WHERE ${where}${extra}`;
+    const agg = (await q<any>(`SELECT count(*)::int AS n, COALESCE(sum(d.size), 0)::float8 AS s ${fromWhere}`, params))[0];
     const rows = await q<any>(`SELECT ${DOC_COLS}, EXISTS(SELECT 1 FROM dms_favorites f WHERE f.uid = '${emp(req).uid.replace(/'/g, '')}' AND f.target_type = 'document' AND f.target_id = d.id) AS favorite
-        FROM dms_documents d ${join} WHERE ${where}${extra} ORDER BY ${view === 'recent' ? 'rc.accessed_at DESC' : `${sort} ${dir}`} LIMIT 2000`, params);
-    res.json({ folder, breadcrumbs: crumbs, folders: subFolders, documents: rows,
-      totals: { files: rows.length, folders: subFolders.length, size: rows.reduce((n: number, r: any) => n + r.size, 0) },
+        ${fromWhere} ORDER BY ${view === 'recent' ? 'rc.accessed_at DESC' : `${sort} ${dir}, d.id`} LIMIT ${limit} OFFSET ${offset}`, params);
+    res.json({ folder, breadcrumbs: crumbs, folders: subFolders, documents: rows, hasMore: offset + rows.length < agg.n, offset,
+      totals: { files: agg.n, folders: subFolders.length, size: agg.s },
       permissions: { canWrite: view === 'folder' && (folder ? folderWritable(s, folder.path) : true) } });
   }));
 

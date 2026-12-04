@@ -10,7 +10,7 @@ async function api(method, p, body, token) { const h = { 'X-Requested-With': 'XM
 const login = async (u, p) => (await api('POST', '/api/auth/login', { username: u, password: p })).data?.token;
 const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
 const A = await login(USER, PASS); const q = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-const pw = () => crypto.randomBytes(8).toString('hex'); const P = { ls_viewer: pw(), ls_reqonly: pw(), ls_nobody: pw(), ls_arch: pw() };
+const pw = () => crypto.randomBytes(8).toString('hex'); const P = { ls_viewer: pw(), ls_reqonly: pw(), ls_nobody: pw(), ls_arch: pw(), ls_noarch: pw() };
 const mkU = async (u, perms) => { const r = await api('POST', '/api/employees', { username: u, password: P[u], fullName: `موظف ${u}`, jobTitle: 'موظف', department: 'عام', role: 'employee', permissions: perms, status: 'active' }, A); if (r.status !== 200) throw new Error(JSON.stringify(r.data)); return login(u, P[u]); };
 const viewer = await mkU('ls_viewer', ['citizens.view', 'requests.view', 'ministries.view']); const reqonly = await mkU('ls_reqonly', ['requests.view']); const nobody = await mkU('ls_nobody', ['archive.view']);
 
@@ -120,6 +120,21 @@ r = await ml({ groups: 1 }); check('ministry-links: groups=1 counts per status a
 r = await ml({ status: 'not_sent', ministry: 'وزارة اختبار القوائم أ', pageSize: 100 }); check('ministry-links: status + ministry rows of one folder', r.items.length >= 1 && r.items.every((x) => x.dispatchStatus === 'not_sent'));
 r = await ml({ q: "x' OR 1=1 --" }); check('ministry-links: SQL text is inert', r.total === 0);
 check('ministry-links: reply attachments carry no storage path', !JSON.stringify((await ml({ pageSize: 50 })).items).includes('relFilePath'));
+
+// ---- smart archive: a folder with many files is paged by the server with the TRUE totals (phase 4)
+await pg.query(`DELETE FROM dms_documents WHERE archive_no LIKE 'LST-DMS-%'`);
+await pg.query(`INSERT INTO dms_documents (id, archive_no, folder_id, folder_path, name, ext, mime, size, sha256, owner_uid, owner_name, index_status, created_at, updated_at)
+  SELECT gen_random_uuid(), 'LST-DMS-' || g, NULL, '/', 'ملف اختبار ' || lpad(g::text, 4, '0') || '.pdf', 'pdf', 'application/pdf', 1000 + g, md5(g::text), 'u', 'u', 'done', now() - (g || ' minutes')::interval, now() FROM generate_series(1, 650) g`);
+const rootCount = Number((await sql(`SELECT count(*) n FROM dms_documents WHERE folder_id IS NULL AND deleted_at IS NULL`))[0].n); const rootSize = Number((await sql(`SELECT coalesce(sum(size),0) n FROM dms_documents WHERE folder_id IS NULL AND deleted_at IS NULL`))[0].n);
+let br = (await api('GET', '/api/dms/browse?folder=root&sort=name&dir=asc', undefined, A)).data;
+check(`dms browse: first page is 300 of ${rootCount} files, totals are the TRUE folder totals (not the page)`, br.documents.length === 300 && br.totals.files === rootCount && br.totals.size === rootSize && br.hasMore === true, [br.documents.length, br.totals]);
+const br2 = (await api('GET', '/api/dms/browse?folder=root&sort=name&dir=asc&offset=300', undefined, A)).data; const ids1 = new Set(br.documents.map((d) => d.id));
+check('dms browse: the next page continues without overlap and is in order', br2.documents.length === 300 && br2.documents.every((d) => !ids1.has(d.id)) && br.documents[299].name <= br2.documents[0].name, [br2.documents.length]);
+const br3 = (await api('GET', `/api/dms/browse?folder=root&sort=name&dir=asc&offset=${rootCount - 10}`, undefined, A)).data; check('dms browse: the last page has the remainder and hasMore=false', br3.documents.length === 10 && br3.hasMore === false);
+check('dms browse: limit is bounded (≤ 2000) and junk values are safe', (await api('GET', '/api/dms/browse?folder=root&limit=999999&offset=-5', undefined, A)).data.documents.length <= 2000 && (await api('GET', '/api/dms/browse?folder=root&limit=abc', undefined, A)).data.documents.length === 300);
+check('dms browse: 401 without a token', (await api('GET', '/api/dms/browse?folder=root')).status === 401);
+const noArch = await mkU('ls_noarch', ['requests.view']); check('dms browse: 403 without archive.view', (await api('GET', '/api/dms/browse?folder=root', undefined, noArch)).status === 403);
+await pg.query(`DELETE FROM dms_documents WHERE archive_no LIKE 'LST-DMS-%'`);
 
 // ---- /api/data scopes (old answer kept for compatibility)
 const full = (await api('GET', '/api/data', undefined, A)).data; check('/api/data without scope still answers with everything (compatibility)', Array.isArray(full.citizens) && full.citizens.length === N.cit && Array.isArray(full.requests) && full.requests.length === N.req && Array.isArray(full.ministries));
