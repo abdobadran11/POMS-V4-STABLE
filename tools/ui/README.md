@@ -10,6 +10,9 @@ Everything here runs against a **separate synthetic database** (`poms_ui_preview
 | `pairs.mjs <before> <after> <out.html> [regex]` | Side-by-side before/after page from two capture folders. |
 | `compare.mjs <before> <after> [out.json]` | Pixel comparison of two capture folders; writes diff images. |
 | `measure.mjs <url> <out.json> [label] [runs] [cpu]` | Cold-load timings (FCP/LCP/DCL/long-task time/JS bytes/heap) with a 4× CPU throttle and no cache, median of N runs. `MEASURE_NET=wifi` (10 Mbit/s, 40 ms) or `slow` adds network emulation. |
+| `make-scale-db.sh <label> <N>` | Builds `poms_ui_<label>` (N citizens/requests/archive rows, 300 ministries, 30 employees) in the dev cluster; run a server on it with `POMS_PREVIEW_DB=poms_ui_50k tools/ui/preview-run.sh <port> [production]`. |
+| `measure-scale.mjs <url> <out.json> [label] [cpu] [runs] [timeout] [records]` | Phase 3.5: login, dashboard, open/sort/search citizens + requests, typing INP, heap, bytes over the wire (works on old and new builds). |
+| `load-test.mjs <url> <out.json> <old\|new> [users] [rounds] [records]` | Phase 3.5: N virtual users signing in and opening/searching at once. |
 
 Typical run:
 
