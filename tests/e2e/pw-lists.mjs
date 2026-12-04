@@ -120,7 +120,8 @@ try {
   const uname = 'lst_' + crypto.randomBytes(3).toString('hex'); await EF.locator('input[name=fullName]').fill('موظف اختبار القوائم'); await EF.locator('input[name=jobTitle]').fill('موظف'); await EF.locator('input[name=username]').fill(uname); await EF.locator('input[name=password]').fill('Lst-' + crypto.randomBytes(5).toString('hex')); await EF.locator('input[name=department]').fill('الاختبار');
   check('employee form: the permission matrix is untouched (checkboxes present)', (await EF.locator('input[type=checkbox]').count()) > 10);
   await EF.getByRole('button', { name: /حفظ|إنشاء/ }).last().click(); check('employee form: a valid employee is saved', await toast(/تم إنشاء حساب الموظف/));
-  check('employees: the new account is in the table', (await page.evaluate(async (t) => (await (await fetch('/api/data', { headers: { Authorization: 'Bearer ' + t, 'X-Requested-With': 'XMLHttpRequest' } })).json()).employees.length, token)) > 0 && (await E.innerText()).includes(uname));
+  const inTable = await page.waitForFunction((u) => document.querySelector('[data-testid=employees-table]')?.innerText.includes(u), uname, { timeout: 30000 }).then(() => true, () => false); // the list refreshes after the save, give it time
+  check('employees: the new account is in the table', inTable);
 
   // ---------------------------------------------------------------- archive (classic): 500 index rows, paged, searchable
   await open('archive'); await page.getByRole('tab', { name: 'الأرشيف التقليدي' }).click(); const A = page.getByTestId('archive-docs-table'); await A.waitFor({ timeout: 30000 });
