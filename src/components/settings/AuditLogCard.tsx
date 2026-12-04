@@ -25,7 +25,7 @@ export function AuditLogCard({ dataVersion }: { dataVersion: number }) {
   ];
   return (
     <Card className="flex flex-col" data-testid="audit-card">
-      <CardHeader title={<span className="inline-flex items-center gap-2"><ShieldCheck className="size-5 text-ui-brand" aria-hidden="true" />سجل التدقيق الأمني الكامل</span>} />
+      <CardHeader title={<span className="inline-flex items-center gap-2"><ShieldCheck className="size-5 text-ui-link" aria-hidden="true" />سجل التدقيق الأمني الكامل</span>} />
       <div className="flex flex-wrap items-center gap-2 border-b border-ui-border px-4 py-3">
         <Input type="search" className="max-w-xs" value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث في الأحداث والمنفّذ والتفاصيل" aria-label="بحث في سجل التدقيق" />
         <Select aria-label="تصفية حسب القسم" value={module} onChange={(e) => setModule(e.target.value)} className="max-w-[12rem]">

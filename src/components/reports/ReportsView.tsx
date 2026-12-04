@@ -170,7 +170,7 @@ export function ReportsView({ dataVersion, ministries, employees }: ReportsViewP
     <div className="space-y-6">
       <Card className="no-print flex flex-col items-start justify-between gap-4 p-5 lg:flex-row lg:items-center">
         <div>
-          <h2 className="text-lg font-bold text-ui-brand">التقارير الإحصائية وملفات Excel و PDF</h2>
+          <h2 className="text-lg font-bold text-ui-link">التقارير الإحصائية وملفات Excel و PDF</h2>
           <p className="mt-0.5 text-xs text-ui-muted">استخراج تقارير دقيقة بصيغتي Excel و PDF أو تنزيل شيتات قاعدة البيانات المحدثة تلقائياً</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -180,7 +180,7 @@ export function ReportsView({ dataVersion, ministries, employees }: ReportsViewP
       </Card>
 
       <Card className="no-print space-y-3 p-4">
-        <span className="block text-xs font-bold text-ui-brand">تنزيل شيتات قاعدة البيانات المنفصلة (Excel + PDF):</span>
+        <span className="block text-xs font-bold text-ui-link">تنزيل شيتات قاعدة البيانات المنفصلة (Excel + PDF):</span>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {(
             [
@@ -202,9 +202,9 @@ export function ReportsView({ dataVersion, ministries, employees }: ReportsViewP
         <Tabs<ReportType> label="نوع التقرير" items={REPORT_TABS} value={reportType} onChange={setReportType} idBase="report-type" />
       </div>
 
-      <Card className="print-sheet overflow-hidden">
+      <Card className="overflow-hidden print:rounded-none print:border-0 print:shadow-none">
         <CardHeader
-          title={<span className="inline-flex items-center gap-2"><BarChart2 className="size-5 text-ui-brand" aria-hidden="true" />{title}</span>}
+          title={<span className="inline-flex items-center gap-2"><BarChart2 className="size-5 text-ui-link" aria-hidden="true" />{title}</span>}
           actions={<span className="font-mono-num text-xs text-ui-muted" data-testid="report-count">تاريخ الاستخراج: {formatDateDMY(new Date())} · العدد: {total}</span>}
         />
         {firstLoad ? (

@@ -151,14 +151,14 @@ export function TrashView({ dataVersion, initialSearchQuery, onRefresh }: TrashV
         <div className="flex items-start gap-3.5">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-ui-lg border border-ui-border bg-ui-danger-soft text-ui-danger"><Trash2 className="size-5" aria-hidden="true" /></div>
           <div>
-            <h2 className="text-base font-bold text-ui-brand">سلة المهملات الخاصة بمدير المكتب</h2>
+            <h2 className="text-base font-bold text-ui-link">سلة المهملات الخاصة بمدير المكتب</h2>
             <p className="mt-1 text-xs text-ui-muted">جميع السجلات أو الملفات التي يحذفها الموظفون تُحفظ هنا تلقائياً دون مسح فعلي؛ يمكنك استعادتها أو حذفها نهائياً.</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <div className="rounded-ui-md border border-ui-border bg-ui-surface-2 px-4 py-2 text-xs">
             <span className="text-ui-muted">إجمالي المحذوفات: </span>
-            <strong className="font-mono-num tabular-nums text-ui-brand" data-testid="trash-total">{facets.all}</strong>
+            <strong className="font-mono-num tabular-nums text-ui-link" data-testid="trash-total">{facets.all}</strong>
           </div>
           {facets.all > 0 && <Button variant="danger" size="sm" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setConfirmEmptyAll(true)}>إفراغ السلة نهائياً</Button>}
         </div>
