@@ -52,3 +52,11 @@ export async function insertDms(db, total) {
     from generate_series(1, ${n}) g left join f on f.rn = (g % 21)`);
   return n;
 }
+
+/** Trash items (with a payload each) and audit log rows, made up, for the admin screens. Ids are 'syn-t-…' / 'syn-al-…'. */
+export async function insertAdminRows(db, trash, audit) {
+  const t0 = await count(db, 'trash_items', "where id like 'syn-t-%'"); if (t0 < trash) await db.query(`insert into trash_items (id, entity_type, entity_id, title, subtitle, payload, deleted_by_uid, deleted_by_name, deleted_by_job_title, deleted_by_role, deleted_at)
+    select 'syn-t-' || (${t0} + g), (array['citizen','request','ministry','archive'])[1 + g % 4], 'x-' || g, 'محذوف اصطناعي ' || (${t0} + g), 'فرعي ' || g, jsonb_build_object('big', repeat('x', 3000)), 'u1', 'موظف الحذف', 'مسمى', 'employee', now() - ((${t0} + g) || ' minutes')::interval from generate_series(1, ${trash - t0}) g`);
+  const a0 = await count(db, 'audit_logs', "where id like 'syn-al-%'"); if (a0 < audit) await db.query(`insert into audit_logs (id, actor_uid, actor_username, actor_name, action, module, target_type, target_id, details, created_at)
+    select 'syn-al-' || (${a0} + g), 'u1', 'syn', 'موظف اصطناعي', (array['تسجيل دخول','تعديل مواطن','إضافة طلب','تصدير','حذف'])[1 + g % 5], (array['citizens','requests','auth','archive'])[1 + g % 4], 'x', 'id-' || g, 'تفاصيل حدث اصطناعي رقم ' || (${a0} + g), now() - ((${a0} + g) || ' seconds')::interval from generate_series(1, ${audit - a0}) g`);
+}
