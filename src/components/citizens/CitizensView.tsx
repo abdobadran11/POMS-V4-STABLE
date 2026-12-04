@@ -17,7 +17,6 @@ import {
   FileSpreadsheet,
   FileDown,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
@@ -326,8 +325,10 @@ export function CitizensView({
       'الموظف المسجل': c.registeredByName,
       'تاريخ التسجيل': formatDateDMY(c.createdAt),
     }));
-    exportRowsToExcel(rows, 'المواطنين', `بيانات_المواطنين_${toIsoDate()}.xlsx`);
-    showToast('تم تصدير ملف Excel بنجاح.', 'success');
+    void exportRowsToExcel(rows, 'المواطنين', `بيانات_المواطنين_${toIsoDate()}.xlsx`).then(
+      () => showToast('تم تصدير ملف Excel بنجاح.', 'success'),
+      (err: unknown) => showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف Excel.', 'error'),
+    );
   };
 
   const handleExportPdf = () => {
@@ -383,6 +384,7 @@ export function CitizensView({
     setImporting(true);
     try {
       const buffer = await file.arrayBuffer();
+      const XLSX = await import('xlsx'); // loaded on first import, not at start-up
       const wb = XLSX.read(buffer);
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
       const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet);

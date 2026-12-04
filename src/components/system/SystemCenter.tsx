@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import QRCode from 'qrcode';
+import { makeQrDataUrl } from '../../utils/qr';
 import { Activity, AlertTriangle, CheckCircle2, Cpu, Database, Download, FileArchive, Globe, HardDrive, MemoryStick, Network, RefreshCw, ServerCog, ShieldCheck, Users, XCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
@@ -114,7 +114,7 @@ function RemoteTab() {
   const n = useNotify(); const { employee } = useAuth(); const isSuper = employee?.role === 'super_admin';
   const { data, reload } = useLoad<RemoteStatus>('/api/remote/status'); const emps = useLoad<{ employees?: { id: string; fullName: string; username: string; permissions: string[] }[] }>('/api/system/employees');
   const grants = useLoad<{ grants: { employeeId: string; name: string; until: string }[] }>('/api/system/support-grants'); const [qr, setQr] = useState('');
-  useEffect(() => { if (data?.url) void QRCode.toDataURL(data.url, { margin: 3, width: 180 }).then(setQr).catch(() => setQr('')); else setQr(''); }, [data?.url]);
+  useEffect(() => { if (data?.url) void makeQrDataUrl(data.url, { margin: 3, width: 180 }).then(setQr).catch(() => setQr('')); else setQr(''); }, [data?.url]);
   if (!data) return <div className="c3-muted">جارٍ التحميل…</div>;
   const ts = data.tailscale; const step = (ok: boolean, label: string, help: string) => <li style={{ margin: '6px 0' }}>{ok ? <CheckCircle2 size={15} color="#1a7f4b" aria-hidden /> : <XCircle size={15} color="#b3261e" aria-hidden />} <b>{label}</b><div className="c3-muted" style={{ marginInlineStart: 22 }}>{help}</div></li>;
   const toggle = (enabled: boolean) => api<{ note: string }>('/api/remote/settings', 'PUT', { enabled }).then((r) => { n.ok(r.note || 'تم'); reload(); }).catch(n.bad);

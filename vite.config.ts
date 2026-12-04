@@ -95,6 +95,8 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          // the PowerPoint preview and Excel readers are big and rarely used: fetched (and then cached) on first use instead of being downloaded in the background on every install
+          globIgnores: ['**/pptx-preview*.js', '**/xlsx-*.js'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
@@ -103,6 +105,11 @@ export default defineConfig(() => {
             {
               urlPattern: /^\/api\/.*/i,
               handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /\/assets\/(pptx-preview|xlsx)-[^/]*\.js$/,
+              handler: 'CacheFirst',
+              options: { cacheName: 'poms-heavy-libs', expiration: { maxEntries: 8 } },
             },
           ],
         },

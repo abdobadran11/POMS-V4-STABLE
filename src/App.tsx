@@ -10,18 +10,20 @@ import { ToastProvider } from './context/ToastContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { OfflineIndicator } from './components/common/PWAInstallButton';
 import { LoginScreen } from './components/auth/LoginScreen';
-import { CitizenRegisterPortal } from './components/portal/CitizenRegisterPortal';
 import { ErpShell } from './components/layout/ErpShell';
 import { RoleDashboard } from './components/dashboards/RoleDashboard';
-import { CitizensView } from './components/citizens/CitizensView';
-import { RequestsView } from './components/requests/RequestsView';
 import { WhatsAppProvider } from './components/whatsapp/WhatsAppContext';
 import { ChatProvider } from './components/chat/ChatContext';
-import { ChatWindow } from './components/chat/ChatWindow';
 import { QuickChatPanel } from './components/chat/QuickChat';
 import { ExecutiveDashboard } from './components/dashboards/ExecutiveDashboard';
 import { usePomsData } from './hooks/usePomsData';
 // heavy sections load on first use (code splitting): the first screen opens faster on modest office PCs
+// Screens load the first time they are opened (Excel/Word/QR/charts are on-demand too); likely next screens are fetched while the browser is idle — see prefetchLikelyScreens
+const CitizenRegisterPortal = lazy(() => import('./components/portal/CitizenRegisterPortal').then((m) => ({ default: m.CitizenRegisterPortal })));
+const CitizensView = lazy(() => import('./components/citizens/CitizensView').then((m) => ({ default: m.CitizensView })));
+const RequestsView = lazy(() => import('./components/requests/RequestsView').then((m) => ({ default: m.RequestsView })));
+const ChatWindow = lazy(() => import('./components/chat/ChatWindow').then((m) => ({ default: m.ChatWindow })));
+const CitizensHub = lazy(() => import('./components/c360/CitizensHub').then((m) => ({ default: m.CitizensHub })));
 const ArchiveHub = lazy(() => import('./components/archive/smart/ArchiveHub').then((m) => ({ default: m.ArchiveHub })));
 const LetterBuilderView = lazy(() => import('./components/letters/LetterBuilderView').then((m) => ({ default: m.LetterBuilderView })));
 const EmployeesView = lazy(() => import('./components/employees/EmployeesView').then((m) => ({ default: m.EmployeesView })));
@@ -39,7 +41,6 @@ const CorrespondenceView = lazy(() => import('./components/c360/CorrespondenceVi
 const UiKit = import.meta.env.DEV ? lazy(() => import('./ui/UiKit')) : null;
 const MinistriesView = lazy(() => import('./components/ministries/MinistriesView').then((m) => ({ default: m.MinistriesView })));
 import { AppSection } from './types/poms';
-import { CitizensHub } from './components/c360/CitizensHub';
 import { PROFILE_TABS, type ProfileTab } from './components/c360/CitizenProfile';
 import { DashWidgets } from './components/c360/DashWidgets';
 
@@ -68,6 +69,15 @@ const VALID_SECTIONS: AppSection[] = [
 function getInitialSectionFromHash(): AppSection {
   const hash = window.location.hash.replace(/^#/, '').replace(/^c360\/.*/, 'citizens360') as AppSection;
   return VALID_SECTIONS.includes(hash) ? hash : 'dashboard';
+}
+
+
+/** After the first screen has painted and the browser is idle, warm the cache with the screens people open most (skipped when the browser asks to save data). */
+function prefetchLikelyScreens() {
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return;
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
+  idle(() => { void import('./components/c360/CitizensHub'); void import('./components/requests/RequestsView'); void import('./components/archive/smart/ArchiveHub'); void import('./components/chat/ChatWindow'); }, { timeout: 6000 });
 }
 
 function PomsAppContent() {
@@ -104,6 +114,8 @@ function PomsAppContent() {
     };
   }, []);
 
+  useEffect(() => { if (employee && !isPublicPortal) prefetchLikelyScreens(); }, [employee, isPublicPortal]);
+
   useEffect(() => {
     if (employee && !isPublicPortal) {
       const targetHash = `#${activeSection}`;
@@ -138,7 +150,7 @@ function PomsAppContent() {
   };
 
   if (isPublicPortal) {
-    return <CitizenRegisterPortal onBackToLogin={() => navigatePortal(false)} />;
+    return <Suspense fallback={<div role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-500">جارٍ التحميل…</div>}><CitizenRegisterPortal onBackToLogin={() => navigatePortal(false)} /></Suspense>;
   }
 
   if (loading) {

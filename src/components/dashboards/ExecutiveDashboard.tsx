@@ -19,21 +19,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { ChartSlot, LazyMinistriesBarChart, LazyStatusPieChart, LazyTrendLineChart } from './charts.lazy';
 import { apiRequest } from '../../lib/api';
 import { AppSection, Employee, Ministry, REQUEST_STATUSES, RequestRecord } from '../../types/poms';
 import { formatBytesLabel, formatDateDMY, formatDateTimeDMY } from '../../utils/formatters';
@@ -270,17 +256,7 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
         <p className="py-10 text-center text-xs text-slate-500" data-testid="dash-empty-trend">لا توجد حركة طلبات خلال آخر 30 يوماً.</p>
       ) : (
       <div className="h-56" dir="ltr">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data.trend.map((t) => ({ ...t, label: t.day.slice(5) }))}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={4} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={28} />
-            <Tooltip />
-            <Legend formatter={(v) => (v === 'created' ? 'مسجلة' : 'منجزة')} />
-            <Line type="monotone" dataKey="created" stroke="#0F2C59" strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="completed" stroke="#128C7E" strokeWidth={2} dot={false} />
-          </LineChart>
-        </ResponsiveContainer>
+        <ChartSlot><LazyTrendLineChart data={data.trend.map((t) => ({ ...t, label: t.day.slice(5) }))} /></ChartSlot>
       </div>
       )
     ),
@@ -291,14 +267,7 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
       ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div className="h-48">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={data.byStatus} dataKey="value" nameKey="key" innerRadius={40} outerRadius={70} onClick={(d) => drill(`حالة: ${d.key}`, (r) => r.status === d.key)}>
-                {data.byStatus.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} className="cursor-pointer" />)}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
+          <ChartSlot><LazyStatusPieChart data={data.byStatus} colors={COLORS} onSlice={(key) => drill(`حالة: ${key}`, (r) => r.status === key)} /></ChartSlot>
         </div>
         <div className="space-y-1 text-xs">
           {data.byStatus.map((s, i) => (
@@ -317,17 +286,7 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
         <p className="text-xs text-slate-500">لا توجد طلبات مرسلة لوزارات ضمن الفلاتر الحالية.</p>
       ) : (
         <div className="h-60" dir="ltr">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data.ministriesTop} layout="vertical" margin={{ left: 10 }}>
-              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
-              <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 10 }} orientation="right" />
-              <Tooltip />
-              <Legend formatter={(v) => (v === 'requests' ? 'الطلبات' : v === 'completed' ? 'أُنجزت' : 'بانتظار الرد')} />
-              <Bar dataKey="requests" fill="#0F2C59" />
-              <Bar dataKey="completed" fill="#128C7E" />
-              <Bar dataKey="waiting" fill="#C5A253" />
-            </BarChart>
-          </ResponsiveContainer>
+          <ChartSlot><LazyMinistriesBarChart data={data.ministriesTop} /></ChartSlot>
         </div>
       )
     ),

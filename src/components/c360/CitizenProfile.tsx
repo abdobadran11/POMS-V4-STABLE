@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import { makeQrDataUrl } from '../../utils/qr';
 import { Printer } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Drawer, Tabs, api, dt, dtt, useLoad, useNotify } from './ui';
@@ -87,7 +87,7 @@ function TimelineTab({ id }: { id: string }) {
 }
 function CardTab({ p }: { p: Profile }) {
   const [qr, setQr] = useState(''); const url = `${window.location.origin}/#c360/${encodeURIComponent(p.citizen.registrationNumber)}`;
-  useEffect(() => { void QRCode.toDataURL(url, { width: 180, margin: 1, color: { dark: '#0F2C59', light: '#FFFFFF' } }).then(setQr); }, [url]);
+  useEffect(() => { void makeQrDataUrl(url, { width: 180, margin: 1, color: { dark: '#0F2C59', light: '#FFFFFF' } }).then(setQr); }, [url]);
   return (
     <div className="c3-card" style={{ maxWidth: 420 }} data-testid="card-tab"><div id="c360-card" style={{ border: '2px solid var(--c3-acc)', borderRadius: 14, padding: 14, textAlign: 'center' }}>
       <div className="c3-muted">مكتب النائب محمد كليب — بطاقة ملف إلكتروني</div><h3 className="c3-h" style={{ margin: '6px 0' }}>{p.citizen.fullName}</h3><div style={{ fontSize: 20, fontWeight: 700 }} data-testid="card-no">{p.citizen.registrationNumber}</div>{qr && <img src={qr} alt="رمز QR لفتح الملف" width={150} height={150} style={{ margin: '8px auto', display: 'block', background: '#fff' }} />}

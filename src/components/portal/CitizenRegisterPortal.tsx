@@ -199,7 +199,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_mlu9oomlu9oomlu9_51cff395.jpeg"
+              src="/assets/aistudio/emblem-160.webp"
               alt="النائب محمد كليب"
               className="w-12 h-12 rounded-xl object-cover object-top border-2 border-[#C5A253] shrink-0"
             />

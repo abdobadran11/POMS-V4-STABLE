@@ -100,7 +100,7 @@ function Review({ employees, requests, canExport }: Props & { canExport: boolean
   const exportExcel = async (conversationId?: string) => {
     try {
       const r = await apiRequest<{ results: ReviewMessage[] }>(`/api/chat/review/search?${params({ export: '1', ...(conversationId ? { conversationId } : {}) })}`);
-      exportRowsToExcel(
+      await exportRowsToExcel(
         r.results.map((m) => ({
           'المحادثة': m.conversationTitle || (m.conversationType === 'direct' ? 'فردية' : ''),
           'المرسل': m.senderName,

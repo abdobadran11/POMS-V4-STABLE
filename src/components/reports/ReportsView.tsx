@@ -178,8 +178,10 @@ export function ReportsView({
       showToast('لا توجد بيانات في هذا التقرير لتصديرها.', 'warning');
       return;
     }
-    exportRowsToExcel(rows, title.slice(0, 28), `${title}_${toIsoDate()}.xlsx`);
-    showToast('تم تصدير التقرير بصيغة Excel.', 'success');
+    void exportRowsToExcel(rows, title.slice(0, 28), `${title}_${toIsoDate()}.xlsx`).then(
+      () => showToast('تم تصدير التقرير بصيغة Excel.', 'success'),
+      (err: unknown) => showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف Excel.', 'error'),
+    );
   };
 
   const handleExportPdf = () => {

@@ -389,8 +389,10 @@ export function RequestsView({
       'تاريخ الإنجاز': formatDateDMY(r.completionDate),
       'المسؤول': r.assignedToName || '',
     }));
-    exportRowsToExcel(rows, 'الصادر والوارد', `الطلبات_الصادر_والوارد_${toIsoDate()}.xlsx`);
-    showToast('تم تصدير سجل الطلبات إلى Excel.', 'success');
+    void exportRowsToExcel(rows, 'الصادر والوارد', `الطلبات_الصادر_والوارد_${toIsoDate()}.xlsx`).then(
+      () => showToast('تم تصدير سجل الطلبات إلى Excel.', 'success'),
+      (err: unknown) => showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف Excel.', 'error'),
+    );
   };
 
   const handleExportPdf = () => {

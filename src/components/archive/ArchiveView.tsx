@@ -764,8 +764,10 @@ export function ArchiveView({
       'تاريخ الأرشفة': formatDateTimeDMY(d.createdAt),
       'المسار المحلي': d.archivePath,
     }));
-    exportRowsToExcel(rows, 'فهرس_الأرشيف', `فهرس_الأرشيف_${toIsoDate()}.xlsx`);
-    showToast('تم تصدير فهرس الأرشيف بصيغة Excel.', 'success');
+    void exportRowsToExcel(rows, 'فهرس_الأرشيف', `فهرس_الأرشيف_${toIsoDate()}.xlsx`).then(
+      () => showToast('تم تصدير فهرس الأرشيف بصيغة Excel.', 'success'),
+      (err: unknown) => showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف Excel.', 'error'),
+    );
   };
 
   const handleExportArchivePdf = () => {

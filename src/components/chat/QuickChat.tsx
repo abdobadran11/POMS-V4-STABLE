@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { MessageSquare, X } from 'lucide-react';
 import { ArchiveDocument, Employee, RequestRecord, Secretariat } from '../../types/poms';
 import { useChat } from './ChatContext';
-import { ChatWindow } from './ChatWindow';
+const ChatWindow = lazy(() => import('./ChatWindow').then((m) => ({ default: m.ChatWindow }))); // the chat window loads when the panel is first opened
 
 /** Fixed chat icon for the top bar, with the unread count. */
 export function ChatTopbarButton() {
@@ -44,7 +44,7 @@ export function QuickChatPanel(props: {
         </button>
       </div>
       <div className="flex-1 min-h-0">
-        <ChatWindow compact {...props} />
+        <Suspense fallback={<div role="status" aria-live="polite" className="p-6 text-center text-xs text-slate-500">جارٍ تحميل الدردشة…</div>}><ChatWindow compact {...props} /></Suspense>
       </div>
     </div>
   );

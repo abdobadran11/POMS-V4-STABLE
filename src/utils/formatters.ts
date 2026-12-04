@@ -1,5 +1,3 @@
-import * as XLSX from 'xlsx';
-import { Document, Packer, Paragraph, TextRun, AlignmentType } from 'docx';
 
 function toValidDate(value?: Date | string | null): Date | null {
   if (!value) return null;
@@ -422,11 +420,13 @@ export function formatBytesLabel(bytes?: number): string {
   return `${(kb / 1024).toFixed(1)} MB`;
 }
 
-export function buildExcelArrayBuffer(
+/** Excel and Word libraries (~600 kB) load the first time a file is built, not when the system opens. */
+export async function buildExcelArrayBuffer(
   rows: Record<string, string | number | boolean>[],
   sheetName: string,
   emptyHeaders?: string[]
-): Uint8Array {
+): Promise<Uint8Array> {
+  const XLSX = await import('xlsx');
   const worksheet =
     rows.length > 0
       ? XLSX.utils.json_to_sheet(rows)
@@ -438,11 +438,12 @@ export function buildExcelArrayBuffer(
   return XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as Uint8Array;
 }
 
-export function exportRowsToExcel(
+export async function exportRowsToExcel(
   rows: Record<string, string | number | boolean>[],
   sheetName: string,
   fileName: string
-): void {
+): Promise<void> {
+  const XLSX = await import('xlsx');
   const worksheet = XLSX.utils.json_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
   if (!workbook.Workbook) workbook.Workbook = {};
@@ -462,6 +463,7 @@ export async function exportLetterToDocx(params: {
   footerText: string;
   fileName: string;
 }): Promise<void> {
+  const { Document, Packer, Paragraph, TextRun, AlignmentType } = await import('docx');
   const paragraphs = params.bodyText.split('\n').map(
     (line) =>
       new Paragraph({

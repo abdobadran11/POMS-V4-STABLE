@@ -432,8 +432,10 @@ export function EmployeesView({
                 'الطباعة': e.printsCount || 0,
                 'الحالة': getStatusLabel(e.status),
               }));
-              exportRowsToExcel(rows, 'الموظفين', `تقرير_الموظفين_${toIsoDate()}.xlsx`);
-              showToast('تم تصدير سجل الموظفين بصيغة Excel.', 'success');
+              void exportRowsToExcel(rows, 'الموظفين', `تقرير_الموظفين_${toIsoDate()}.xlsx`).then(
+                () => showToast('تم تصدير سجل الموظفين بصيغة Excel.', 'success'),
+                (err: unknown) => showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف Excel.', 'error'),
+              );
             }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/20 cursor-pointer"
           >

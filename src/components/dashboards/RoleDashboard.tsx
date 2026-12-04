@@ -17,20 +17,7 @@ import {
   FileSpreadsheet,
   FileDown,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  LineChart,
-  Line,
-  CartesianGrid,
-} from 'recharts';
+import { ChartSlot, LazyCompletionPieChart, LazyMonthlyLineChart, LazyPerformanceBarChart, LazyTypeBarChart } from './charts.lazy';
 import { useAuth } from '../../context/AuthContext';
 import { downloadAuthorizedFile } from '../../lib/api';
 import {
@@ -512,7 +499,7 @@ export function RoleDashboard({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-3.5">
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_mlu9oomlu9oomlu9_51cff395.jpeg"
+              src="/assets/aistudio/emblem-160.webp"
               alt="السيد النائب محمد كليب"
               className="w-14 h-14 rounded-xl object-cover object-top border-2 border-[#C5A253] shadow-sm shrink-0"
             />
@@ -655,15 +642,7 @@ export function RoleDashboard({
             <span className="text-xs text-slate-500 font-mono-num">نسبة الإنجاز: {stats.completionRate}%</span>
           </div>
           <div className="h-60">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={requestsByTypeData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="count" name="عدد الطلبات" fill="#0F2C59" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <ChartSlot><LazyTypeBarChart data={requestsByTypeData} /></ChartSlot>
           </div>
         </div>
 
@@ -673,16 +652,7 @@ export function RoleDashboard({
             <p className="text-xs text-slate-500 py-20 text-center">لا توجد بيانات أداء متاحة بعد.</p>
           ) : (
             <div className="h-60">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={employeePerfData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="completed" name="مكتمل" fill="#047857" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="open" name="مفتوح" fill="#C5A253" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <ChartSlot><LazyPerformanceBarChart data={employeePerfData} /></ChartSlot>
             </div>
           )}
         </div>
@@ -693,16 +663,7 @@ export function RoleDashboard({
             <p className="text-xs text-slate-500 py-20 text-center">سيظهر المنحنى الشهري فور تسجيل الطلبات.</p>
           ) : (
             <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={monthlyData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="total" name="إجمالي الطلبات" stroke="#0F2C59" strokeWidth={2} />
-                  <Line type="monotone" dataKey="completed" name="المكتملة" stroke="#C5A253" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
+              <ChartSlot><LazyMonthlyLineChart data={monthlyData} /></ChartSlot>
             </div>
           )}
         </div>
@@ -713,28 +674,11 @@ export function RoleDashboard({
             <p className="text-xs text-slate-500 py-20 text-center">لا توجد طلبات مسجلة لحساب معدلات الإنجاز.</p>
           ) : (
             <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={[
+              <ChartSlot><LazyCompletionPieChart colors={CHART_COLORS} data={[
                       { name: 'مكتمل', value: stats.completedRequests },
                       { name: 'مفتوح', value: stats.openRequests },
                       { name: 'مرفوض', value: requests.filter((r) => r.status === 'مرفوض').length },
-                    ]}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={80}
-                    label
-                  >
-                    {[0, 1, 2].map((idx) => (
-                      <Cell key={idx} fill={CHART_COLORS[idx]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+                    ]} /></ChartSlot>
             </div>
           )}
         </div>

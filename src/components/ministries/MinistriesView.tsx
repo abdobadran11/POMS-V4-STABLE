@@ -13,7 +13,6 @@ import {
   Download,
   RefreshCw,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
@@ -215,6 +214,7 @@ export function MinistriesView({
     if (!file || !canManage) return;
     try {
       const buf = await file.arrayBuffer();
+      const XLSX = await import('xlsx'); // loaded on first import, not at start-up
       const wb = XLSX.read(buf);
       const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]]);
       const res = await apiRequest<{ added: number }>('/api/ministries/import', {
@@ -260,8 +260,10 @@ export function MinistriesView({
       'إجمالي الطلبات': requestCountByMinistry.get(m.id) || 0,
       'الحالة': m.isActive ? 'نشط' : 'معطل',
     }));
-    exportRowsToExcel(rows, 'الوزارات', `الوزارات_والجهات_${toIsoDate()}.xlsx`);
-    showToast('تم تصدير سجل الوزارات بصيغة Excel.', 'success');
+    void exportRowsToExcel(rows, 'الوزارات', `الوزارات_والجهات_${toIsoDate()}.xlsx`).then(
+      () => showToast('تم تصدير سجل الوزارات بصيغة Excel.', 'success'),
+      (err: unknown) => showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف Excel.', 'error'),
+    );
   };
 
   const handleExportMinistriesPdf = () => {

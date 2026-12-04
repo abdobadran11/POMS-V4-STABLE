@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import { makeQrDataUrl } from '../../utils/qr';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 
@@ -19,7 +19,7 @@ export function NetworkSettings() {
   }, []);
   // QR codes follow the live addresses: regenerated whenever the set of URLs changes (new IP, HTTPS on/off)
   const urlKey = (s?.interfaces ?? []).flatMap((i) => [i.openUrl, i.httpsActive ? i.setupUrl : null]).filter(Boolean).join('|');
-  useEffect(() => { let on = true; const urls = urlKey ? urlKey.split('|') : []; void Promise.all(urls.map(async (u) => [u, await QRCode.toDataURL(u, QR_OPTS)] as const)).then((r) => { if (on) setQr(Object.fromEntries(r)); }); return () => { on = false; }; }, [urlKey]);
+  useEffect(() => { let on = true; const urls = urlKey ? urlKey.split('|') : []; void Promise.all(urls.map(async (u) => [u, await makeQrDataUrl(u, QR_OPTS)] as const)).then((r) => { if (on) setQr(Object.fromEntries(r)); }); return () => { on = false; }; }, [urlKey]);
   useEffect(() => { void load().catch(() => undefined); const t = setInterval(() => void load().catch(() => undefined), 8000); return () => clearInterval(t); }, [load]);
   if (!s) return null;
   const save = async (patch: Record<string, unknown>) => { setBusy(true); try { setS(await apiRequest<NetStatus>('/api/network/settings', { method: 'PUT', body: JSON.stringify(patch) })); showToast('تم حفظ إعدادات الشبكة', 'success'); void load(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر الحفظ', 'error'); } finally { setBusy(false); } };

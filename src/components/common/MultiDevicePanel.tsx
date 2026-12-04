@@ -14,7 +14,7 @@ import {
   ExternalLink,
   X,
 } from 'lucide-react';
-import QRCode from 'qrcode';
+import { makeQrDataUrl } from '../../utils/qr';
 import { apiRequest } from '../../lib/api';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { useToast } from '../../context/ToastContext';
@@ -63,7 +63,7 @@ export function MultiDevicePanel() {
 
   useEffect(() => {
     if (!selectedUrl) return;
-    QRCode.toDataURL(selectedUrl, {
+    makeQrDataUrl(selectedUrl, {
       width: 196,
       margin: 2,
       color: { dark: '#0F2C59', light: '#FFFFFF' },
