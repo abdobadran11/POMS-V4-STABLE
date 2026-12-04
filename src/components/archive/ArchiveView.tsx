@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import {
   Archive,
   FolderTree,
@@ -42,6 +42,7 @@ import {
   toIsoDate,
 } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
+import { DataTable, type Column } from '../../ui';
 import {
   syncArchiveFileToPCFolder,
   syncLegacyArchiveFileToPCFolder,
@@ -183,6 +184,7 @@ export function ArchiveView({
 
   const [tab, setTab] = useState<'records' | 'folders' | 'requests'>('records');
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
+  const deferredQuery = useDeferredValue(searchQuery); // typing stays instant; filtering thousands of records follows without blocking the key press
   const [sourceFilter, setSourceFilter] = useState<'الكل' | ArchiveSourceType>('الكل');
   const [typeFilter, setTypeFilter] = useState('الكل');
   const [ministryFilter, setMinistryFilter] = useState('الكل');
@@ -279,10 +281,12 @@ export function ArchiveView({
     return Array.from(set).sort();
   }, [ministries, archiveDocs, requestMinistries]);
 
+  const requestById = useMemo(() => new Map(requests.map((r) => [r.id, r] as const)), [requests]);
+
   const filteredMinistryRequests = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return requestMinistries.filter((link) => {
-      const request = requests.find((item) => item.id === link.requestId);
+      const request = requestById.get(link.requestId);
       if (ministryFilter !== 'الكل' && link.ministryName !== ministryFilter) return false;
       if (!q) return true;
       return [
@@ -295,7 +299,7 @@ export function ArchiveView({
         request?.citizenName || '',
       ].some((value) => value.toLowerCase().includes(q));
     });
-  }, [requestMinistries, requests, searchQuery, ministryFilter]);
+  }, [requestMinistries, requestById, deferredQuery, ministryFilter]);
 
   const groupedMinistryRequests = useMemo(() => {
     const grouped: Partial<
@@ -325,7 +329,7 @@ export function ArchiveView({
   ];
 
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return archiveDocs.filter((d) => {
       const effectiveSource: ArchiveSourceType = d.sourceType || 'manual';
       if (sourceFilter !== 'الكل' && effectiveSource !== sourceFilter) return false;
@@ -345,7 +349,7 @@ export function ArchiveView({
         (d.notes || '').toLowerCase().includes(q)
       );
     });
-  }, [archiveDocs, searchQuery, sourceFilter, typeFilter, ministryFilter, monthFilter]);
+  }, [archiveDocs, deferredQuery, sourceFilter, typeFilter, ministryFilter, monthFilter]);
 
   if (!canView) {
     return (
@@ -816,6 +820,46 @@ export function ArchiveView({
     }
   };
 
+  const ministryLinkColumns: Column<MinistryRequestLink>[] = [
+    {
+      id: 'no', header: 'رقم طلب الوزارة / الطلب الأصلي', label: 'رقم طلب الوزارة', sort: (x, y) => (x.ministryRequestNumber || '').localeCompare(y.ministryRequestNumber || ''), className: 'min-w-[190px] align-top',
+      cell: (link) => {
+        const parentRequest = requestById.get(link.requestId);
+        return (<><p className="font-bold text-[#0F2C59]">{link.ministryRequestNumber}</p><p className="text-slate-500 mt-1">الطلب الأصلي: {parentRequest?.requestNumber || 'طلب غير متاح'}</p><p className="text-slate-700 mt-1">{parentRequest?.citizenName || '—'}</p><p className="text-slate-500 mt-1">{parentRequest?.title || ''}</p></>);
+      },
+    },
+    { id: 'ministry', header: 'الوزارة', sort: (x, y) => x.ministryName.localeCompare(y.ministryName, 'ar'), className: 'font-semibold text-slate-700 min-w-[140px] align-top', cell: (l) => l.ministryName },
+    { id: 'dispatch', header: 'حالة الوزارة', className: 'min-w-[150px] align-top', cell: (l) => <span className="inline-flex rounded-md px-2 py-1 bg-slate-100 text-slate-700 font-semibold">{DISPATCH_STATUS_LABELS[l.dispatchStatus] || l.dispatchStatus}</span> },
+    { id: 'sent', header: 'تاريخ الإرسال', sort: (x, y) => String(x.sentAt ?? '').localeCompare(String(y.sentAt ?? '')), className: 'text-slate-600 min-w-[130px] align-top', cell: (l) => (l.sentAt ? formatDateTimeDMY(l.sentAt) : 'لم يُسجل إرسال') },
+    { id: 'resp', header: 'الرد الرسمي', className: 'text-slate-600 min-w-[200px] whitespace-pre-wrap align-top', cell: (l) => (<>{l.officialResponse || 'لا يوجد رد مسجل'}{l.replyAttachments?.length > 0 && <p className="text-[11px] text-[#0F2C59] mt-1">المرفقات: {l.replyAttachments.length}</p>}</>) },
+    { id: 'note', header: 'ملاحظات المتابعة', className: 'text-slate-600 min-w-[180px] whitespace-pre-wrap align-top', cell: (l) => l.actionNote || '—' },
+    ...(canUpdate ? [{
+      id: 'action', header: 'الإجراء', className: 'min-w-[145px] align-top',
+      cell: (l: MinistryRequestLink) => (<button type="button" onClick={() => openMinistryFollowUp(l)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2C59] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#0A1E3D] cursor-pointer"><FileText className="w-3.5 h-3.5" />متابعة الوزارة</button>),
+    }] : []),
+  ];
+
+  const archiveDocColumns: Column<ArchiveDocument>[] = [
+    { id: 'path', header: 'المسار الهرمي المحلي', label: 'المسار', sort: (x, y) => x.archivePath.localeCompare(y.archivePath, 'ar'), className: 'text-slate-600 max-w-[260px]', cell: (d) => (<span className="inline-flex items-center gap-1.5 text-[#0F2C59] font-semibold break-all"><FolderTree className="w-3.5 h-3.5 shrink-0" /><span>{d.archivePath}</span></span>) },
+    {
+      id: 'file', header: 'اسم الملف', sort: (x, y) => x.fileName.localeCompare(y.fileName, 'ar'),
+      cell: (d) => (<><p className="font-bold text-slate-900">{d.fileName}</p><p className="text-[11px] text-slate-500 mt-0.5">{SOURCE_LABELS[d.sourceType || 'manual']}{d.legacyBatchName ? ` · ${d.legacyBatchName}` : ''}{d.fileSize ? ` · ${formatBytesLabel(d.fileSize)}` : ''}</p></>),
+    },
+    { id: 'ministry', header: 'الوزارة / النوع', label: 'الوزارة', sort: (x, y) => x.ministryName.localeCompare(y.ministryName, 'ar'), className: 'text-slate-600', cell: (d) => (<>{d.ministryName} · <span className="font-semibold">{d.requestType}</span></>) },
+    { id: 'month', header: 'الشهر', sort: (x, y) => x.monthFolder.localeCompare(y.monthFolder), className: 'font-mono-num text-slate-700', cell: (d) => d.monthFolder },
+    { id: 'date', header: 'تاريخ الأرشفة', sort: (x, y) => String(x.createdAt ?? '').localeCompare(String(y.createdAt ?? '')), className: 'font-mono-num text-slate-500', cell: (d) => formatDateTimeDMY(d.createdAt) },
+    {
+      id: 'actions', header: 'الإجراءات',
+      cell: (d) => (
+        <div className="flex items-center gap-1.5">
+          {(d.fileFormat === 'pdf' || d.fileFormat === 'image' || d.fileFormat === 'video') && <button type="button" onClick={() => void handlePreview(d)} className="p-1.5 rounded hover:bg-slate-100 text-[#0F2C59] cursor-pointer" title="معاينة" aria-label={`معاينة ${d.fileName}`}><Eye className="w-4 h-4" /></button>}
+          <button type="button" onClick={() => void handleDownload(d)} className="p-1.5 rounded hover:bg-slate-100 text-emerald-700 cursor-pointer" title="تنزيل الملف" aria-label={`تنزيل ${d.fileName}`}><Download className="w-4 h-4" /></button>
+          {canDelete && <button type="button" onClick={() => void handleDelete(d)} className="p-1.5 rounded hover:bg-red-50 text-red-600 cursor-pointer" title="حذف" aria-label={`حذف ${d.fileName}`}><Trash2 className="w-4 h-4" /></button>}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1170,78 +1214,14 @@ export function ArchiveView({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-right border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                    <th className="py-3 px-4">رقم طلب الوزارة / الطلب الأصلي</th>
-                    <th className="py-3 px-4">الوزارة</th>
-                    <th className="py-3 px-4">حالة الوزارة</th>
-                    <th className="py-3 px-4">تاريخ الإرسال</th>
-                    <th className="py-3 px-4">الرد الرسمي</th>
-                    <th className="py-3 px-4">ملاحظات المتابعة</th>
-                    {canUpdate && <th className="py-3 px-4">الإجراء</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {filteredMinistryRequests.map((link) => {
-                    const parentRequest = requests.find((item) => item.id === link.requestId);
-                    return (
-                      <tr key={link.id} className="hover:bg-slate-50/70 align-top">
-                        <td className="py-3 px-4 min-w-[190px]">
-                          <p className="font-bold text-[#0F2C59]">
-                            {link.ministryRequestNumber}
-                          </p>
-                          <p className="text-slate-500 mt-1">
-                            الطلب الأصلي: {parentRequest?.requestNumber || 'طلب غير متاح'}
-                          </p>
-                          <p className="text-slate-700 mt-1">
-                            {parentRequest?.citizenName || '—'}
-                          </p>
-                          <p className="text-slate-500 mt-1">
-                            {parentRequest?.title || ''}
-                          </p>
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-slate-700 min-w-[140px]">
-                          {link.ministryName}
-                        </td>
-                        <td className="py-3 px-4 min-w-[150px]">
-                          <span className="inline-flex rounded-md px-2 py-1 bg-slate-100 text-slate-700 font-semibold">
-                            {DISPATCH_STATUS_LABELS[link.dispatchStatus] || link.dispatchStatus}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-slate-600 min-w-[130px]">
-                          {link.sentAt ? formatDateTimeDMY(link.sentAt) : 'لم يُسجل إرسال'}
-                        </td>
-                        <td className="py-3 px-4 text-slate-600 min-w-[200px] whitespace-pre-wrap">
-                          {link.officialResponse || 'لا يوجد رد مسجل'}
-                          {link.replyAttachments?.length > 0 && (
-                            <p className="text-[11px] text-[#0F2C59] mt-1">
-                              المرفقات: {link.replyAttachments.length}
-                            </p>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-slate-600 min-w-[180px] whitespace-pre-wrap">
-                          {link.actionNote || '—'}
-                        </td>
-                        {canUpdate && (
-                          <td className="py-3 px-4 min-w-[145px]">
-                            <button
-                              type="button"
-                              onClick={() => openMinistryFollowUp(link)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2C59] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#0A1E3D] cursor-pointer whitespace-nowrap"
-                            >
-                              <FileText className="w-3.5 h-3.5" />
-                              متابعة الوزارة
-                            </button>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DataTable<MinistryRequestLink>
+              testId="archive-ministry-table"
+              caption="طلبات الوزارات ومتابعتها"
+              rows={filteredMinistryRequests}
+              columns={ministryLinkColumns}
+              rowKey={(l) => l.id}
+              resetKey={`${deferredQuery}|${ministryFilter}`}
+            />
           )}
         </div>
       ) : (
@@ -1339,82 +1319,14 @@ export function ArchiveView({
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                      <th className="py-3 px-4">المسار الهرمي المحلي</th>
-                      <th className="py-3 px-4">اسم الملف</th>
-                      <th className="py-3 px-4">الوزارة / النوع</th>
-                      <th className="py-3 px-4">الشهر</th>
-                      <th className="py-3 px-4">تاريخ الأرشفة</th>
-                      <th className="py-3 px-4">الإجراءات</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs">
-                    {filtered.map((d) => {
-                      const srcLabel = SOURCE_LABELS[d.sourceType || 'manual'];
-                      return (
-                        <tr key={d.id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-4 text-slate-600 max-w-[260px]">
-                            <span className="inline-flex items-center gap-1.5 text-[#0F2C59] font-semibold break-all">
-                              <FolderTree className="w-3.5 h-3.5 shrink-0" />
-                              <span>{d.archivePath}</span>
-                            </span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <p className="font-bold text-slate-900">{d.fileName}</p>
-                            <p className="text-[11px] text-slate-500 mt-0.5">
-                              {srcLabel}
-                              {d.legacyBatchName ? ` · ${d.legacyBatchName}` : ''}
-                              {d.fileSize ? ` · ${formatBytesLabel(d.fileSize)}` : ''}
-                            </p>
-                          </td>
-                          <td className="py-3 px-4 text-slate-600">
-                            {d.ministryName} · <span className="font-semibold">{d.requestType}</span>
-                          </td>
-                          <td className="py-3 px-4 font-mono-num text-slate-700">{d.monthFolder}</td>
-                          <td className="py-3 px-4 font-mono-num text-slate-500">
-                            {formatDateTimeDMY(d.createdAt)}
-                          </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-1.5">
-                            {(d.fileFormat === 'pdf' || d.fileFormat === 'image' || d.fileFormat === 'video') && (
-                              <button
-                                type="button"
-                                onClick={() => void handlePreview(d)}
-                                className="p-1.5 rounded hover:bg-slate-100 text-[#0F2C59] cursor-pointer"
-                                title="معاينة"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => void handleDownload(d)}
-                              className="p-1.5 rounded hover:bg-slate-100 text-emerald-700 cursor-pointer"
-                              title="تنزيل الملف"
-                            >
-                              <Download className="w-4 h-4" />
-                            </button>
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => void handleDelete(d)}
-                                className="p-1.5 rounded hover:bg-red-50 text-red-600 cursor-pointer"
-                                title="حذف"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable<ArchiveDocument>
+                testId="archive-docs-table"
+                caption="مستندات الأرشيف التقليدي"
+                rows={filtered}
+                columns={archiveDocColumns}
+                rowKey={(d) => d.id}
+                resetKey={`${deferredQuery}|${sourceFilter}|${typeFilter}|${ministryFilter}|${monthFilter}`}
+              />
             )}
           </div>
         </>

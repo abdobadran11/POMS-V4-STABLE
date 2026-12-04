@@ -6,7 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { compressedStatic } from '../../server/staticCompress.ts';
+import { compressedStatic, compressJsonResponses } from '../../server/staticCompress.ts';
 
 const results: boolean[] = [];
 const check = (name: string, ok: boolean, detail: unknown = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${!ok && detail !== '' ? `  -> ${JSON.stringify(detail).slice(0, 300)}` : ''}`); };
@@ -78,6 +78,28 @@ try {
   process.env.POMS_STATIC_COMPRESS = 'off';
   const off = await get('/assets/app-ABC123.js', { 'Accept-Encoding': 'br' });
   check('POMS_STATIC_COMPRESS=off disables it', !off.headers['content-encoding']);
+
+  // ---- JSON answers of the API
+  process.env.POMS_STATIC_COMPRESS = 'on';
+  const api = express(); api.use('/api', compressJsonResponses()); const rows = Array.from({ length: 4000 }, (_, i) => ({ id: i, name: 'مواطن اختبار ' + i, status: 'بيانات كاملة' }));
+  api.get('/api/big', (_req, res) => { res.setHeader('ETag', 'W/"x"'); res.json({ rows }); }); api.get('/api/small', (_req, res) => res.json({ ok: true })); api.get('/api/file', (_req, res) => { res.setHeader('Content-Disposition', 'attachment; filename="a.json"'); res.json({ rows }); });
+  api.post('/api/big', express.json(), (_req, res) => res.json({ rows })); api.get('/api/text', (_req, res) => res.type('text/plain').send('x'.repeat(40000))); api.get('/api/status', (_req, res) => res.status(404).json({ error: 'غير موجود', pad: 'x'.repeat(40000) }));
+  const server2 = http.createServer(api); await new Promise<void>((r) => server2.listen(0, '127.0.0.1', r)); const base2 = `http://127.0.0.1:${(server2.address() as { port: number }).port}`;
+  const get2 = (p: string, headers: Record<string, string> = {}, method = 'GET') => new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => { const req = http.request(base2 + p, { method, headers }, (res) => { const c: Buffer[] = []; res.on('data', (d) => c.push(d)); res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(c) })); }); req.on('error', reject); req.end(); });
+  try {
+    const raw = JSON.stringify({ rows }); const j = await get2('/api/big', { 'Accept-Encoding': 'gzip, deflate, br' });
+    check('API JSON: a big GET answer is Brotli-compressed and parses back identically', j.headers['content-encoding'] === 'br' && zlib.brotliDecompressSync(j.body).toString() === raw, j.headers);
+    check('API JSON: at least 10x smaller', j.body.length < raw.length / 10, { sent: j.body.length, raw: raw.length });
+    check('API JSON: content type stays JSON, Vary and Content-Length are right, the stale ETag is dropped', /application\/json/.test(String(j.headers['content-type'])) && /Accept-Encoding/i.test(String(j.headers['vary'])) && Number(j.headers['content-length']) === j.body.length && j.headers['etag'] !== 'W/"x"');
+    const g = await get2('/api/big', { 'Accept-Encoding': 'gzip' }); check('API JSON: gzip when only gzip is accepted', g.headers['content-encoding'] === 'gzip' && zlib.gunzipSync(g.body).toString() === raw);
+    const p0 = await get2('/api/big'); check('API JSON: without Accept-Encoding the answer is plain', !p0.headers['content-encoding'] && p0.body.toString() === raw);
+    const sm = await get2('/api/small', { 'Accept-Encoding': 'br' }); check('API JSON: small answers are not compressed', !sm.headers['content-encoding'] && JSON.parse(sm.body.toString()).ok === true);
+    const fl = await get2('/api/file', { 'Accept-Encoding': 'br' }); check('API JSON: downloads (Content-Disposition) are left alone', !fl.headers['content-encoding']);
+    const po = await get2('/api/big', { 'Accept-Encoding': 'br' }, 'POST'); check('API JSON: only GET is compressed', !po.headers['content-encoding']);
+    const tx = await get2('/api/text', { 'Accept-Encoding': 'br' }); check('API JSON: non-JSON answers are left alone', !tx.headers['content-encoding']);
+    const er = await get2('/api/status', { 'Accept-Encoding': 'br' }); check('API JSON: error answers keep their status and still decode', er.status === 404 && JSON.parse(zlib.brotliDecompressSync(er.body).toString()).error === 'غير موجود', er.status);
+    process.env.POMS_STATIC_COMPRESS = 'off'; const of = await get2('/api/big', { 'Accept-Encoding': 'br' }); check('API JSON: POMS_STATIC_COMPRESS=off disables it', !of.headers['content-encoding']);
+  } finally { server2.close(); }
 } finally {
   server.close(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(path.join(os.tmpdir(), 'poms-secret.txt'), { force: true });
 }

@@ -26,8 +26,14 @@ function findCloser(panel: HTMLElement): HTMLElement | null {
   const labelled = panel.querySelector<HTMLElement>(CLOSERS); if (labelled) return labelled;
   const byText = [...panel.querySelectorAll<HTMLElement>('button')].find((b) => CLOSE_TEXT.has((b.textContent ?? '').trim()));
   if (byText) return byText;
-  const h = panel.querySelector<HTMLElement>('h1,h2,h3,h4'); const row = h?.parentElement?.parentElement ?? h?.parentElement;
-  return row?.querySelector<HTMLElement>('button:has(svg.lucide-x)') ?? null;
+  // climb from the heading to the smallest enclosing header row that holds exactly one X button and no form controls (a chip's remove-X elsewhere never counts)
+  let el: HTMLElement | null = panel.querySelector<HTMLElement>('h1,h2,h3,h4');
+  for (let i = 0; el && el !== panel && i < 6; i++, el = el.parentElement) {
+    const xs = el.querySelectorAll<HTMLElement>('button:has(svg.lucide-x)');
+    if (xs.length === 1 && !el.querySelector('input,textarea,select,table,form')) return xs[0];
+    if (xs.length > 1) break;
+  }
+  return null;
 }
 const visible = (el: HTMLElement) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
 

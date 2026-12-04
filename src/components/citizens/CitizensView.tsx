@@ -1,5 +1,5 @@
 import { LinkedArchiveDocs } from '../archive/smart/LinkedArchiveDocs';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import {
   Users,
   Search,
@@ -38,6 +38,7 @@ import {
   validateNationalId,
 } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
+import { DataTable, Field, Input, Select, Textarea, useFieldErrors, type Column } from '../../ui';
 
 interface CitizensViewProps {
   citizens: Citizen[];
@@ -79,9 +80,12 @@ export function CitizensView({
   const { showToast } = useToast();
 
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
+  const deferredQuery = useDeferredValue(searchQuery); // typing stays instant; filtering thousands of records follows without blocking the key press
   const [statusFilter, setStatusFilter] = useState<string>('الكل');
   const [govFilter, setGovFilter] = useState<string>('الكل');
   const [ageRange, setAgeRange] = useState<string>('الكل');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const { errors, setErrors, clear, reset: resetErrors, focusFirst } = useFieldErrors();
 
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingCitizen, setEditingCitizen] = useState<Citizen | null>(null);
@@ -127,7 +131,7 @@ export function CitizensView({
   const canViewIdCards = hasPermission('citizens.view_id_cards');
 
   const filteredCitizens = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return citizens.filter((c) => {
       if (q) {
         const matches =
@@ -147,10 +151,11 @@ export function CitizensView({
       if (ageRange === '51+' && c.age < 51) return false;
       return true;
     });
-  }, [citizens, searchQuery, statusFilter, govFilter, ageRange]);
+  }, [citizens, deferredQuery, statusFilter, govFilter, ageRange]);
 
   const openCreateModal = () => {
     if (onRegisterNew) { onRegisterNew(); return; }
+    resetErrors();
     setEditingCitizen(null);
     setFullName('');
     setAge('');
@@ -169,6 +174,7 @@ export function CitizensView({
   };
 
   const openEditModal = (c: Citizen) => {
+    resetErrors();
     setEditingCitizen(c);
     setFullName(c.fullName);
     setAge(String(c.age));
@@ -208,25 +214,21 @@ export function CitizensView({
     e.preventDefault();
     if (saving) return;
 
-    const nidErr = validateNationalId(nationalId);
-    if (nidErr) {
-      showToast(nidErr, 'warning');
-      return;
-    }
-    const phoneErr = validateEgyptPhone(phone);
-    if (phoneErr) {
-      showToast(phoneErr, 'warning');
-      return;
-    }
+    const found: Record<string, string> = {};
+    const nidErr = validateNationalId(nationalId); if (nidErr) found.nationalId = nidErr;
+    const phoneErr = validateEgyptPhone(phone); if (phoneErr) found.phone = phoneErr;
     const ageNum = Number(age);
-    if (!Number.isInteger(ageNum) || ageNum < 1 || ageNum > 120) {
-      showToast('يرجى إدخال سن صحيح.', 'warning');
+    if (!Number.isInteger(ageNum) || ageNum < 1 || ageNum > 120) found.age = 'يرجى إدخال سن صحيح بين 1 و120.';
+    if (fullName.trim().length < 2) found.fullName = 'يرجى إدخال الاسم (حرفان على الأقل).';
+    if (!center.trim()) found.center = 'يرجى اختيار القسم / المركز / الحي.';
+    if (!detailedAddress.trim()) found.detailedAddress = 'يرجى إدخال العنوان التفصيلي.';
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
+      showToast('يرجى تصحيح الحقول المحددة بالأحمر.', 'warning');
+      focusFirst(e.currentTarget as HTMLElement);
       return;
     }
-    if (fullName.trim().length < 2 || !center.trim() || !detailedAddress.trim()) {
-      showToast('يرجى استكمال الاسم والقسم/المركز والعنوان التفصيلي.', 'warning');
-      return;
-    }
+    setErrors({});
 
     setSaving(true);
     try {
@@ -268,7 +270,9 @@ export function CitizensView({
       await onRefresh();
       setShowFormModal(false);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'تعذر حفظ بيانات المواطن.', 'error');
+      const msg = error instanceof Error ? error.message : 'تعذر حفظ بيانات المواطن.';
+      if (/الرقم القومي/.test(msg)) setErrors({ nationalId: msg });
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -306,9 +310,9 @@ export function CitizensView({
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = (onlySelected = false) => {
     if (!canExport) return;
-    const rows = filteredCitizens.map((c) => ({
+    const rows = (onlySelected ? filteredCitizens.filter((c) => selectedIds.has(c.id)) : filteredCitizens).map((c) => ({
       'الرقم المسلسل': c.seqNumber,
       'رقم التسجيل': c.registrationNumber,
       'الاسم الرباعي': c.fullName,
@@ -413,6 +417,33 @@ export function CitizensView({
     }
   };
 
+  const citizenColumns: Column<Citizen>[] = [
+    { id: 'seq', header: '#', label: 'الرقم المسلسل', sort: (x, y) => x.seqNumber - y.seqNumber, className: 'font-mono-num text-slate-500', cell: (c) => c.seqNumber },
+    {
+      id: 'reg', header: 'رقم التسجيل', sort: (x, y) => x.registrationNumber.localeCompare(y.registrationNumber), className: 'font-mono-num font-semibold text-[#0F2C59]',
+      cell: (c) => onOpenUnifiedProfile ? (
+        <button type="button" className="cursor-pointer underline" data-testid="legacy-open-unified" aria-label={`فتح الملف الموحد ${c.registrationNumber}`} onClick={() => onOpenUnifiedProfile(c.id)}>
+          {c.registrationNumber}
+        </button>
+      ) : c.registrationNumber,
+    },
+    { id: 'name', header: 'الاسم الرباعي', sort: (x, y) => x.fullName.localeCompare(y.fullName, 'ar'), className: 'font-semibold text-slate-900', cell: (c) => c.fullName },
+    { id: 'nid', header: 'الرقم القومي', sort: (x, y) => x.nationalId.localeCompare(y.nationalId), className: 'font-mono-num text-slate-700', cell: (c) => c.nationalId },
+    { id: 'phone', header: 'الهاتف', className: 'font-mono-num text-slate-700', cell: (c) => c.phone },
+    { id: 'geo', header: 'النطاق الجغرافي', sort: (x, y) => `${x.governorate}${x.center}`.localeCompare(`${y.governorate}${y.center}`, 'ar'), className: 'text-slate-600', cell: (c) => <>{c.governorate} · {c.center}</> },
+    { id: 'status', header: 'الحالة', sort: (x, y) => x.reviewStatus.localeCompare(y.reviewStatus, 'ar'), cell: (c) => <StatusTag status={c.reviewStatus} /> },
+    { id: 'date', header: 'تاريخ التسجيل', sort: (x, y) => String(x.createdAt ?? '').localeCompare(String(y.createdAt ?? '')), className: 'font-mono-num text-slate-500', cell: (c) => formatDateDMY(c.createdAt) },
+    {
+      id: 'actions', header: 'الإجراءات', label: 'الإجراءات',
+      cell: (c) => (
+        <div className="flex items-center gap-1.5">
+          <button type="button" onClick={() => void openProfile(c)} className="p-1.5 rounded hover:bg-slate-100 text-[#0F2C59] cursor-pointer" title="عرض الملف الشخصي" aria-label={`عرض الملف الشخصي: ${c.fullName}`}><Eye className="w-4 h-4" /></button>
+          {canEdit && <button type="button" onClick={() => openEditModal(c)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 cursor-pointer" title="تعديل البيانات" aria-label={`تعديل بيانات: ${c.fullName}`}><Edit3 className="w-4 h-4" /></button>}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Top Toolbar */}
@@ -462,7 +493,7 @@ export function CitizensView({
             <>
               <button
                 type="button"
-                onClick={handleExportExcel}
+                onClick={() => handleExportExcel()}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/20 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />
@@ -579,71 +610,20 @@ export function CitizensView({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                  <th className="py-3 px-4">#</th>
-                  <th className="py-3 px-4">رقم التسجيل</th>
-                  <th className="py-3 px-4">الاسم الرباعي</th>
-                  <th className="py-3 px-4">الرقم القومي</th>
-                  <th className="py-3 px-4">الهاتف</th>
-                  <th className="py-3 px-4">النطاق الجغرافي</th>
-                  <th className="py-3 px-4">الحالة</th>
-                  <th className="py-3 px-4">تاريخ التسجيل</th>
-                  <th className="py-3 px-4">الإجراءات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredCitizens.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3 px-4 font-mono-num text-slate-500">{c.seqNumber}</td>
-                    <td className="py-3 px-4 font-mono-num font-semibold text-[#0F2C59]">
-                      {onOpenUnifiedProfile ? (
-                        <button type="button" className="cursor-pointer underline" data-testid="legacy-open-unified" aria-label={`فتح الملف الموحد ${c.registrationNumber}`} onClick={() => onOpenUnifiedProfile(c.id)}>
-                          {c.registrationNumber}
-                        </button>
-                      ) : c.registrationNumber}
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-slate-900">{c.fullName}</td>
-                    <td className="py-3 px-4 font-mono-num text-slate-700">{c.nationalId}</td>
-                    <td className="py-3 px-4 font-mono-num text-slate-700">{c.phone}</td>
-                    <td className="py-3 px-4 text-slate-600">
-                      {c.governorate} · {c.center}
-                    </td>
-                    <td className="py-3 px-4">
-                      <StatusTag status={c.reviewStatus} />
-                    </td>
-                    <td className="py-3 px-4 font-mono-num text-slate-500">
-                      {formatDateDMY(c.createdAt)}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void openProfile(c)}
-                          className="p-1.5 rounded hover:bg-slate-100 text-[#0F2C59] cursor-pointer"
-                          title="عرض الملف الشخصي"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(c)}
-                            className="p-1.5 rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
-                            title="تعديل البيانات"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<Citizen>
+            testId="citizens-table"
+            caption="سجل المواطنين"
+            rows={filteredCitizens}
+            columns={citizenColumns}
+            rowKey={(c) => c.id}
+            resetKey={`${deferredQuery}|${statusFilter}|${govFilter}|${ageRange}`}
+            selectable
+            selected={selectedIds}
+            onSelectedChange={setSelectedIds}
+            selectionLabel={(c) => `تحديد ${c.fullName}`}
+            onRowActivate={(c) => void openProfile(c)}
+            bulkActions={canExport ? <button type="button" onClick={() => handleExportExcel(true)} className="ui-focus inline-flex items-center gap-1.5 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 px-3 py-1.5 text-xs font-semibold text-[#0F2C59]"><Download className="w-3.5 h-3.5" aria-hidden="true" />تصدير المحدد (Excel)</button> : undefined}
+          />
         )}
       </div>
 
@@ -665,160 +645,58 @@ export function CitizensView({
             </div>
             {editingCitizen && <LinkedArchiveDocs type="citizen" id={editingCitizen.id} />}
 
-            <form onSubmit={handleSaveCitizen} className="space-y-4">
+            <form onSubmit={handleSaveCitizen} noValidate className="space-y-4" data-testid="citizen-form">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">الاسم الرباعي *</label>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
+                <Field label="الاسم الرباعي" required error={errors.fullName} className="sm:col-span-2">
+                  {(p) => <Input {...p} type="text" name="fullName" autoComplete="off" value={fullName} onChange={(e) => { setFullName(e.target.value); clear('fullName'); }} />}
+                </Field>
+                <Field label="الرقم القومي (14 رقماً)" required error={errors.nationalId}>
+                  {(p) => <Input {...p} type="text" name="nationalId" inputMode="numeric" dir="ltr" disabled={Boolean(editingCitizen)} maxLength={14} className="font-mono-num text-start disabled:bg-slate-100" value={nationalId} onChange={(e) => { setNationalId(e.target.value.replace(/\D/g, '')); clear('nationalId'); }} />}
+                </Field>
+                <Field label="السن" required error={errors.age}>
+                  {(p) => <Input {...p} type="number" name="age" inputMode="numeric" min={1} max={120} value={age} onChange={(e) => { setAge(e.target.value); clear('age'); }} />}
+                </Field>
+                <Field label="رقم الهاتف (11 رقماً)" required error={errors.phone}>
+                  {(p) => <Input {...p} type="tel" name="phone" inputMode="numeric" dir="ltr" maxLength={11} className="font-mono-num text-start" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, '')); clear('phone'); }} />}
+                </Field>
+                <Field label="رقم الواتساب">
+                  {(p) => <Input {...p} type="tel" name="whatsapp" inputMode="numeric" dir="ltr" maxLength={15} className="font-mono-num text-start" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ''))} />}
+                </Field>
+                <Field label="المحافظة" required>
+                  {(p) => (
+                    <Select {...p} name="governorate" value={governorate} onChange={(e) => { setGovernorate(e.target.value); setCenter(''); }}>
+                      {EGYPT_GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
+                    </Select>
+                  )}
+                </Field>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">الرقم القومي (14 رقماً) *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={Boolean(editingCitizen)}
-                    maxLength={14}
-                    value={nationalId}
-                    onChange={(e) => setNationalId(e.target.value.replace(/\D/g, ''))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num disabled:bg-slate-100 focus:border-[#0F2C59] focus:outline-none"
-                  />
+                  <label className="mb-1.5 block text-sm font-semibold text-ui-text">القسم / المركز / الحي <span aria-hidden="true" className="ms-1 text-ui-danger">*</span></label>
+                  <DistrictSelect governorate={governorate} value={center} customDistricts={customDistricts} onChange={(val) => { setCenter(val); clear('center'); }} onCustomDistrictAdded={onCustomDistrictsChange} required />
+                  {errors.center && <p role="alert" className="mt-1.5 text-xs font-semibold text-ui-danger">{errors.center}</p>}
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">السن *</label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    max={120}
-                    value={age}
-                    onChange={(e) => setAge(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">رقم الهاتف (11 رقماً) *</label>
-                  <input
-                    type="tel"
-                    required
-                    maxLength={11}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">رقم الواتساب</label>
-                  <input
-                    type="tel"
-                    maxLength={15}
-                    value={whatsapp}
-                    onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ''))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">المحافظة *</label>
-                  <select
-                    value={governorate}
-                    onChange={(e) => {
-                      setGovernorate(e.target.value);
-                      setCenter('');
-                    }}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-                  >
-                    {EGYPT_GOVERNORATES.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">القسم / المركز / الحي *</label>
-                  <DistrictSelect
-                    governorate={governorate}
-                    value={center}
-                    customDistricts={customDistricts}
-                    onChange={(val) => setCenter(val)}
-                    onCustomDistrictAdded={onCustomDistrictsChange}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">القرية / الشياخة</label>
-                  <input
-                    type="text"
-                    value={village}
-                    onChange={(e) => setVillage(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">حالة البيانات</label>
-                  <select
-                    value={reviewStatus}
-                    onChange={(e) => setReviewStatus(e.target.value as CitizenReviewStatus)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-                  >
-                    {CITIZEN_REVIEW_STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">العنوان التفصيلي *</label>
-                  <input
-                    type="text"
-                    required
-                    value={detailedAddress}
-                    onChange={(e) => setDetailedAddress(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
-                <IdCardCaptureInput
-                  label="صورة البطاقة الأمامية"
-                  value={frontFile}
-                  onChange={setFrontFile}
-                />
-                <IdCardCaptureInput
-                  label="صورة البطاقة الخلفية"
-                  value={backFile}
-                  onChange={setBackFile}
-                />
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">ملاحظات المراجعة</label>
-                  <textarea
-                    rows={2}
-                    value={reviewNotes}
-                    onChange={(e) => setReviewNotes(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-                  />
-                </div>
+                <Field label="القرية / الشياخة">
+                  {(p) => <Input {...p} type="text" name="village" value={village} onChange={(e) => setVillage(e.target.value)} />}
+                </Field>
+                <Field label="حالة البيانات">
+                  {(p) => (
+                    <Select {...p} name="reviewStatus" value={reviewStatus} onChange={(e) => setReviewStatus(e.target.value as CitizenReviewStatus)}>
+                      {CITIZEN_REVIEW_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+                    </Select>
+                  )}
+                </Field>
+                <Field label="العنوان التفصيلي" required error={errors.detailedAddress} className="sm:col-span-2">
+                  {(p) => <Input {...p} type="text" name="detailedAddress" value={detailedAddress} onChange={(e) => { setDetailedAddress(e.target.value); clear('detailedAddress'); }} />}
+                </Field>
+                <IdCardCaptureInput label="صورة البطاقة الأمامية" value={frontFile} onChange={setFrontFile} />
+                <IdCardCaptureInput label="صورة البطاقة الخلفية" value={backFile} onChange={setBackFile} />
+                <Field label="ملاحظات المراجعة" className="sm:col-span-2">
+                  {(p) => <Textarea {...p} name="reviewNotes" rows={2} className="min-h-16" value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} />}
+                </Field>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setShowFormModal(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold hover:bg-[#0A1E3D] disabled:opacity-50 cursor-pointer"
-                >
-                  {saving ? 'جارٍ الحفظ...' : 'حفظ البيانات'}
-                </button>
+                <button type="button" onClick={() => setShowFormModal(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">إلغاء</button>
+                <button type="submit" disabled={saving} aria-busy={saving || undefined} className="px-5 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold hover:bg-[#0A1E3D] disabled:opacity-50 cursor-pointer">{saving ? 'جارٍ الحفظ...' : 'حفظ البيانات'}</button>
               </div>
             </form>
           </div>

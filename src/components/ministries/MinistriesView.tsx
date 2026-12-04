@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import {
   Building2,
   Plus,
@@ -20,6 +20,7 @@ import { Ministry, RequestRecord } from '../../types/poms';
 import { exportRowsToExcel, toIsoDate } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
 import { StatusTag } from '../common/StatusTag';
+import { DataTable, Field, Input, useFieldErrors, type Column } from '../../ui';
 import { MinistryWhatsAppPanelButton } from '../whatsapp/MinistryWhatsAppPanel';
 
 interface MinistriesViewProps {
@@ -45,6 +46,7 @@ export function MinistriesView({
   const { showToast } = useToast();
 
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
+  const deferredQuery = useDeferredValue(searchQuery); // typing stays instant; filtering thousands of records follows without blocking the key press
   const [sectorFilter, setSectorFilter] = useState<string>('all');
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Ministry | null>(null);
@@ -59,6 +61,7 @@ export function MinistriesView({
   const [departmentsText, setDepartmentsText] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const { errors, setErrors, clear, reset: resetErrors, focusFirst } = useFieldErrors();
   const [seedingOfficial, setSeedingOfficial] = useState(false);
 
   useEffect(() => {
@@ -87,7 +90,7 @@ export function MinistriesView({
   }, [ministries]);
 
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return ministries.filter((m) => {
       if (sectorFilter !== 'all' && m.sector !== sectorFilter) return false;
       if (!q) return true;
@@ -98,7 +101,17 @@ export function MinistriesView({
         m.departments.some((d) => d.toLowerCase().includes(q))
       );
     });
-  }, [ministries, searchQuery, sectorFilter]);
+  }, [ministries, deferredQuery, sectorFilter]);
+
+  const statsByMinistry = useMemo(() => {
+    const map = new Map<string, { total: number; completed: number }>();
+    for (const r of requests) {
+      if (!r.ministryId) continue;
+      const e = map.get(r.ministryId) ?? { total: 0, completed: 0 };
+      e.total += 1; if (r.status === 'مكتمل') e.completed += 1; map.set(r.ministryId, e);
+    }
+    return map;
+  }, [requests]);
 
   const requestCountByMinistry = useMemo(() => {
     const map = new Map<string, number>();
@@ -111,6 +124,7 @@ export function MinistriesView({
   }, [requests]);
 
   const openCreate = () => {
+    resetErrors();
     setEditing(null);
     setName('');
     setCode('');
@@ -125,6 +139,7 @@ export function MinistriesView({
   };
 
   const openEdit = (m: Ministry) => {
+    resetErrors();
     setEditing(m);
     setName(m.name);
     setCode(m.code);
@@ -143,6 +158,18 @@ export function MinistriesView({
     if (!canManage || saving) return;
 
     const trimmedName = name.trim();
+    const found: Record<string, string> = {};
+    if (trimmedName.length < 2) found.name = 'يرجى إدخال اسم الوزارة / الجهة.';
+    if (!code.trim()) found.code = 'يرجى إدخال الكود المختصر.';
+    if (!sector.trim()) found.sector = 'يرجى إدخال القطاع.';
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) found.email = 'صيغة البريد الإلكتروني غير صحيحة.';
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
+      showToast('يرجى تصحيح الحقول المحددة بالأحمر.', 'warning');
+      focusFirst(e.currentTarget as HTMLElement);
+      return;
+    }
+    setErrors({});
     const departments = departmentsText
       .split(/[,،]/)
       .map((s) => s.trim())
@@ -178,7 +205,9 @@ export function MinistriesView({
       await onRefresh();
       setShowModal(false);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'تعذر حفظ الوزارة.', 'error');
+      const msg = error instanceof Error ? error.message : 'تعذر حفظ الوزارة.';
+      if (/الكود/.test(msg)) setErrors({ code: msg }); else if (/اسم|الاسم/.test(msg)) setErrors({ name: msg });
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -287,6 +316,32 @@ export function MinistriesView({
     });
     showToast('تم فتح نافذة تصدير دليل الوزارات بصيغة PDF.', 'success');
   };
+
+  const ministryColumns: Column<Ministry>[] = [
+    { id: 'code', header: 'الكود', sort: (x, y) => x.code.localeCompare(y.code, undefined, { numeric: true }), className: 'font-mono-num font-bold text-[#0F2C59]', cell: (m) => m.code },
+    {
+      id: 'name', header: 'اسم الوزارة / الجهة', label: 'الاسم', sort: (x, y) => x.name.localeCompare(y.name, 'ar'), className: 'font-semibold text-slate-900',
+      cell: (m) => (<>{m.name}{m.departments.length > 0 && <span className="block text-[11px] font-normal text-slate-500 mt-0.5">الإدارات: {m.departments.join('، ')}</span>}</>),
+    },
+    { id: 'sector', header: 'القطاع', sort: (x, y) => x.sector.localeCompare(y.sector, 'ar'), className: 'text-slate-600', cell: (m) => m.sector },
+    { id: 'contact', header: 'مسؤول الاتصال', className: 'text-slate-600', cell: (m) => (<>{m.contactPerson || '—'}{m.phone && <span className="block font-mono-num text-[11px]">{m.phone}</span>}</>) },
+    {
+      id: 'reqs', header: 'الطلبات المرتبطة', sort: (x, y) => (statsByMinistry.get(x.id)?.total ?? 0) - (statsByMinistry.get(y.id)?.total ?? 0), className: 'font-mono-num',
+      cell: (m) => { const st = statsByMinistry.get(m.id); return (<><span className="font-bold text-slate-900">{st?.total ?? 0}</span><span className="text-slate-400 mx-1">/</span><span className="text-emerald-700">مكتمل: {st?.completed ?? 0}</span></>); },
+    },
+    { id: 'status', header: 'الحالة', sort: (x, y) => Number(y.isActive) - Number(x.isActive), cell: (m) => <StatusTag status={m.isActive ? 'نشط' : 'معطل'} /> },
+    ...(canViewWhatsApp ? [{ id: 'wa', header: 'واتساب', cell: (m: Ministry) => <MinistryWhatsAppPanelButton ministry={m} /> }] : []),
+    ...(canManage ? [{
+      id: 'actions', header: 'إجراءات',
+      cell: (m: Ministry) => (
+        <div className="flex items-center gap-1.5">
+          <button type="button" onClick={() => openEdit(m)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600 cursor-pointer" title="تعديل" aria-label={`تعديل ${m.name}`}><Edit3 className="w-4 h-4" /></button>
+          <button type="button" onClick={() => void toggleActive(m)} className="p-1.5 rounded hover:bg-slate-100 text-amber-700 cursor-pointer" title={m.isActive ? 'تعطيل' : 'تفعيل'} aria-label={`${m.isActive ? 'تعطيل' : 'تفعيل'} ${m.name}`}><Power className="w-4 h-4" /></button>
+          {canDelete && <button type="button" onClick={() => void handleSafeDelete(m)} className="p-1.5 rounded hover:bg-red-50 text-red-600 cursor-pointer" title="حذف آمن" aria-label={`حذف آمن ${m.name}`}><Trash2 className="w-4 h-4" /></button>}
+        </div>
+      ),
+    }] : []),
+  ];
 
   return (
     <div className="space-y-6">
@@ -410,91 +465,15 @@ export function MinistriesView({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                  <th className="py-3 px-4">الكود</th>
-                  <th className="py-3 px-4">اسم الوزارة / الجهة</th>
-                  <th className="py-3 px-4">القطاع</th>
-                  <th className="py-3 px-4">مسؤول الاتصال</th>
-                  <th className="py-3 px-4">الطلبات المرتبطة</th>
-                  <th className="py-3 px-4">الحالة</th>
-                  {canViewWhatsApp && <th className="py-3 px-4">واتساب</th>}
-                  {canManage && <th className="py-3 px-4">إجراءات</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filtered.map((m) => {
-                  const reqs = requests.filter((r) => r.ministryId === m.id);
-                  const completed = reqs.filter((r) => r.status === 'مكتمل').length;
-                  return (
-                    <tr key={m.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-mono-num font-bold text-[#0F2C59]">{m.code}</td>
-                      <td className="py-3 px-4 font-semibold text-slate-900">
-                        {m.name}
-                        {m.departments.length > 0 && (
-                          <span className="block text-[11px] font-normal text-slate-500 mt-0.5">
-                            الإدارات: {m.departments.join('، ')}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">{m.sector}</td>
-                      <td className="py-3 px-4 text-slate-600">
-                        {m.contactPerson || '—'}
-                        {m.phone && <span className="block font-mono-num text-[11px]">{m.phone}</span>}
-                      </td>
-                      <td className="py-3 px-4 font-mono-num">
-                        <span className="font-bold text-slate-900">{reqs.length}</span>
-                        <span className="text-slate-400 mx-1">/</span>
-                        <span className="text-emerald-700">مكتمل: {completed}</span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <StatusTag status={m.isActive ? 'نشط' : 'معطل'} />
-                      </td>
-                      {canViewWhatsApp && (
-                        <td className="py-3 px-4">
-                          <MinistryWhatsAppPanelButton ministry={m} />
-                        </td>
-                      )}
-                      {canManage && (
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openEdit(m)}
-                              className="p-1.5 rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
-                              title="تعديل"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void toggleActive(m)}
-                              className="p-1.5 rounded hover:bg-slate-100 text-amber-700 cursor-pointer"
-                              title={m.isActive ? 'تعطيل' : 'تفعيل'}
-                            >
-                              <Power className="w-4 h-4" />
-                            </button>
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => void handleSafeDelete(m)}
-                                className="p-1.5 rounded hover:bg-red-50 text-red-600 cursor-pointer"
-                                title="حذف آمن"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<Ministry>
+            testId="ministries-table"
+            caption="الوزارات والجهات"
+            rows={filtered}
+            columns={ministryColumns}
+            rowKey={(m) => m.id}
+            resetKey={`${deferredQuery}|${sectorFilter}`}
+            onRowActivate={canManage ? openEdit : undefined}
+          />
         )}
       </div>
 
@@ -513,85 +492,26 @@ export function MinistriesView({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleSave} className="space-y-4">
+            <form onSubmit={handleSave} noValidate className="space-y-4" data-testid="ministry-form">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">اسم الوزارة / الجهة *</label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">الكود المختصر *</label>
-                  <input
-                    type="text"
-                    required
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="MOH"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">القطاع *</label>
-                  <input
-                    type="text"
-                    required
-                    value={sector}
-                    onChange={(e) => setSector(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">مسؤول الاتصال</label>
-                  <input
-                    type="text"
-                    value={contactPerson}
-                    onChange={(e) => setContactPerson(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">رقم الهاتف</label>
-                  <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">البريد الإلكتروني</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">العنوان</label>
-                  <input
-                    type="text"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">الإدارات التابعة (مفصولة بفاصلة)</label>
-                  <input
-                    type="text"
-                    value={departmentsText}
-                    onChange={(e) => setDepartmentsText(e.target.value)}
-                    placeholder="إدارة التخطيط، إدارة خدمة المواطنين، الشؤون القانونية"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
+                <Field label="اسم الوزارة / الجهة" required error={errors.name} className="sm:col-span-2">
+                  {(p) => <Input {...p} type="text" name="name" value={name} onChange={(e) => { setName(e.target.value); clear('name'); }} />}
+                </Field>
+                <Field label="الكود المختصر" required error={errors.code}>
+                  {(p) => <Input {...p} type="text" name="code" dir="ltr" placeholder="MOH" className="font-mono-num text-start" value={code} onChange={(e) => { setCode(e.target.value); clear('code'); }} />}
+                </Field>
+                <Field label="القطاع" required error={errors.sector}>
+                  {(p) => <Input {...p} type="text" name="sector" value={sector} onChange={(e) => { setSector(e.target.value); clear('sector'); }} />}
+                </Field>
+                <Field label="مسؤول الاتصال">{(p) => <Input {...p} type="text" name="contactPerson" value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} />}</Field>
+                <Field label="رقم الهاتف">{(p) => <Input {...p} type="text" name="phone" inputMode="tel" dir="ltr" className="font-mono-num text-start" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>
+                <Field label="البريد الإلكتروني" error={errors.email} className="sm:col-span-2">
+                  {(p) => <Input {...p} type="email" name="email" dir="ltr" className="text-start" value={email} onChange={(e) => { setEmail(e.target.value); clear('email'); }} />}
+                </Field>
+                <Field label="العنوان" className="sm:col-span-2">{(p) => <Input {...p} type="text" name="address" value={address} onChange={(e) => setAddress(e.target.value)} />}</Field>
+                <Field label="الإدارات التابعة (مفصولة بفاصلة)" className="sm:col-span-2">
+                  {(p) => <Input {...p} type="text" name="departments" placeholder="إدارة التخطيط، إدارة خدمة المواطنين، الشؤون القانونية" value={departmentsText} onChange={(e) => setDepartmentsText(e.target.value)} />}
+                </Field>
               </div>
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
                 <button

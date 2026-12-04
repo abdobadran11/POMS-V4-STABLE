@@ -29,11 +29,14 @@ async function once(route, authed) {
   await page.goto(BASE + route, { waitUntil: 'load' });
   // "ready" = the app shell rendered real content (sidebar with nav for authed, login form otherwise)
   const sel = authed ? 'text=لوحة التحكم' : 'input[type=password]';
-  await page.waitForSelector(sel, { timeout: 30000 }); await page.waitForTimeout(1500);
+  await page.waitForSelector(sel, { timeout: 30000 });
+  // authenticated screens also wait until the data request (/api/data) has finished: with thousands of records that is what the user actually waits for
+  if (authed) await page.waitForFunction(() => performance.getEntriesByType('resource').some((e) => e.name.includes('/api/data') && e.responseEnd > 0), null, { timeout: 90000 }).catch(() => {});
+  await page.waitForTimeout(1500);
   const r = await page.evaluate(() => {
     const nav = performance.getEntriesByType('navigation')[0]; const res = performance.getEntriesByType('resource');
     const js = res.filter((e) => /\.js(\?|$)/.test(e.name)); const early = (e) => e.responseEnd <= nav.loadEventEnd + 30; const fcp = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0;
-    return { dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd, fcp, lcp: window.__m.lcp, tbt: window.__m.long, requests: res.length + 1, jsInitialKB: js.filter(early).reduce((a, e) => a + e.encodedBodySize, 0) / 1024, jsInitialCount: js.filter(early).length, jsCount: js.length, jsInitialRawKB: js.filter(early).reduce((a, e) => a + e.decodedBodySize, 0) / 1024, jsKB: js.reduce((a, e) => a + e.encodedBodySize, 0) / 1024, jsRawKB: js.reduce((a, e) => a + e.decodedBodySize, 0) / 1024, allKB: res.reduce((a, e) => a + e.encodedBodySize, 0) / 1024 };
+    return { dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd, fcp, lcp: window.__m.lcp, tbt: window.__m.long, dataMs: (res.find((e) => e.name.includes('/api/data'))?.responseEnd ?? 0), dataKB: (res.find((e) => e.name.includes('/api/data'))?.encodedBodySize ?? 0) / 1024, dataRawKB: (res.find((e) => e.name.includes('/api/data'))?.decodedBodySize ?? 0) / 1024, requests: res.length + 1, jsInitialKB: js.filter(early).reduce((a, e) => a + e.encodedBodySize, 0) / 1024, jsInitialCount: js.filter(early).length, jsCount: js.length, jsInitialRawKB: js.filter(early).reduce((a, e) => a + e.decodedBodySize, 0) / 1024, jsKB: js.reduce((a, e) => a + e.encodedBodySize, 0) / 1024, jsRawKB: js.reduce((a, e) => a + e.decodedBodySize, 0) / 1024, allKB: res.reduce((a, e) => a + e.encodedBodySize, 0) / 1024 };
   });
   const m = await cdp.send('Performance.getMetrics').catch(() => null); r.heapMB = (m?.metrics.find((x) => x.name === 'JSHeapUsedSize')?.value ?? 0) / 1048576;
   await ctx.close(); return r;

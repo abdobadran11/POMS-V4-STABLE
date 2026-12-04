@@ -10,6 +10,7 @@ import { registerNetworkRoutes } from './network/routes.ts';
 import { registerSystemRoutes } from './system/routes.ts';
 import { bindSession, enforceSession, idempotency, loginGate, logLogin, originOf, remoteGuard } from './system/security.ts';
 import { versionInfo } from './system/version.ts';
+import { compressJsonResponses } from './staticCompress.ts';
 import { registerC360Routes } from './c360/routes.ts';
 import { registerDirectoryRoutes } from './directory/routes.ts';
 import { registerHealthRoutes } from './directory/health.ts';
@@ -663,6 +664,7 @@ export function createPomsApp() {
     next();
   });
 
+  app.use('/api', compressJsonResponses()); // Brotli/gzip for big JSON answers (the data request is several MB with thousands of records)
   app.use(express.json({ limit: '30mb' }));
   // remote access: everything arriving through the remote proxy is refused while it is switched off; mutating retries carrying an Idempotency-Key run once
   app.use(remoteGuard());

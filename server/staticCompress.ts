@@ -55,3 +55,31 @@ export function compressedStatic(distDir: string): RequestHandler {
     }, () => next());
   };
 }
+
+/**
+ * Compresses large JSON answers of GET /api/* (the data request alone is several MB with thousands of records; JSON shrinks ~15x) with Brotli or gzip.
+ * Only JSON bodies above `minBytes`, only when the browser accepts it, never downloads (Content-Disposition) and never an already-encoded answer.
+ * Compression runs off the main thread (async zlib). Same switch as the static files: POMS_STATIC_COMPRESS=off.
+ */
+export function compressJsonResponses(minBytes = 16 * 1024): RequestHandler {
+  return (req, res, next) => {
+    if (req.method !== 'GET' || process.env.POMS_STATIC_COMPRESS === 'off') return next();
+    const accept = String(req.headers['accept-encoding'] ?? '');
+    const enc = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : null;
+    if (!enc) return next();
+    const send = res.send.bind(res) as (b?: unknown) => typeof res;
+    res.send = ((body?: unknown) => {
+      const type = String(res.getHeader('Content-Type') ?? '');
+      const buf = typeof body === 'string' ? Buffer.from(body) : Buffer.isBuffer(body) ? body : null;
+      if (!buf || buf.length < minBytes || !/json/i.test(type) || res.getHeader('Content-Encoding') || res.getHeader('Content-Disposition') || res.statusCode < 200 || res.statusCode === 204 || res.statusCode === 304) return send(body);
+      const pack = enc === 'br' ? brotli(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }) : gzip(buf, { level: 6 });
+      pack.then((out) => {
+        if (res.writableEnded || res.destroyed) return;
+        const vary = String(res.getHeader('Vary') ?? ''); if (!/accept-encoding/i.test(vary)) res.setHeader('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+        res.setHeader('Content-Encoding', enc); res.removeHeader('Content-Length'); res.removeHeader('ETag'); send(out);
+      }, () => { if (!res.writableEnded) send(body); });
+      return res;
+    }) as typeof res.send;
+    next();
+  };
+}

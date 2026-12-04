@@ -1,5 +1,5 @@
 import { LinkedArchiveDocs } from '../archive/smart/LinkedArchiveDocs';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import {
   FileText,
   Plus,
@@ -48,6 +48,8 @@ import {
   toIsoDate,
 } from '../../utils/formatters';
 import { exportDocumentToArabicPdf, exportTableToArabicPdf } from '../../utils/pdfExport';
+import { Combobox, DataTable, Field, Input, Select, Textarea, useFieldErrors, type Column, type ComboOption } from '../../ui';
+import { MinistryPicker } from './MinistryPicker';
 
 interface RequestsViewProps {
   requests: RequestRecord[];
@@ -82,6 +84,7 @@ export function RequestsView({
   const { showToast } = useToast();
 
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
+  const deferredQuery = useDeferredValue(searchQuery); // typing stays instant; filtering thousands of records follows without blocking the key press
   const [directionFilter, setDirectionFilter] = useState<'الكل' | 'وارد' | 'صادر'>('الكل');
   const [statusFilter, setStatusFilter] = useState<string>('الكل');
   const [typeFilter, setTypeFilter] = useState<string>('الكل');
@@ -105,6 +108,8 @@ export function RequestsView({
   const [deadlineDate, setDeadlineDate] = useState('');
   const [handwrittenFiles, setHandwrittenFiles] = useState<PendingScanAttachment[]>([]);
   const [saving, setSaving] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const { errors, setErrors, clear, reset: resetErrors, focusFirst } = useFieldErrors();
 
   // Status update & attachments modal state
   const [nextStatus, setNextStatus] = useState<RequestStatus>('قيد المراجعة');
@@ -142,8 +147,11 @@ export function RequestsView({
     return map;
   }, [citizens]);
 
+  const citizenOptions = useMemo<ComboOption[]>(() => citizens.map((c) => ({ value: c.id, label: c.fullName, hint: c.nationalId, search: `${c.fullName} ${c.nationalId} ${c.phone ?? ''} ${c.registrationNumber ?? ''}` })), [citizens]);
+  const activeEmployees = useMemo(() => employees.filter((emp) => emp.status === 'active'), [employees]);
+
   const filteredRequests = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return requests.filter((r) => {
       if (q) {
         const cit = citizenLookup.get(r.citizenId);
@@ -164,7 +172,7 @@ export function RequestsView({
       if (typeFilter !== 'الكل' && r.requestType !== typeFilter) return false;
       return true;
     });
-  }, [requests, citizenLookup, searchQuery, directionFilter, statusFilter, typeFilter]);
+  }, [requests, citizenLookup, deferredQuery, directionFilter, statusFilter, typeFilter]);
 
   const openDetails = (r: RequestRecord) => {
     setSelectedRequest(r);
@@ -259,14 +267,17 @@ export function RequestsView({
     e.preventDefault();
     if (saving) return;
 
-    if (!citizenId) {
-      showToast('يرجى اختيار المواطن المرتبط بالطلب.', 'warning');
+    const found: Record<string, string> = {};
+    if (!citizenId) found.citizenId = 'يرجى اختيار المواطن المرتبط بالطلب.';
+    if (title.trim().length < 2) found.title = 'يرجى إدخال عنوان الموضوع (حرفان على الأقل).';
+    if (!description.trim()) found.description = 'يرجى إدخال تفاصيل الطلب.';
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
+      showToast('يرجى تصحيح الحقول المحددة بالأحمر.', 'warning');
+      focusFirst(e.currentTarget as HTMLElement);
       return;
     }
-    if (title.trim().length < 2 || !description.trim()) {
-      showToast('يرجى إدخال عنوان ووصف الطلب.', 'warning');
-      return;
-    }
+    setErrors({});
 
     setSaving(true);
     try {
@@ -371,8 +382,8 @@ export function RequestsView({
     }
   };
 
-  const handleExportExcel = () => {
-    const rows = filteredRequests.map((r) => ({
+  const handleExportExcel = (onlySelected = false) => {
+    const rows = (onlySelected ? filteredRequests.filter((r) => selectedIds.has(r.id)) : filteredRequests).map((r) => ({
       'رقم الطلب': r.requestNumber,
       'الاتجاه': r.direction,
       'رقم الصادر': r.saderNumber || '',
@@ -464,6 +475,63 @@ export function RequestsView({
     });
   };
 
+  const requestColumns: Column<RequestRecord>[] = [
+    {
+      id: 'no', header: 'رقم الطلب', sort: (x, y) => x.requestNumber.localeCompare(y.requestNumber), className: 'font-mono-num font-bold text-[#0F2C59]',
+      cell: (r) => (<>{r.requestNumber}<span className="block text-[11px] font-normal text-slate-500">{r.saderNumber || r.waredNumber || ''}</span></>),
+    },
+    {
+      id: 'type', header: 'النوع / الاتجاه', sort: (x, y) => `${x.requestType}${x.direction}`.localeCompare(`${y.requestType}${y.direction}`, 'ar'),
+      cell: (r) => (<><span className="font-semibold text-slate-800">{r.requestType}</span><span className="text-slate-400 mx-1">·</span><span className="text-slate-600">{r.direction}</span></>),
+    },
+    {
+      id: 'title', header: 'الموضوع', sort: (x, y) => x.title.localeCompare(y.title, 'ar'), className: 'max-w-[240px]',
+      cell: (r) => (
+        <>
+          <p className="font-semibold text-slate-900 truncate">{r.title}</p>
+          {((r.handwrittenAttachments?.length || 0) > 0 || (r.ministryReplyAttachments?.length || 0) > 0) && (
+            <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 font-mono-num">
+              <Paperclip className="w-3 h-3 text-[#C5A253] shrink-0" />
+              <span>{[(r.handwrittenAttachments?.length || 0) > 0 ? `طلب يدوي (${r.handwrittenAttachments!.length})` : null, (r.ministryReplyAttachments?.length || 0) > 0 ? `رد وزارة (${r.ministryReplyAttachments!.length})` : null].filter(Boolean).join(' · ')}</span>
+            </p>
+          )}
+        </>
+      ),
+    },
+    {
+      id: 'citizen', header: 'المواطن والرقم القومي', label: 'المواطن', sort: (x, y) => x.citizenName.localeCompare(y.citizenName, 'ar'),
+      cell: (r) => (<><p className="font-semibold text-slate-800">{r.citizenName}</p><p className="text-[11px] font-mono-num text-slate-500">{r.citizenNationalId || citizenLookup.get(r.citizenId)?.nationalId || '—'}</p></>),
+    },
+    { id: 'ministry', header: 'الوزارة / الجهة', sort: (x, y) => (x.ministryName || '').localeCompare(y.ministryName || '', 'ar'), className: 'text-slate-600', cell: (r) => r.ministryName || '—' },
+    { id: 'status', header: 'الحالة', sort: (x, y) => x.status.localeCompare(y.status, 'ar'), cell: (r) => <StatusTag status={r.status} /> },
+    {
+      id: 'date', header: 'التاريخ (يوم/شهر/سنة)', label: 'تاريخ التقديم', sort: (x, y) => String(x.submissionDate ?? '').localeCompare(String(y.submissionDate ?? '')), className: 'font-mono-num',
+      cell: (r) => {
+        const ageDays = daysBetween(r.submissionDate); const isDelayed = !['مكتمل', 'مرفوض'].includes(r.status) && ageDays > 7;
+        return (<><span className="text-slate-700">{formatDateDMY(r.submissionDate)}</span>{isDelayed && <span className="block text-[11px] text-red-700 font-semibold">متأخر ({ageDays} يوم)</span>}</>);
+      },
+    },
+    {
+      id: 'actions', header: 'إجراءات وواتساب', label: 'الإجراءات',
+      cell: (r) => {
+        const waUrl = getWhatsAppLink(r);
+        return (
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => openDetails(r)} aria-label={`متابعة الطلب ${r.requestNumber}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 text-xs font-semibold text-[#0F2C59] hover:bg-slate-100 cursor-pointer">
+              <ArrowUpDown className="w-3.5 h-3.5" /><span>متابعة</span>
+            </button>
+            {waUrl && (
+              <a href={waUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors" title="فتح واتساب وإرسال حالة الطلب للمواطن">
+                <MessageCircle className="w-3.5 h-3.5" /><span>واتساب</span>
+              </a>
+            )}
+            <MinistryWhatsAppButton request={r} compact context="قائمة الطلبات" />
+          </div>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -478,7 +546,7 @@ export function RequestsView({
           {canCreate && (
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => { resetErrors(); setShowCreateModal(true); }}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold hover:bg-[#0A1E3D] cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
@@ -497,7 +565,7 @@ export function RequestsView({
             <>
               <button
                 type="button"
-                onClick={handleExportExcel}
+                onClick={() => handleExportExcel()}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/20 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />
@@ -585,108 +653,20 @@ export function RequestsView({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                  <th className="py-3 px-4">رقم الطلب</th>
-                  <th className="py-3 px-4">النوع / الاتجاه</th>
-                  <th className="py-3 px-4">الموضوع</th>
-                  <th className="py-3 px-4">المواطن والرقم القومي</th>
-                  <th className="py-3 px-4">الوزارة / الجهة</th>
-                  <th className="py-3 px-4">الحالة</th>
-                  <th className="py-3 px-4">التاريخ (يوم/شهر/سنة)</th>
-                  <th className="py-3 px-4">إجراءات وواتساب</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredRequests.map((r) => {
-                  const ageDays = daysBetween(r.submissionDate);
-                  const isDelayed = !['مكتمل', 'مرفوض'].includes(r.status) && ageDays > 7;
-                  const waUrl = getWhatsAppLink(r);
-                  const cit = citizenLookup.get(r.citizenId);
-                  return (
-                    <tr key={r.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-mono-num font-bold text-[#0F2C59]">
-                        {r.requestNumber}
-                        <span className="block text-[11px] font-normal text-slate-500">
-                          {r.saderNumber || r.waredNumber || ''}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="font-semibold text-slate-800">{r.requestType}</span>
-                        <span className="text-slate-400 mx-1">·</span>
-                        <span className="text-slate-600">{r.direction}</span>
-                      </td>
-                      <td className="py-3 px-4 max-w-[240px]">
-                        <p className="font-semibold text-slate-900 truncate">{r.title}</p>
-                        {((r.handwrittenAttachments?.length || 0) > 0 || (r.ministryReplyAttachments?.length || 0) > 0) && (
-                          <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 font-mono-num">
-                            <Paperclip className="w-3 h-3 text-[#C5A253] shrink-0" />
-                            <span>
-                              {[
-                                (r.handwrittenAttachments?.length || 0) > 0
-                                  ? `طلب يدوي (${r.handwrittenAttachments!.length})`
-                                  : null,
-                                (r.ministryReplyAttachments?.length || 0) > 0
-                                  ? `رد وزارة (${r.ministryReplyAttachments!.length})`
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="font-semibold text-slate-800">{r.citizenName}</p>
-                        <p className="text-[11px] font-mono-num text-slate-500">
-                          {r.citizenNationalId || cit?.nationalId || '—'}
-                        </p>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">{r.ministryName || '—'}</td>
-                      <td className="py-3 px-4">
-                        <StatusTag status={r.status} />
-                      </td>
-                      <td className="py-3 px-4 font-mono-num">
-                        <span className="text-slate-700">{formatDateDMY(r.submissionDate)}</span>
-                        {isDelayed && (
-                          <span className="block text-[11px] text-red-700 font-semibold">
-                            متأخر ({ageDays} يوم)
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openDetails(r)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 text-xs font-semibold text-[#0F2C59] hover:bg-slate-100 cursor-pointer"
-                          >
-                            <ArrowUpDown className="w-3.5 h-3.5" />
-                            <span>متابعة</span>
-                          </button>
-                          {waUrl && (
-                            <a
-                              href={waUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
-                              title="فتح واتساب وإرسال حالة الطلب للمواطن"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              <span>واتساب</span>
-                            </a>
-                          )}
-                          <MinistryWhatsAppButton request={r} compact context="قائمة الطلبات" />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<RequestRecord>
+            testId="requests-table"
+            caption="سجل الطلبات والمعاملات"
+            rows={filteredRequests}
+            columns={requestColumns}
+            rowKey={(r) => r.id}
+            resetKey={`${deferredQuery}|${directionFilter}|${statusFilter}|${typeFilter}`}
+            selectable
+            selected={selectedIds}
+            onSelectedChange={setSelectedIds}
+            selectionLabel={(r) => `تحديد الطلب ${r.requestNumber}`}
+            onRowActivate={openDetails}
+            bulkActions={<button type="button" onClick={() => handleExportExcel(true)} className="ui-focus inline-flex items-center gap-1.5 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 px-3 py-1.5 text-xs font-semibold text-[#0F2C59]">تصدير المحدد (Excel)</button>}
+          />
         )}
       </div>
 
@@ -713,148 +693,51 @@ export function RequestsView({
                 لا يوجد مواطنون مسجلون حالياً. يرجى تسجيل مواطن أولاً من قسم "المواطنين" لربط الطلب به.
               </div>
             ) : (
-              <form onSubmit={handleCreateRequest} className="space-y-4">
+              <form onSubmit={handleCreateRequest} noValidate className="space-y-4" data-testid="request-form">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <Field label="الاتجاه" required>
+                    {(p) => <Select {...p} name="direction" value={direction} onChange={(e) => setDirection(e.target.value as 'وارد' | 'صادر')}><option value="وارد">وارد</option><option value="صادر">صادر</option></Select>}
+                  </Field>
+                  <Field label="نوع الطلب" required>
+                    {(p) => <Select {...p} name="requestType" value={requestType} onChange={(e) => setRequestType(e.target.value as RequestType)}>{REQUEST_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</Select>}
+                  </Field>
+                  <Field label="الأولوية" required>
+                    {(p) => <Select {...p} name="priority" value={priority} onChange={(e) => setPriority(e.target.value as RequestPriority)}>{REQUEST_PRIORITIES.map((pr) => <option key={pr} value={pr}>{pr}</option>)}</Select>}
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Field label="المواطن (ابحث بالاسم أو الرقم القومي أو الهاتف)" required error={errors.citizenId}>
+                    {(p) => <Combobox {...p} name="citizenId" options={citizenOptions} value={citizenId} onChange={(v) => { setCitizenId(v); clear('citizenId'); }} placeholder="اكتب اسم المواطن أو رقمه القومي…" />}
+                  </Field>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">الاتجاه *</label>
-                    <select
-                      value={direction}
-                      onChange={(e) => setDirection(e.target.value as 'وارد' | 'صادر')}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                    >
-                      <option value="وارد">وارد</option>
-                      <option value="صادر">صادر</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">نوع الطلب *</label>
-                    <select
-                      value={requestType}
-                      onChange={(e) => setRequestType(e.target.value as RequestType)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                    >
-                      {REQUEST_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">الأولوية *</label>
-                    <select
-                      value={priority}
-                      onChange={(e) => setPriority(e.target.value as RequestPriority)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                    >
-                      {REQUEST_PRIORITIES.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
+                    <p className="mb-1.5 text-sm font-semibold text-ui-text">الوزارة / الجهة المعنية</p>
+                    <MinistryPicker ministries={ministries} selected={ministryIds} onChange={setMinistryIds} />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Field label="الموظف المسؤول">
+                    {(p) => (
+                      <Select {...p} name="assignedToUid" value={assignedToUid} onChange={(e) => setAssignedToUid(e.target.value)}>
+                        <option value="">-- الموظف الحالي --</option>
+                        {activeEmployees.map((emp) => <option key={emp.uid} value={emp.uid}>{emp.fullName} ({emp.jobTitle})</option>)}
+                      </Select>
+                    )}
+                  </Field>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">المواطن *</label>
-                    <select
-                      required
-                      value={citizenId}
-                      onChange={(e) => setCitizenId(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                    >
-                      <option value="">-- اختر المواطن --</option>
-                      {citizens.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.fullName} ({c.nationalId})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">الوزارة / الجهة المعنية</label>
-                    <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-300 bg-white p-3 space-y-2">
-                      <p className="text-[11px] text-slate-500 mb-2">
-                        يمكنك تحديد أكثر من وزارة. المحدد: {ministryIds.length}
-                      </p>
-                      {ministries
-                        .filter((m) => m.isActive)
-                        .map((m) => (
-                          <label
-                            key={m.id}
-                            className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={ministryIds.includes(m.id)}
-                              onChange={(e) =>
-                                setMinistryIds((current) =>
-                                  e.target.checked
-                                    ? [...current, m.id]
-                                    : current.filter((id) => id !== m.id)
-                                )
-                              }
-                              className="rounded border-slate-300"
-                            />
-                            <span>{m.name}</span>
-                          </label>
-                        ))}
-                      {ministries.filter((m) => m.isActive).length === 0 && (
-                        <p className="text-xs text-slate-500">لا توجد وزارات نشطة.</p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">الموظف المسؤول</label>
-                    <select
-                      value={assignedToUid}
-                      onChange={(e) => setAssignedToUid(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                    >
-                      <option value="">-- الموظف الحالي --</option>
-                      {employees
-                        .filter((emp) => emp.status === 'active')
-                        .map((emp) => (
-                          <option key={emp.uid} value={emp.uid}>
-                            {emp.fullName} ({emp.jobTitle})
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      الموعد المستهدف (يوم/شهر/سنة)
-                    </label>
+                    <label className="mb-1.5 block text-sm font-semibold text-ui-text">الموعد المستهدف (يوم/شهر/سنة)</label>
                     <DateInputDMY value={deadlineDate} onChange={setDeadlineDate} />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">عنوان الموضوع *</label>
-                  <input
-                    type="text"
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
+                <Field label="عنوان الموضوع" required error={errors.title}>
+                  {(p) => <Input {...p} type="text" name="title" value={title} onChange={(e) => { setTitle(e.target.value); clear('title'); }} />}
+                </Field>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">التفاصيل *</label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
+                <Field label="التفاصيل" required error={errors.description}>
+                  {(p) => <Textarea {...p} name="description" rows={3} value={description} onChange={(e) => { setDescription(e.target.value); clear('description'); }} />}
+                </Field>
 
                 <DocumentScanInput
                   label="صورة الطلب المكتوب بخط اليد"
