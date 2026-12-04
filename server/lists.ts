@@ -11,7 +11,7 @@
 import type { Express, Request, Response } from 'express';
 import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../src/db/index.ts';
-import { archiveDocs, auditLogs, citizens, ministries, printedDocs, requestHistory, requestMinistries, requests, trashItems } from '../src/db/schema.ts';
+import { archiveDocs, auditLogs, citizens, employees, ministries, printedDocs, requestHistory, requestMinistries, requests, trashItems } from '../src/db/schema.ts';
 import { hasPermission } from './rbac.ts';
 import { mapCitizenRow, mapRequestRow } from './pgStore.ts';
 import { sanitizeAttachmentForClient, sanitizeRequestForClient } from './sanitize.ts';
@@ -272,5 +272,82 @@ export function registerListRoutes(app: Express, ctx: ChatContext) {
     const mins = rowsOf<{ m: string }>(await db.execute(sql`select distinct ministry_name m from request_ministries where ministry_name <> '' order by 1`)).map((x) => x.m);
     const all = rowsOf<{ n: number }>(await db.execute(sql`select count(*)::int n from request_ministries`))[0].n;
     res.json({ items: r.map(mapLink), total, page, pageSize, facets: { ministries: mins, all } });
+  }));
+
+  // ------------------------------------------------------------------------------------------------ trash (super admin / trash.restore, like /api/data): rows WITHOUT their payload
+  const canTrash = (e: NonNullable<Authed['employee']>) => e.role === 'super_admin' || hasPermission(e, 'trash.restore');
+  app.get('/api/lists/trash', requireAuth, asyncHandler(async (req: Authed, res: Response) => {
+    if (!canTrash(req.employee!)) { res.status(403).json({ error: 'لا تملك صلاحية سلة المهملات.' }); return; }
+    const q = req.query; const f: SQL[] = []; const text = str(q.q);
+    if (text) { const p = like(text); f.push(or(ilike(trashItems.id, p), ilike(trashItems.title, p), ilike(trashItems.subtitle, p), ilike(trashItems.deletedByName, p), ilike(trashItems.entityType, p))!); }
+    const type = str(q.type); if (!isAll(type)) f.push(eq(trashItems.entityType, type));
+    const where = f.length ? and(...f) : undefined; const d = str(q.dir) === 'asc' ? asc : desc;
+    const cols = { id: trashItems.id, entityType: trashItems.entityType, entityId: trashItems.entityId, title: trashItems.title, subtitle: trashItems.subtitle, deletedByUid: trashItems.deletedByUid, deletedByName: trashItems.deletedByName, deletedByJobTitle: trashItems.deletedByJobTitle, deletedByRole: trashItems.deletedByRole, deletedAt: trashItems.deletedAt };
+    const map = (x: { deletedAt: Date }) => ({ ...x, deletedAt: x.deletedAt.toISOString() });
+    const { page, pageSize, offset } = pageOf(q);
+    const [{ n: total }] = await db.select({ n: sql<number>`count(*)::int` }).from(trashItems).where(where);
+    const r = await db.select(cols).from(trashItems).where(where).orderBy(d(trashItems.deletedAt), d(trashItems.id)).limit(pageSize).offset(offset);
+    const byType: Record<string, number> = {}; let all = 0; for (const x of rowsOf<{ t: string; n: number }>(await db.execute(sql`select entity_type t, count(*)::int n from trash_items group by 1`))) { byType[x.t] = x.n; all += x.n; }
+    res.json({ items: r.map(map), total, page, pageSize, facets: { byType, all } });
+  }));
+
+  // ------------------------------------------------------------------------------------------------ audit log (super admin / settings.manage, like /api/data)
+  app.get('/api/lists/audit-logs', requireAuth, asyncHandler(async (req: Authed, res: Response) => {
+    const emp = req.employee!; if (!(emp.role === 'super_admin' || hasPermission(emp, 'settings.manage'))) { res.status(403).json({ error: 'لا تملك صلاحية سجل التدقيق.' }); return; }
+    const q = req.query; const f: SQL[] = []; const text = str(q.q);
+    if (text) { const p = like(text); f.push(or(ilike(auditLogs.action, p), ilike(auditLogs.module, p), ilike(auditLogs.actorName, p), ilike(auditLogs.actorUsername, p), ilike(auditLogs.details, p), ilike(auditLogs.targetType, p))!); }
+    const module = str(q.module); if (!isAll(module)) f.push(eq(auditLogs.module, module));
+    const where = f.length ? and(...f) : undefined; const { page, pageSize, offset } = pageOf(q);
+    const [{ n: total }] = await db.select({ n: sql<number>`count(*)::int` }).from(auditLogs).where(where);
+    const r = await db.select().from(auditLogs).where(where).orderBy(desc(auditLogs.createdAt), desc(auditLogs.id)).limit(pageSize).offset(offset);
+    const mods = rowsOf<{ m: string }>(await db.execute(sql`select distinct module m from audit_logs order by 1`)).map((x) => x.m);
+    res.json({ items: r.map((a) => ({ id: a.id, actorUid: a.actorUid, actorUsername: a.actorUsername, actorName: a.actorName, action: a.action, module: a.module, targetType: a.targetType, targetId: a.targetId, details: a.details, ipAddress: a.ipAddress, createdAt: a.createdAt.toISOString() })), total, page, pageSize, facets: { modules: mods } });
+  }));
+
+  // ------------------------------------------------------------------------------------------------ employee performance (employees.manage): per employee, from the database
+  app.get('/api/lists/employees/performance', requireAuth, requirePerm('employees.manage'), asyncHandler(async (req, res) => {
+    const from = str(req.query.from); const to = str(req.query.to); const ok = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const rangeSql = sql`${ok(from) ? sql`and r.submission_date >= ${from}` : sql``} ${ok(to) ? sql`and r.submission_date <= ${to}` : sql``}`;
+    const perf = rowsOf<Record<string, unknown>>(await db.execute(sql`
+      select e.uid, count(r.id)::int received,
+        (count(r.id) filter (where r.status = 'مكتمل'))::int completed,
+        (count(r.id) filter (where r.status not in ('مكتمل', 'مرفوض')))::int pending,
+        (count(r.id) filter (where r.status not in ('مكتمل', 'مرفوض') and r.submission_date ~ '^\\d{4}-\\d{2}-\\d{2}$' and r.submission_date::date < current_date - 7))::int overdue,
+        avg(case when r.status = 'مكتمل' and r.completion_date ~ '^\\d{4}-\\d{2}-\\d{2}' and r.submission_date ~ '^\\d{4}-\\d{2}-\\d{2}$' then greatest(0, left(r.completion_date, 10)::date - r.submission_date::date) end)::float8 avg_days
+      from employees e left join requests r on (r.assigned_to_uid = e.uid or r.created_by_uid = e.uid) ${rangeSql}
+      group by e.uid`));
+    const fu = new Map(rowsOf<{ uid: string; n: number }>(await db.execute(sql`select actor_uid uid, count(*)::int n from request_history group by 1`)).map((x) => [x.uid, x.n]));
+    const pr = new Map(rowsOf<{ uid: string; n: number }>(await db.execute(sql`select printed_by_uid uid, count(*)::int n from printed_docs group by 1`)).map((x) => [x.uid, x.n]));
+    res.json({ rows: perf.map((x) => ({ uid: x.uid, received: x.received, completed: x.completed, pending: x.pending, overdue: x.overdue, avgDays: x.avg_days == null ? null : Math.round(Number(x.avg_days) * 10) / 10, followups: fu.get(String(x.uid)) ?? 0, prints: pr.get(String(x.uid)) ?? 0 })) });
+  }));
+
+  // ------------------------------------------------------------------------------------------------ report rows (reports.view): one report at a time, paged or in full for export
+  const REPORT_TYPES = ['requests', 'incoming', 'outgoing', 'overdue', 'citizens', 'ministries', 'employees'] as const;
+  app.get('/api/lists/reports/rows', requireAuth, requirePerm('reports.view'), asyncHandler(async (req: Authed, res: Response) => {
+    const emp = req.employee!; const type = str(req.query.type) as (typeof REPORT_TYPES)[number]; if (!REPORT_TYPES.includes(type)) { res.status(400).json({ error: 'نوع التقرير غير معروف.' }); return; }
+    const all = str(req.query.all) === '1'; const { page, pageSize, offset } = pageOf(req.query); const empty = () => res.json({ items: [], total: 0, page: 1, pageSize });
+    if (type === 'citizens') {
+      if (!hasPermission(emp, 'citizens.view')) { empty(); return; }
+      const [{ n: total }] = await db.select({ n: sql<number>`count(*)::int` }).from(citizens);
+      const r = await (all ? db.select().from(citizens).orderBy(desc(citizens.createdAt), desc(citizens.id)).limit(EXPORT_CAP) : db.select().from(citizens).orderBy(desc(citizens.createdAt), desc(citizens.id)).limit(pageSize).offset(offset));
+      res.json({ items: r.map(mapCitizenRow), total, page, pageSize }); return;
+    }
+    if (type === 'ministries') {
+      if (!hasPermission(emp, 'ministries.view')) { empty(); return; }
+      const canR = hasPermission(emp, 'requests.view');
+      const rows = rowsOf<Record<string, unknown>>(await db.execute(sql`select m.id, m.code, m.name, ${canR ? sql`coalesce(s.total, 0)` : sql`0`}::int total, ${canR ? sql`coalesce(s.done, 0)` : sql`0`}::int done from ministries m ${canR ? sql`left join (select ministry_id, count(*)::int total, (count(*) filter (where status = 'مكتمل'))::int done from requests group by 1) s on s.ministry_id = m.id` : sql``} order by m.created_at desc, m.id`));
+      res.json({ items: all ? rows : rows.slice(offset, offset + pageSize), total: rows.length, page, pageSize }); return;
+    }
+    if (type === 'employees') {
+      const canR = hasPermission(emp, 'requests.view');
+      const rows = rowsOf<Record<string, unknown>>(await db.execute(sql`select e.uid, ${canR ? sql`(count(r.id) filter (where r.status = 'مكتمل'))::int` : sql`0`} done from employees e ${canR ? sql`left join requests r on (r.assigned_to_uid = e.uid or r.created_by_uid = e.uid)` : sql``} group by e.uid`));
+      res.json({ items: rows, total: rows.length, page: 1, pageSize: rows.length }); return;
+    }
+    if (!hasPermission(emp, 'requests.view')) { empty(); return; }
+    const f: SQL | undefined = type === 'incoming' ? eq(requests.direction, 'وارد') : type === 'outgoing' ? eq(requests.direction, 'صادر') : type === 'overdue' ? DELAYED7 : undefined;
+    const [{ n: total }] = await db.select({ n: sql<number>`count(*)::int` }).from(requests).where(f);
+    const base = db.select().from(requests).where(f).orderBy(desc(requests.createdAt), desc(requests.id));
+    const r = await (all ? base.limit(EXPORT_CAP) : base.limit(pageSize).offset(offset));
+    res.json({ items: r.map((x) => sanitizeRequestForClient(mapRequestRow(x))), total, page, pageSize });
   }));
 }

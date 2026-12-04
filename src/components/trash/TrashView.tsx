@@ -1,27 +1,16 @@
-import { useMemo, useState } from 'react';
-import {
-  Trash2,
-  RotateCcw,
-  Search,
-  AlertTriangle,
-  ShieldAlert,
-  Users,
-  FileText,
-  Building2,
-  Archive,
-  FileCode2,
-  Printer,
-  X,
-} from 'lucide-react';
+import { useState } from 'react';
+import { Trash2, RotateCcw, Search, ShieldAlert, Users, FileText, Building2, Archive, FileCode2, Printer } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
+import { useServerList } from '../../lib/serverList';
 import { TrashEntityType, TrashItem } from '../../types/poms';
 import { formatDateTimeDMY } from '../../utils/formatters';
+import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, Input, Skeleton, type Column } from '../../ui';
 
 interface TrashViewProps {
-  trashItems: TrashItem[];
-  loading: boolean;
+  /** bumped by the app after every save/delete/restore: the list refetches */
+  dataVersion: number;
   initialSearchQuery?: string;
   onRefresh: () => Promise<void>;
 }
@@ -44,63 +33,54 @@ const ENTITY_ICONS: Record<TrashEntityType, React.ComponentType<{ className?: st
   printed_document: Printer,
 };
 
-export function TrashView({
-  trashItems,
-  loading,
-  initialSearchQuery,
-  onRefresh,
-}: TrashViewProps) {
+const FILTER_TABS: Array<{ id: 'all' | TrashEntityType; label: string }> = [
+  { id: 'all', label: 'الكل' },
+  { id: 'citizen', label: 'المواطنون' },
+  { id: 'request', label: 'الطلبات' },
+  { id: 'ministry', label: 'الوزارات' },
+  { id: 'archive', label: 'الأرشيف' },
+  { id: 'letter_template', label: 'القوالب' },
+  { id: 'printed_document', label: 'الخطابات' },
+];
+
+interface TrashFacets { facets?: { byType: Record<string, number>; all: number } }
+
+/** Trash (super admin): the database searches, filters, counts and pages the deleted records; their payloads stay on the server until a record is restored. */
+export function TrashView({ dataVersion, initialSearchQuery, onRefresh }: TrashViewProps) {
   const { employee } = useAuth();
   const { showToast } = useToast();
+  const isSuperAdmin = employee?.role === 'super_admin';
 
   const [filterType, setFilterType] = useState<'all' | TrashEntityType>('all');
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmPurgeItem, setConfirmPurgeItem] = useState<TrashItem | null>(null);
   const [confirmEmptyAll, setConfirmEmptyAll] = useState(false);
-
-  const isSuperAdmin = employee?.role === 'super_admin';
-
-  const counts = useMemo(() => {
-    const map: Record<string, number> = { all: trashItems.length };
-    for (const item of trashItems) {
-      map[item.entityType] = (map[item.entityType] || 0) + 1;
-    }
-    return map;
-  }, [trashItems]);
-
-  const filteredItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return trashItems.filter((item) => {
-      if (filterType !== 'all' && item.entityType !== filterType) return false;
-      if (!q) return true;
-      return (
-        (item.id || '').toLowerCase().includes(q) ||
-        (item.title || '').toLowerCase().includes(q) ||
-        (item.subtitle || '').toLowerCase().includes(q) ||
-        (item.deletedByName || '').toLowerCase().includes(q) ||
-        (ENTITY_LABELS[item.entityType] || '').toLowerCase().includes(q)
-      );
-    });
-  }, [trashItems, filterType, searchQuery]);
+  const [pg, setPg] = useState({ page: 1, size: 50, key: '' });
+  const filterKey = JSON.stringify([filterType, searchQuery.trim()]);
+  const page = pg.key === filterKey ? pg.page : 1;
+  const list = useServerList<TrashItem, TrashFacets>('/api/lists/trash', { q: searchQuery.trim(), type: filterType, page, pageSize: pg.size }, dataVersion, isSuperAdmin);
+  const [facets, setFacets] = useState<NonNullable<TrashFacets['facets']>>({ byType: {}, all: 0 });
+  const incoming = list.extra?.facets; if (incoming && incoming !== facets && (incoming.all !== facets.all || JSON.stringify(incoming.byType) !== JSON.stringify(facets.byType))) setFacets(incoming);
+  const counts: Record<string, number> = { all: facets.all, ...facets.byType };
 
   if (!isSuperAdmin) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-        <ShieldAlert className="w-10 h-10 text-red-600 mx-auto mb-3" />
-        <p className="text-sm font-bold text-slate-900">صلاحية مقصورة على مدير المكتب (الأدمن)</p>
-        <p className="text-xs text-slate-500 mt-1">
-          سلة المهملات واستعادة السجلات المحذوفة متاحة لمدير النظام فقط.
-        </p>
-      </div>
+      <Card className="p-12 text-center">
+        <ShieldAlert className="mx-auto mb-3 size-10 text-ui-danger" aria-hidden="true" />
+        <p className="text-sm font-bold text-ui-text">صلاحية مقصورة على مدير المكتب (الأدمن)</p>
+        <p className="mt-1 text-xs text-ui-muted">سلة المهملات واستعادة السجلات المحذوفة متاحة لمدير النظام فقط.</p>
+      </Card>
     );
   }
+
+  const refreshAll = async () => { await onRefresh(); list.reload(); };
 
   const handleRestore = async (item: TrashItem) => {
     setBusyId(item.id);
     try {
       await apiRequest(`/api/trash/${item.id}/restore`, { method: 'POST' });
-      await onRefresh();
+      await refreshAll();
       showToast(`تمت استعادة (${ENTITY_LABELS[item.entityType]}): ${item.title} بنجاح.`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر استعادة السجل من سلة المهملات.', 'error');
@@ -114,7 +94,7 @@ export function TrashView({
     try {
       await apiRequest(`/api/trash/${item.id}`, { method: 'DELETE' });
       setConfirmPurgeItem(null);
-      await onRefresh();
+      await refreshAll();
       showToast('تم الحذف النهائي للسجل بنجاح.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر الحذف النهائي.', 'error');
@@ -128,7 +108,7 @@ export function TrashView({
     try {
       await apiRequest('/api/trash', { method: 'DELETE' });
       setConfirmEmptyAll(false);
-      await onRefresh();
+      await refreshAll();
       showToast('تم إفراغ سلة المهملات نهائياً.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر إفراغ سلة المهملات.', 'error');
@@ -137,254 +117,109 @@ export function TrashView({
     }
   };
 
-  const filterTabs: Array<{ id: 'all' | TrashEntityType; label: string }> = [
-    { id: 'all', label: 'الكل' },
-    { id: 'citizen', label: 'المواطنون' },
-    { id: 'request', label: 'الطلبات' },
-    { id: 'ministry', label: 'الوزارات' },
-    { id: 'archive', label: 'الأرشيف' },
-    { id: 'letter_template', label: 'القوالب' },
-    { id: 'printed_document', label: 'الخطابات' },
+  const columns: Column<TrashItem>[] = [
+    {
+      id: 'type', header: 'النوع', className: 'whitespace-nowrap',
+      cell: (item) => { const Icon = ENTITY_ICONS[item.entityType] || FileText; return <Badge tone="brand" icon={Icon}>{ENTITY_LABELS[item.entityType] || 'سجل'}</Badge>; },
+    },
+    {
+      id: 'title', header: 'السجل المحذوف', className: 'min-w-[240px]',
+      cell: (item) => (<><p className="font-bold text-ui-text">{item.title}</p>{item.subtitle && <p className="mt-0.5 text-xs text-ui-muted">{item.subtitle}</p>}</>),
+    },
+    {
+      id: 'by', header: 'حُذف بواسطة', className: 'whitespace-nowrap',
+      cell: (item) => (<><p className="font-semibold text-ui-text">{item.deletedByName}</p>{item.deletedByJobTitle && <p className="text-xs text-ui-muted">{item.deletedByJobTitle}</p>}</>),
+    },
+    { id: 'at', header: 'تاريخ الحذف', className: 'whitespace-nowrap font-mono-num tabular-nums text-ui-muted', cell: (item) => formatDateTimeDMY(item.deletedAt) },
+    {
+      id: 'actions', header: 'الإجراءات', className: 'whitespace-nowrap',
+      cell: (item) => {
+        const busy = busyId === item.id;
+        return (
+          <div className="flex items-center justify-end gap-2">
+            <Button size="sm" icon={<RotateCcw className="size-3.5" aria-hidden="true" />} loading={busy} onClick={() => void handleRestore(item)} aria-label={`استعادة ${item.title}`}>{busy ? 'جارٍ التنفيذ...' : 'استعادة'}</Button>
+            <Button size="sm" variant="danger" icon={<Trash2 className="size-3.5" aria-hidden="true" />} disabled={busy} onClick={() => setConfirmPurgeItem(item)} aria-label={`حذف نهائي ${item.title}`}>حذف نهائي</Button>
+          </div>
+        );
+      },
+    },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <Card className="flex flex-col justify-between gap-4 p-5 lg:flex-row lg:items-center">
         <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center shrink-0">
-            <Trash2 className="w-5 h-5" />
-          </div>
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-ui-lg border border-ui-border bg-ui-danger-soft text-ui-danger"><Trash2 className="size-5" aria-hidden="true" /></div>
           <div>
-            <h2 className="text-base font-bold text-[#0F2C59]">
-              سلة المهملات الخاصة بمدير المكتب
-            </h2>
-            <p className="text-xs text-slate-600 mt-1">
-              جميع السجلات أو الملفات التي يحذفها الموظفون تُحفظ هنا تلقائياً دون مسح فعلي؛ يمكنك استعادتها بالكامل أو حذفها نهائياً.
-            </p>
+            <h2 className="text-base font-bold text-ui-brand">سلة المهملات الخاصة بمدير المكتب</h2>
+            <p className="mt-1 text-xs text-ui-muted">جميع السجلات أو الملفات التي يحذفها الموظفون تُحفظ هنا تلقائياً دون مسح فعلي؛ يمكنك استعادتها أو حذفها نهائياً.</p>
           </div>
         </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="px-4 py-2 rounded-lg bg-[#F5F7FA] border border-slate-200 text-xs">
-            <span className="text-slate-500">إجمالي المحذوفات: </span>
-            <strong className="font-mono-num tabular-nums text-[#0F2C59]">{trashItems.length}</strong>
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="rounded-ui-md border border-ui-border bg-ui-surface-2 px-4 py-2 text-xs">
+            <span className="text-ui-muted">إجمالي المحذوفات: </span>
+            <strong className="font-mono-num tabular-nums text-ui-brand" data-testid="trash-total">{facets.all}</strong>
           </div>
-          {trashItems.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setConfirmEmptyAll(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-red-300 bg-red-50 text-red-700 text-xs font-bold hover:bg-red-100 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>إفراغ السلة نهائياً</span>
-            </button>
-          )}
+          {facets.all > 0 && <Button variant="danger" size="sm" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setConfirmEmptyAll(true)}>إفراغ السلة نهائياً</Button>}
         </div>
-      </div>
+      </Card>
 
-      {/* Filters & Search */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#F5F7FA] rounded-lg border border-slate-200">
-          {filterTabs.map((tab) => {
-            const count = counts[tab.id] || 0;
+      <Card className="flex flex-col justify-between gap-3 p-4 lg:flex-row lg:items-center">
+        <div role="group" aria-label="تصفية حسب النوع" className="flex flex-wrap items-center gap-1.5 rounded-ui-md border border-ui-border bg-ui-surface-2 p-1">
+          {FILTER_TABS.map((tab) => {
             const active = filterType === tab.id;
             return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilterType(tab.id)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                  active
-                    ? 'bg-[#0F2C59] text-white'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                }`}
-              >
+              <button key={tab.id} type="button" aria-pressed={active} onClick={() => setFilterType(tab.id)} className={`ui-focus flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-ui-sm px-3 py-1.5 text-xs font-semibold transition-colors ${active ? 'bg-ui-brand text-ui-on-brand' : 'text-ui-muted hover:bg-ui-surface hover:text-ui-text'}`}>
                 <span>{tab.label}</span>
-                <span className={`font-mono-num tabular-nums text-[11px] ${active ? 'text-[#C5A253]' : 'text-slate-400'}`}>
-                  {count}
-                </span>
+                <span className="font-mono-num text-[11px] tabular-nums opacity-80">{counts[tab.id] || 0}</span>
               </button>
             );
           })}
         </div>
-
         <div className="relative w-full lg:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="بحث باسم السجل أو اسم الموظف..."
-            className="w-full rounded-lg border border-slate-300 bg-[#F5F7FA] focus:bg-white pr-9 pl-8 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-ui-muted" aria-hidden="true" />
+          <Input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="بحث باسم السجل أو اسم الموظف..." aria-label="بحث في سلة المهملات" className="pe-9" />
         </div>
-      </div>
+      </Card>
 
-      {/* Table / Empty State */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        {loading ? (
-          <div className="p-10 text-center text-xs text-slate-500">جارٍ تحميل سلة المهملات...</div>
-        ) : filteredItems.length === 0 ? (
-          <div className="p-12 text-center">
-            <Trash2 className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-            <p className="text-sm font-bold text-slate-800">
-              {trashItems.length === 0 ? 'سلة المهملات فارغة حالياً' : 'لا توجد سجلات مطابقة للبحث'}
-            </p>
-            <p className="text-xs text-slate-500 mt-1">
-              أي عملية حذف يقوم بها أي موظف ستظهر هنا فوراً للمراجعة والاستعادة.
-            </p>
-          </div>
+      <Card className="overflow-hidden">
+        {list.loading && list.items.length === 0 ? (
+          <div className="space-y-3 p-8" role="status" aria-label="جارٍ التحميل"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
+        ) : list.total === 0 ? (
+          <EmptyState icon={Trash2} title={facets.all === 0 ? 'سلة المهملات فارغة حالياً' : 'لا توجد سجلات مطابقة للبحث'} description="أي عملية حذف يقوم بها أي موظف ستظهر هنا فوراً للمراجعة والاستعادة." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs">
-              <thead className="bg-[#F5F7FA] border-b border-slate-200 text-slate-600">
-                <tr>
-                  <th className="py-3 px-4 font-bold">النوع</th>
-                  <th className="py-3 px-4 font-bold">السجل المحذوف</th>
-                  <th className="py-3 px-4 font-bold">حُذف بواسطة</th>
-                  <th className="py-3 px-4 font-bold">تاريخ الحذف</th>
-                  <th className="py-3 px-4 font-bold text-left">الإجراءات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredItems.map((item) => {
-                  const Icon = ENTITY_ICONS[item.entityType] || FileText;
-                  const isBusy = busyId === item.id;
-                  return (
-                    <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 font-bold text-[#0F2C59]">
-                          <Icon className="w-3.5 h-3.5 text-[#C5A253]" />
-                          <span>{ENTITY_LABELS[item.entityType] || 'سجل'}</span>
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 min-w-[240px]">
-                        <p className="font-bold text-slate-900">{item.title}</p>
-                        {item.subtitle && (
-                          <p className="text-[11px] text-slate-500 mt-0.5">{item.subtitle}</p>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <p className="font-semibold text-slate-800">{item.deletedByName}</p>
-                        {item.deletedByJobTitle && (
-                          <p className="text-[11px] text-slate-500">{item.deletedByJobTitle}</p>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap font-mono-num tabular-nums text-slate-600">
-                        {formatDateTimeDMY(item.deletedAt)}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleRestore(item)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F2C59] text-white text-[11px] font-bold hover:bg-[#0A1E3D] disabled:opacity-50 cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 text-[#C5A253]" />
-                            <span>{isBusy ? 'جارٍ التنفيذ...' : 'استعادة'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => setConfirmPurgeItem(item)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-[11px] font-bold hover:bg-red-100 disabled:opacity-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>حذف نهائي</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<TrashItem>
+            testId="trash-table"
+            caption="سلة المهملات"
+            rows={list.items}
+            columns={columns}
+            rowKey={(i) => i.id}
+            resetKey={filterKey}
+            remote={{ total: list.total, page, pageSize: pg.size, sort: null, busy: list.loading, onPage: (p) => setPg({ page: p, size: pg.size, key: filterKey }), onPageSize: (n) => setPg({ page: 1, size: n, key: filterKey }), onSort: () => undefined }}
+          />
         )}
-      </div>
+      </Card>
 
-      {/* Confirm Permanent Purge Single Item Modal */}
-      {confirmPurgeItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md p-6 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-red-100 text-red-700 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">تأكيد الحذف النهائي</h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  هل أنت متأكد من الحذف النهائي لسجل <strong>{confirmPurgeItem.title}</strong>؟ لن يمكن استرجاع هذا السجل أو مرفقاته بعد الحذف النهائي.
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setConfirmPurgeItem(null)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={busyId === confirmPurgeItem.id}
-                onClick={() => void handlePurgeSingle(confirmPurgeItem)}
-                className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-60 cursor-pointer"
-              >
-                {busyId === confirmPurgeItem.id ? 'جارٍ الحذف...' : 'حذف نهائي لا رجعة فيه'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Confirm Empty All Trash Modal */}
-      {confirmEmptyAll && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md p-6 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-red-100 text-red-700 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">تأكيد إفراغ سلة المهملات بالكامل</h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  سيتم حذف جميع العناصر الموجودة بالسلة ({trashItems.length} عنصر) نهائياً مع مرفقاتها من القرص. هل تريد المتابعة؟
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setConfirmEmptyAll(false)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={busyId === 'ALL'}
-                onClick={() => void handleEmptyAll()}
-                className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-60 cursor-pointer"
-              >
-                {busyId === 'ALL' ? 'جارٍ الإفراغ...' : 'نعم، إفراغ السلة نهائياً'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={!!confirmPurgeItem}
+        onClose={() => setConfirmPurgeItem(null)}
+        onConfirm={() => confirmPurgeItem && void handlePurgeSingle(confirmPurgeItem)}
+        title="تأكيد الحذف النهائي"
+        message={confirmPurgeItem ? `هل أنت متأكد من الحذف النهائي لسجل «${confirmPurgeItem.title}»؟ لن يمكن استرجاع هذا السجل أو مرفقاته بعد ذلك.` : ''}
+        confirmLabel="حذف نهائي لا رجعة فيه"
+        danger
+        busy={!!confirmPurgeItem && busyId === confirmPurgeItem.id}
+      />
+      <ConfirmDialog
+        open={confirmEmptyAll}
+        onClose={() => setConfirmEmptyAll(false)}
+        onConfirm={() => void handleEmptyAll()}
+        title="تأكيد إفراغ سلة المهملات بالكامل"
+        message={`سيتم حذف جميع العناصر الموجودة بالسلة (${facets.all} عنصر) نهائياً مع مرفقاتها من القرص. هل تريد المتابعة؟`}
+        confirmLabel="نعم، إفراغ السلة نهائياً"
+        danger
+        busy={busyId === 'ALL'}
+      />
     </div>
   );
 }

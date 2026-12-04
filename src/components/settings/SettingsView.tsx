@@ -20,8 +20,9 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
+import { fetchAllRows, useServerList } from '../../lib/serverList';
+import { AuditLogCard } from './AuditLogCard';
 import {
-  AuditLog,
   BackupRecord,
   Citizen,
   Employee,
@@ -45,9 +46,8 @@ interface SettingsViewProps {
   officeSettings: OfficeSettings | null;
   officeBaseDir: string;
   storageStats?: StorageStats | null;
-  auditLogs: AuditLog[];
-  citizens: Citizen[];
-  requests: RequestRecord[];
+  /** bumped by the app after every change: the audit list refetches */
+  dataVersion: number;
   ministries: Ministry[];
   employees: Employee[];
   secretariats: Secretariat[];
@@ -59,9 +59,7 @@ export function SettingsView({
   officeSettings,
   officeBaseDir,
   storageStats,
-  auditLogs,
-  citizens,
-  requests,
+  dataVersion,
   ministries,
   employees,
   secretariats,
@@ -258,6 +256,10 @@ export function SettingsView({
       const name = await pickLocalOfficeDirectory();
       if (name) {
         setLinkedName(name);
+        const [citizens, requests] = await Promise.all([
+          fetchAllRows<Citizen>('/api/lists/citizens', {}).catch(() => [] as Citizen[]),
+          fetchAllRows<RequestRecord>('/api/lists/requests', {}).catch(() => [] as RequestRecord[]),
+        ]);
         await syncLocalPCFolder({ citizens, employees, requests, ministries });
         showToast(`تم ربط المجلد "${name}" ومزامنة كافة ملفات Excel والمجلدات فيه بنجاح.`, 'success');
       }
@@ -266,7 +268,12 @@ export function SettingsView({
     }
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
+    // the backup file carries every record: they are fetched now, not held in the page all the time
+    const [citizens, requests] = await Promise.all([
+      fetchAllRows<Citizen>('/api/lists/citizens', {}).catch(() => [] as Citizen[]),
+      fetchAllRows<RequestRecord>('/api/lists/requests', {}).catch(() => [] as RequestRecord[]),
+    ]);
     const backup = {
       exportedAt: new Date().toISOString(),
       officeSettings,
@@ -684,7 +691,7 @@ export function SettingsView({
           <div className="flex items-center justify-between pt-4 border-t border-slate-200">
             <button
               type="button"
-              onClick={handleExportBackup}
+              onClick={() => void handleExportBackup()}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold cursor-pointer"
             >
               <Download className="w-4 h-4" />
@@ -705,32 +712,7 @@ export function SettingsView({
         {hasPermission('settings.manage') && <NetworkSettings />}
         {hasPermission('system.manage') && <UpdateSettings />}
 
-        {/* Security Audit Logs */}
-        <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col">
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-3 mb-4">
-            <ShieldCheck className="w-5 h-5 text-[#0F2C59]" />
-            <h2 className="text-base font-bold text-[#0F2C59]">سجل التدقيق الأمني الكامل</h2>
-          </div>
-          {auditLogs.length === 0 ? (
-            <p className="text-xs text-slate-500 py-10 text-center">لا توجد أحداث تدقيق مسجلة بعد.</p>
-          ) : (
-            <div className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto text-xs">
-              {auditLogs.map((log) => (
-                <div key={log.id} className="py-2.5 flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-bold text-slate-900">{log.action}</p>
-                    <p className="text-slate-600 mt-0.5">
-                      {log.actorName} · {log.details}
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-mono-num text-slate-400 whitespace-nowrap">
-                    {formatDateTimeDMY(log.createdAt)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <AuditLogCard dataVersion={dataVersion} />
       </div>
 
       {/* Inline Restore Confirmation Modal */}

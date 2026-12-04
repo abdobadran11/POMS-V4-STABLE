@@ -83,10 +83,7 @@ function prefetchLikelyScreens() {
 /** Big lists a screen still reads from memory (screens converted to server lists need none). They load the first time the screen opens, then stay fresh through refresh(). */
 const NEEDS: Partial<Record<AppSection, HeavyKey[]>> = {
   letters: ['requests', 'citizens', 'printedDocs', 'requestMinistries'],
-  employees: ['requests', 'requestHistory', 'printedDocs'],
-  reports: ['citizens', 'requests'],
-  trash: ['trashItems'],
-  settings: ['auditLogs', 'citizens', 'requests', 'storageStats'],
+  settings: ['storageStats'],
   archive: ['storageStats'],
   messenger: ['requests', 'archiveDocs'],
   chat_review: ['requests'],
@@ -400,9 +397,7 @@ function PomsAppContent() {
         <EmployeesView
           employees={data.employees}
           secretariats={data.secretariats}
-          requests={data.requests}
-          requestHistory={data.requestHistory}
-          printedDocs={data.printedDocs}
+          dataVersion={data.dataVersion}
           openCreateInitially={openCreateEmployee}
           onConsumeOpenCreate={() => setOpenCreateEmployee(false)}
           onRefresh={data.refresh}
@@ -411,8 +406,7 @@ function PomsAppContent() {
 
       {activeSection === 'reports' && (
         <ReportsView
-          citizens={data.citizens}
-          requests={data.requests}
+          dataVersion={data.dataVersion}
           ministries={data.ministries}
           employees={data.employees}
         />
@@ -420,8 +414,7 @@ function PomsAppContent() {
 
       {activeSection === 'trash' && (
         <TrashView
-          trashItems={data.trashItems}
-          loading={heavyLoading}
+          dataVersion={data.dataVersion}
           initialSearchQuery={searchCarryOver?.section === 'trash' ? searchCarryOver.query : undefined}
           onRefresh={data.refresh}
         />
@@ -432,9 +425,7 @@ function PomsAppContent() {
           officeSettings={data.officeSettings}
           officeBaseDir={data.officeBaseDir}
           storageStats={data.storageStats}
-          auditLogs={data.auditLogs}
-          citizens={data.citizens}
-          requests={data.requests}
+          dataVersion={data.dataVersion}
           ministries={data.ministries}
           employees={data.employees}
           secretariats={data.secretariats}

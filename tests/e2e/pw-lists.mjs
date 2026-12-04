@@ -152,6 +152,39 @@ try {
     void fold;
     await page.getByRole('button', { name: /قائمة المستندات/ }).click(); await nap(700);
   }
+  // phase 5: trash, reports, audit log and employee performance come from the server, in the shared table
+  { const sqlN = async (t) => Number((await db.query(t)).rows[0].n);
+    await db.query(`DELETE FROM trash_items WHERE id LIKE 'ui-t-%'`);
+    await db.query(`INSERT INTO trash_items (id, entity_type, entity_id, title, subtitle, payload, deleted_by_uid, deleted_by_name, deleted_by_job_title, deleted_by_role, deleted_at)
+      SELECT 'ui-t-' || g, (ARRAY['citizen','request','ministry','archive'])[1 + g % 4], 'x-' || g, 'محذوف اصطناعي ' || g, 'فرعي ' || g, jsonb_build_object('big', repeat('x', 1500)), 'u1', 'موظف الحذف', 'مسمى', 'employee', now() - ((g + 10) || ' minutes')::interval FROM generate_series(1, 130) g`);
+    const NT = await sqlN('select count(*) n from trash_items');
+    await open('trash'); const TT = page.getByTestId('trash-table'); await TT.waitFor({ timeout: 30000 });
+    check(`trash: 50 of ${NT} rows drawn (the list is paged by the server)`, (await rowsOf(TT).count()) === 50 && new RegExp(`${NT}`).test(await page.getByTestId('trash-total').innerText()), NT);
+    const tf = page.getByRole('group', { name: 'تصفية حسب النوع' }); await tf.getByRole('button', { name: /^الوزارات/ }).click(); await nap(900); const nMin = await sqlN(`select count(*) n from trash_items where entity_type = 'ministry'`);
+    check(`trash: type filter total ${nMin} = SQL`, new RegExp(`${nMin}`).test((await pagerText(TT)).replace(/\s+/g, ' ')), await pagerText(TT));
+    await tf.getByRole('button', { name: /^الكل/ }).click(); await mainSearch().fill('محذوف اصطناعي 77'); await nap(900); check('trash: the search runs on the server', (await rowsOf(TT).count()) >= 1 && (await rowsOf(TT).first().innerText()).includes('77'));
+    await mainSearch().fill(''); await nap(500);
+    await page.getByRole('button', { name: /^حذف نهائي محذوف اصطناعي 1$/ }).first().click().catch(() => undefined); const dlg = page.getByRole('dialog'); const dopen = await dlg.isVisible().catch(() => false);
+    check('trash: permanent delete asks for confirmation first (shared dialog)', dopen && /الحذف النهائي/.test(await dlg.innerText())); if (dopen) await dlg.getByRole('button', { name: 'إلغاء' }).click();
+    check('trash: nothing was deleted by merely opening the dialog', (await sqlN('select count(*) n from trash_items')) === NT);
+    await db.query(`DELETE FROM trash_items WHERE id LIKE 'ui-t-%'`);
+
+    await open('reports'); const RT = page.getByTestId('report-table'); await RT.waitFor({ timeout: 30000 }); const NRq = await sqlN('select count(*) n from requests');
+    check(`reports: the requests report shows 50 of ${NRq} rows and the real total`, (await rowsOf(RT).count()) === 50 && new RegExp(`${NRq}`).test(await page.getByTestId('report-count').innerText()), NRq);
+    const rx = await download(() => page.getByRole('button', { name: /تصدير التقرير الحالي \(\.xlsx\)/ }).click()); const rxRows = XLSX.utils.sheet_to_json(XLSX.read(rx.buf).Sheets[XLSX.read(rx.buf).SheetNames[0]]);
+    check(`reports: the Excel export holds EVERY row (${rxRows.length} = ${NRq}), not the page`, rxRows.length === NRq, rxRows.length);
+    await page.getByRole('tab', { name: 'المواطنين' }).click(); await nap(1000); const NCz = await sqlN('select count(*) n from citizens');
+    check('reports: switching to the citizens report loads it from the server', new RegExp(`${NCz}`).test(await page.getByTestId('report-count').innerText()), NCz);
+    await page.getByRole('tab', { name: /أداء الموظفين/ }).click(); await nap(900); check('reports: the employees report lists employees', (await rowsOf(RT).count()) >= 1);
+    await page.getByRole('tab', { name: 'أداء الوزارات' }).click(); await nap(900); check('reports: the ministries report pages the ministries', (await rowsOf(RT).count()) === 50 && /1–50/.test((await pagerText(RT)).replace(/\s+/g, ' ')));
+
+    await open('settings'); const AT = page.getByTestId('audit-table'); await AT.waitFor({ timeout: 30000 }); const NAu = await sqlN('select count(*) n from audit_logs');
+    check(`settings: the audit log is paged by the server (${NAu} rows, 25 per page)`, (await rowsOf(AT).count()) === 25 && new RegExp(`${NAu}|${NAu + 1}|${NAu + 2}`).test((await pagerText(AT)).replace(/\s+/g, ' ')), await pagerText(AT));
+    await page.getByLabel('بحث في سجل التدقيق').fill('zzzz-لا-يوجد'); await nap(900); check('settings: an audit search with no result shows the empty state', /لا توجد أحداث تدقيق مطابقة/.test(await page.getByTestId('audit-card').innerText())); await page.getByLabel('بحث في سجل التدقيق').fill(''); await nap(500);
+
+    await open('employees'); await page.getByRole('button', { name: 'تقييم الأداء والنشاط' }).click(); await nap(1200);
+    check('employees: the performance tab shows figures computed by the server', (await page.locator('main table tbody tr').count()) >= 1 && /\d/.test(await page.locator('main table tbody').first().innerText()));
+  }
   // ---------------------------------------------------------------- print layout is unchanged: chrome hidden, content kept
   await open('dashboard'); await page.emulateMedia({ media: 'print' });
   const pr = await page.evaluate(() => ({ aside: getComputedStyle(document.querySelector('aside')).display, header: getComputedStyle(document.querySelector('header')).display, main: getComputedStyle(document.querySelector('main')).display }));

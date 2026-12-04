@@ -10,7 +10,7 @@ async function api(method, p, body, token) { const h = { 'X-Requested-With': 'XM
 const login = async (u, p) => (await api('POST', '/api/auth/login', { username: u, password: p })).data?.token;
 const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
 const A = await login(USER, PASS); const q = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-const pw = () => crypto.randomBytes(8).toString('hex'); const P = { ls_viewer: pw(), ls_reqonly: pw(), ls_nobody: pw(), ls_arch: pw(), ls_noarch: pw() };
+const pw = () => crypto.randomBytes(8).toString('hex'); const P = { ls_viewer: pw(), ls_reqonly: pw(), ls_nobody: pw(), ls_arch: pw(), ls_noarch: pw(), ls_audit: pw(), ls_rep: pw(), ls_repnone: pw() };
 const mkU = async (u, perms) => { const r = await api('POST', '/api/employees', { username: u, password: P[u], fullName: `موظف ${u}`, jobTitle: 'موظف', department: 'عام', role: 'employee', permissions: perms, status: 'active' }, A); if (r.status !== 200) throw new Error(JSON.stringify(r.data)); return login(u, P[u]); };
 const viewer = await mkU('ls_viewer', ['citizens.view', 'requests.view', 'ministries.view']); const reqonly = await mkU('ls_reqonly', ['requests.view']); const nobody = await mkU('ls_nobody', ['archive.view']);
 
@@ -135,6 +135,48 @@ check('dms browse: limit is bounded (≤ 2000) and junk values are safe', (await
 check('dms browse: 401 without a token', (await api('GET', '/api/dms/browse?folder=root')).status === 401);
 const noArch = await mkU('ls_noarch', ['requests.view']); check('dms browse: 403 without archive.view', (await api('GET', '/api/dms/browse?folder=root', undefined, noArch)).status === 403);
 await pg.query(`DELETE FROM dms_documents WHERE archive_no LIKE 'LST-DMS-%'`);
+
+// ---- phase 5: trash, audit log, employee performance, report rows
+await pg.query(`DELETE FROM trash_items WHERE id LIKE 'lst-t-%'`);
+await pg.query(`INSERT INTO trash_items (id, entity_type, entity_id, title, subtitle, payload, deleted_by_uid, deleted_by_name, deleted_by_job_title, deleted_by_role, deleted_at)
+  SELECT 'lst-t-' || g, (ARRAY['citizen','request','ministry','archive'])[1 + g % 4], 'x-' || g, 'محذوف قائمة ' || g || CASE WHEN g = 5 THEN ' 100% نهائي' ELSE '' END, 'فرعي ' || g, jsonb_build_object('big', repeat('x', 2000)), 'u1', 'موظف الحذف', 'مسمى', 'employee', now() - (g || ' minutes')::interval FROM generate_series(1, 90) g`);
+const trashAll = Number((await sql(`SELECT count(*) n FROM trash_items`))[0].n);
+const tl = async (o, t = A) => (await api('GET', `/api/lists/trash?${q(o)}`, undefined, t));
+check('trash: 401 without a token; 403 for a non-admin without trash.restore', (await api('GET', '/api/lists/trash')).status === 401 && (await tl({}, viewer)).status === 403 && (await tl({}, reqonly)).status === 403);
+r = (await tl({ q: 'محذوف قائمة', pageSize: 25 })).data; check(`trash: search total ${r.total} = 90, 25 rows, payload NOT sent, facets from the whole table`, r.total === 90 && r.items.length === 25 && !r.items.some((x) => 'payload' in x) && r.facets.all === trashAll && r.facets.byType.citizen >= 1, [r.total, r.facets]);
+r = (await tl({ q: 'محذوف قائمة', type: 'ministry', pageSize: 100 })).data; check('trash: type filter', r.total === 23 && r.items.every((x) => x.entityType === 'ministry'), r.total);
+r = (await tl({ q: '%' })).data; check('trash: "%" matches a literal percent only', r.total === 1);
+r = (await tl({ q: "x'; DROP TABLE trash_items; --" })).data; check('trash: SQL text is inert', r.total === 0 && Number((await sql(`SELECT count(*) n FROM trash_items`))[0].n) === trashAll);
+r = (await tl({ q: 'محذوف قائمة', pageSize: 5, dir: 'asc' })).data; check('trash: oldest first when asked', r.items[0].title.includes('90'), r.items.map((x) => x.title));
+await pg.query(`DELETE FROM trash_items WHERE id LIKE 'lst-t-%'`);
+const auditU = await mkU('ls_audit', ['settings.manage']);
+check('audit-logs: 401 / 403 without settings.manage', (await api('GET', '/api/lists/audit-logs')).status === 401 && (await api('GET', '/api/lists/audit-logs', undefined, viewer)).status === 403 && (await api('GET', '/api/lists/audit-logs', undefined, auditU)).status === 200);
+const auditTotal = Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n); r = (await api('GET', `/api/lists/audit-logs?${q({ pageSize: 25 })}`, undefined, A)).data;
+check(`audit-logs: total ${r.total} = SQL ${auditTotal} (all rows, not the newest 500), newest first, modules facet`, r.total >= auditTotal - 1 && r.total <= auditTotal + 5 && r.items.length === 25 && r.items[0].createdAt >= r.items[24].createdAt && r.facets.modules.length >= 1, [r.total, auditTotal]);
+const act = r.items[0].action; r = (await api('GET', `/api/lists/audit-logs?${q({ q: act, pageSize: 100 })}`, undefined, A)).data; check('audit-logs: search finds the action text', r.total >= 1 && r.items.every((x) => (x.action + x.module + x.actorName + x.details + x.targetType + (x.actorUsername ?? '')).toLowerCase().includes(act.toLowerCase())));
+r = (await api('GET', `/api/lists/audit-logs?${q({ q: "'; DROP TABLE audit_logs; --" })}`, undefined, A)).data; check('audit-logs: SQL text is inert', r.total === 0 && Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n) >= auditTotal);
+const bossUid = (await sql(`SELECT uid FROM employees WHERE username = 'boss'`))[0].uid;
+check('employee performance: 403 without employees.manage', (await api('GET', '/api/lists/employees/performance', undefined, viewer)).status === 403);
+const perf = (await api('GET', '/api/lists/employees/performance', undefined, A)).data; const pb = perf.rows.find((x) => x.uid === bossUid);
+const recvSql = Number((await sql(`SELECT count(*) n FROM requests WHERE assigned_to_uid = $1 OR created_by_uid = $1`, [bossUid]))[0].n); const doneSql = Number((await sql(`SELECT count(*) n FROM requests WHERE (assigned_to_uid = $1 OR created_by_uid = $1) AND status = 'مكتمل'`, [bossUid]))[0].n);
+check(`employee performance: boss received ${pb?.received} = SQL ${recvSql}, completed ${pb?.completed} = ${doneSql}; one row per employee`, pb && pb.received === recvSql && pb.completed === doneSql && perf.rows.length === Number((await sql(`SELECT count(*) n FROM employees`))[0].n), [pb, recvSql]);
+const perfFuture = (await api('GET', '/api/lists/employees/performance?from=2999-01-01', undefined, A)).data.rows.find((x) => x.uid === bossUid); check('employee performance: the date range filters requests', perfFuture.received === 0);
+const repU = await mkU('ls_rep', ['reports.view', 'requests.view']); const repNone = await mkU('ls_repnone', ['reports.view']);
+const rr = async (o, t = A) => (await api('GET', `/api/lists/reports/rows?${q(o)}`, undefined, t));
+check('reports: 401 / 403 without reports.view; 400 for an unknown type', (await api('GET', '/api/lists/reports/rows?type=requests')).status === 401 && (await rr({ type: 'requests' }, reqonly)).status === 403 && (await rr({ type: 'nope' })).status === 400);
+const reqAll = Number((await sql(`SELECT count(*) n FROM requests`))[0].n); const reqIn = Number((await sql(`SELECT count(*) n FROM requests WHERE direction = 'وارد'`))[0].n); const reqOut = Number((await sql(`SELECT count(*) n FROM requests WHERE direction = 'صادر'`))[0].n);
+const reqOver = Number((await sql(`SELECT count(*) n FROM requests WHERE status NOT IN ('مكتمل','مرفوض') AND submission_date ~ '^\\d{4}-\\d{2}-\\d{2}$' AND submission_date::date < current_date - 7`))[0].n);
+r = (await rr({ type: 'requests', pageSize: 20 })).data; check(`reports: requests total ${r.total} = SQL ${reqAll}, a page of 20`, r.total === reqAll && r.items.length === 20);
+check('reports: incoming / outgoing / overdue totals = SQL', (await rr({ type: 'incoming' })).data.total === reqIn && (await rr({ type: 'outgoing' })).data.total === reqOut && (await rr({ type: 'overdue' })).data.total === reqOver, [reqIn, reqOut, reqOver]);
+r = (await rr({ type: 'requests', all: 1 })).data; check('reports: all=1 returns every row (export)', r.items.length === reqAll);
+check('reports: attachments carry no storage path', !JSON.stringify((await rr({ type: 'requests', pageSize: 50 })).data.items).includes('relFilePath'));
+r = (await rr({ type: 'citizens', pageSize: 10 }, repNone)).data; check('reports: citizens report is empty without citizens.view', r.total === 0 && r.items.length === 0);
+r = (await rr({ type: 'requests', pageSize: 10 }, repNone)).data; check('reports: requests report is empty without requests.view', r.total === 0);
+r = (await rr({ type: 'citizens', pageSize: 10 }, A)).data; check('reports: citizens total = SQL', r.total === Number((await sql(`SELECT count(*) n FROM citizens`))[0].n));
+r = (await rr({ type: 'ministries', all: 1 }, A)).data; const mrow = r.items.find((m) => m.id === mA.id); check('reports: ministries carry request totals from SQL (primary ministry)', mrow && mrow.total === Number((await sql(`SELECT count(*) n FROM requests WHERE ministry_id = $1`, [mA.id]))[0].n), mrow);
+r = (await rr({ type: 'employees' }, A)).data; check('reports: employees report returns the completed count per employee uid', r.items.some((x) => x.uid === bossUid && x.done === doneSql), r.items.slice(0, 2));
+const a2 = Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n); await rr({ type: 'requests', pageSize: 5 }); await tl({}); check('reading reports and trash writes no audit rows', Number((await sql(`SELECT count(*) n FROM audit_logs`))[0].n) === a2);
+void repU;
 
 // ---- /api/data scopes (old answer kept for compatibility)
 const full = (await api('GET', '/api/data', undefined, A)).data; check('/api/data without scope still answers with everything (compatibility)', Array.isArray(full.citizens) && full.citizens.length === N.cit && Array.isArray(full.requests) && full.requests.length === N.req && Array.isArray(full.ministries));

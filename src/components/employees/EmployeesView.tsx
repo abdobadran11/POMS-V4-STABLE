@@ -49,9 +49,8 @@ import { exportTableToArabicPdf } from '../../utils/pdfExport';
 interface EmployeesViewProps {
   employees: Employee[];
   secretariats: Secretariat[];
-  requests: RequestRecord[];
-  requestHistory: RequestHistory[];
-  printedDocs: PrintedDocument[];
+  /** bumped by the app after every change: the performance figures refetch */
+  dataVersion: number;
   openCreateInitially?: boolean;
   onConsumeOpenCreate?: () => void;
   onRefresh: () => Promise<void>;
@@ -60,9 +59,7 @@ interface EmployeesViewProps {
 export function EmployeesView({
   employees,
   secretariats,
-  requests,
-  requestHistory,
-  printedDocs,
+  dataVersion,
   openCreateInitially,
   onConsumeOpenCreate,
   onRefresh,
@@ -154,44 +151,20 @@ export function EmployeesView({
     return Array.from(map.entries());
   }, []);
 
-  const performanceRows = useMemo(() => {
-    return employees.map((emp) => {
-      const assigned = requests.filter((r) => {
-        if (r.assignedToUid !== emp.uid && r.createdByUid !== emp.uid) return false;
-        if (dateFrom && r.submissionDate < dateFrom) return false;
-        if (dateTo && r.submissionDate > dateTo) return false;
-        return true;
-      });
-      const completed = assigned.filter((r) => r.status === 'مكتمل');
-      const pending = assigned.filter((r) => !['مكتمل', 'مرفوض'].includes(r.status));
-      const overdue = pending.filter((r) => daysBetween(r.submissionDate) > 7);
-
-      const completionDays = completed
-        .filter((r) => r.completionDate && r.submissionDate)
-        .map((r) => Math.max(0, daysBetween(r.submissionDate, new Date(r.completionDate!))));
-      const avgDays =
-        completionDays.length > 0
-          ? (completionDays.reduce((a, b) => a + b, 0) / completionDays.length).toFixed(1)
-          : '—';
-
-      const followups = requestHistory.filter((h) => h.actorUid === emp.uid).length;
-      const prints = printedDocs.filter((p) => p.printedByUid === emp.uid).length;
-      const completionRate =
-        assigned.length > 0 ? Math.round((completed.length / assigned.length) * 100) : 0;
-
-      return {
-        emp,
-        received: assigned.length,
-        completed: completed.length,
-        pending: pending.length,
-        overdue: overdue.length,
-        avgDays,
-        completionRate,
-        followups,
-        prints,
-      };
-    });
-  }, [employees, requests, requestHistory, printedDocs, dateFrom, dateTo]);
+  // Per-employee figures come from the database (requests assigned to / created by the employee in the date range, follow-ups, prints), only while the tab is open.
+  type PerfServer = { uid: string; received: number; completed: number; pending: number; overdue: number; avgDays: number | null; followups: number; prints: number };
+  const [perf, setPerf] = useState<Map<string, PerfServer>>(new Map());
+  useEffect(() => {
+    if (tab !== 'performance' || !canManage) return;
+    let on = true; const qs = new URLSearchParams(); if (dateFrom) qs.set('from', dateFrom); if (dateTo) qs.set('to', dateTo);
+    apiRequest<{ rows: PerfServer[] }>(`/api/lists/employees/performance?${qs}`).then((r) => { if (on) setPerf(new Map(r.rows.map((x) => [x.uid, x]))); }).catch(() => { if (on) setPerf(new Map()); });
+    return () => { on = false; };
+  }, [tab, canManage, dateFrom, dateTo, dataVersion]);
+  const performanceRows = useMemo(() => employees.map((emp) => {
+    const x = perf.get(emp.uid);
+    const received = x?.received ?? 0; const completed = x?.completed ?? 0;
+    return { emp, received, completed, pending: x?.pending ?? 0, overdue: x?.overdue ?? 0, avgDays: x?.avgDays != null ? x.avgDays.toFixed(1) : '—', completionRate: received > 0 ? Math.round((completed / received) * 100) : 0, followups: x?.followups ?? 0, prints: x?.prints ?? 0 };
+  }), [employees, perf]);
 
   if (!canManage) {
     return (

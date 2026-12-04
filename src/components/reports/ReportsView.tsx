@@ -3,203 +3,132 @@ import { FileSpreadsheet, FileDown, BarChart2, Lock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadAuthorizedFile } from '../../lib/api';
-import {
-  Citizen,
-  Employee,
-  Ministry,
-  RequestRecord,
-  ROLE_LABELS,
-} from '../../types/poms';
-import {
-  daysBetween,
-  exportRowsToExcel,
-  formatActiveHours,
-  formatDateDMY,
-  toIsoDate,
-} from '../../utils/formatters';
+import { fetchAllRows, useServerList } from '../../lib/serverList';
+import { Citizen, Employee, Ministry, RequestRecord, ROLE_LABELS } from '../../types/poms';
+import { daysBetween, exportRowsToExcel, formatActiveHours, formatDateDMY, toIsoDate } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
 import { EntityWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
+import { Button, Card, CardHeader, DataTable, EmptyState, Skeleton, Tabs, type Column } from '../../ui';
 
 interface ReportsViewProps {
-  citizens: Citizen[];
-  requests: RequestRecord[];
+  /** bumped by the app after every change: the report refetches */
+  dataVersion: number;
   ministries: Ministry[];
   employees: Employee[];
 }
 
-type ReportType =
-  | 'citizens'
-  | 'requests'
-  | 'incoming'
-  | 'outgoing'
-  | 'ministries'
-  | 'employees'
-  | 'overdue';
+type ReportType = 'citizens' | 'requests' | 'incoming' | 'outgoing' | 'ministries' | 'employees' | 'overdue';
+type Row = Record<string, string | number>;
+type MinistryRaw = { id: string; code: string; name: string; total: number; done: number };
+type EmployeeRaw = { uid: string; done: number };
+type Raw = Citizen | RequestRecord | MinistryRaw | EmployeeRaw;
 
-export function ReportsView({
-  citizens,
-  requests,
-  ministries,
-  employees,
-}: ReportsViewProps) {
+const REPORT_TABS: Array<{ id: ReportType; label: string }> = [
+  { id: 'requests', label: 'الطلبات الشامل' },
+  { id: 'citizens', label: 'المواطنين' },
+  { id: 'incoming', label: 'الوارد' },
+  { id: 'outgoing', label: 'الصادر' },
+  { id: 'ministries', label: 'أداء الوزارات' },
+  { id: 'employees', label: 'أداء الموظفين وساعات العمل' },
+  { id: 'overdue', label: 'الطلبات المتأخرة' },
+];
+
+const TITLES: Record<ReportType, string> = {
+  citizens: 'تقرير قاعدة بيانات المواطنين',
+  requests: 'التقرير الشامل للطلبات',
+  incoming: 'تقرير المراسلات الواردة',
+  outgoing: 'تقرير المراسلات الصادرة',
+  ministries: 'تقرير أداء الوزارات والجهات',
+  employees: 'تقرير أداء ونشاط الموظفين',
+  overdue: 'تقرير الطلبات المتأخرة (> 7 أيام)',
+};
+
+/** Reports: the database builds the rows of the report being looked at (one page for the preview; every row only when exporting). */
+export function ReportsView({ dataVersion, ministries, employees }: ReportsViewProps) {
   const { hasPermission } = useAuth();
   const { showToast } = useToast();
 
   const [reportType, setReportType] = useState<ReportType>('requests');
+  const [pg, setPg] = useState({ page: 1, size: 50, key: '' });
+  const page = pg.key === reportType ? pg.page : 1;
   const showEntityWhatsApp = reportType === 'ministries' && hasPermission('whatsapp.view');
   const canViewReports = hasPermission('reports.view');
   const canExportSensitive = hasPermission('reports.export') || hasPermission('citizens.export');
+  const list = useServerList<Raw>('/api/lists/reports/rows', { type: reportType, page, pageSize: pg.size }, dataVersion, canViewReports);
 
   if (!canViewReports) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-        <Lock className="w-8 h-8 text-red-700 mx-auto mb-3" />
-        <p className="text-sm font-bold text-slate-900">صلاحية مقيدة</p>
-        <p className="text-xs text-slate-500 mt-1">
-          لا يملك دورك الوظيفي صلاحية عرض التقارير الإحصائية أو تصديرها.
-        </p>
-      </div>
+      <Card className="p-12 text-center">
+        <Lock className="mx-auto mb-3 size-8 text-ui-danger" aria-hidden="true" />
+        <p className="text-sm font-bold text-ui-text">صلاحية مقيدة</p>
+        <p className="mt-1 text-xs text-ui-muted">لا يملك دورك الوظيفي صلاحية عرض التقارير الإحصائية أو تصديرها.</p>
+      </Card>
     );
   }
 
-  const getReportRows = (): { title: string; rows: Record<string, string | number>[] } => {
-    switch (reportType) {
+  /** raw database rows → the rows (Arabic column names) the screen shows and the exports write */
+  const toRows = (type: ReportType, items: Raw[]): Row[] => {
+    switch (type) {
       case 'citizens':
-        return {
-          title: 'تقرير قاعدة بيانات المواطنين',
-          rows: citizens.map((c) => ({
-            'رقم التسجيل': c.registrationNumber,
-            'الاسم': c.fullName,
-            'الرقم القومي': canExportSensitive ? c.nationalId : 'مقيد الصلاحية',
-            'الهاتف': c.phone,
-            'المحافظة': c.governorate,
-            'القسم / المركز': c.center,
-            'الحالة': c.reviewStatus,
-            'تاريخ التسجيل': formatDateDMY(c.createdAt),
-          })),
-        };
+        return (items as Citizen[]).map((c) => ({
+          'رقم التسجيل': c.registrationNumber, 'الاسم': c.fullName, 'الرقم القومي': canExportSensitive ? c.nationalId : 'مقيد الصلاحية', 'الهاتف': c.phone, 'المحافظة': c.governorate,
+          'القسم / المركز': c.center, 'الحالة': c.reviewStatus, 'تاريخ التسجيل': formatDateDMY(c.createdAt),
+        }));
       case 'incoming':
-        return {
-          title: 'تقرير المراسلات الواردة',
-          rows: requests
-            .filter((r) => r.direction === 'وارد')
-            .map((r) => ({
-              'رقم الطلب': r.requestNumber,
-              'رقم الوارد': r.waredNumber || '',
-              'الموضوع': r.title,
-              'المواطن': r.citizenName,
-              'الحالة': r.status,
-              'التاريخ': formatDateDMY(r.submissionDate),
-            })),
-        };
+        return (items as RequestRecord[]).map((r) => ({ 'رقم الطلب': r.requestNumber, 'رقم الوارد': r.waredNumber || '', 'الموضوع': r.title, 'المواطن': r.citizenName, 'الحالة': r.status, 'التاريخ': formatDateDMY(r.submissionDate) }));
       case 'outgoing':
-        return {
-          title: 'تقرير المراسلات الصادرة',
-          rows: requests
-            .filter((r) => r.direction === 'صادر')
-            .map((r) => ({
-              'رقم الطلب': r.requestNumber,
-              'رقم الصادر': r.saderNumber || '',
-              'الموضوع': r.title,
-              'الوزارة': r.ministryName || '—',
-              'الحالة': r.status,
-              'التاريخ': formatDateDMY(r.submissionDate),
-            })),
-        };
+        return (items as RequestRecord[]).map((r) => ({ 'رقم الطلب': r.requestNumber, 'رقم الصادر': r.saderNumber || '', 'الموضوع': r.title, 'الوزارة': r.ministryName || '—', 'الحالة': r.status, 'التاريخ': formatDateDMY(r.submissionDate) }));
       case 'ministries':
-        return {
-          title: 'تقرير أداء الوزارات والجهات',
-          rows: ministries.map((m) => {
-            const list = requests.filter((r) => r.ministryId === m.id);
-            const done = list.filter((r) => r.status === 'مكتمل').length;
-            return {
-              'الكود': m.code,
-              'الوزارة': m.name,
-              'إجمالي الطلبات': list.length,
-              'المكتملة': done,
-              'نسبة الاستجابة %': list.length > 0 ? Math.round((done / list.length) * 100) : 0,
-            };
-          }),
-        };
-      case 'employees':
-        return {
-          title: 'تقرير أداء ونشاط الموظفين',
-          rows: employees.map((emp) => {
-            const list = requests.filter((r) => r.assignedToUid === emp.uid || r.createdByUid === emp.uid);
-            const done = list.filter((r) => r.status === 'مكتمل').length;
-            return {
-              'الموظف': emp.fullName,
-              'المسمى الوظيفي': emp.jobTitle,
-              'الدور': ROLE_LABELS[emp.role],
-              'ساعات العمل': formatActiveHours(emp.activeSeconds),
-              'الشكاوى/الطلبات': emp.requestsCreatedCount || 0,
-              'الخطابات': emp.lettersCreatedCount || 0,
-              'المكتملة': done,
-            };
-          }),
-        };
+        return (items as MinistryRaw[]).map((m) => ({ 'الكود': m.code, 'الوزارة': m.name, 'إجمالي الطلبات': m.total, 'المكتملة': m.done, 'نسبة الاستجابة %': m.total > 0 ? Math.round((m.done / m.total) * 100) : 0 }));
+      case 'employees': {
+        const done = new Map((items as EmployeeRaw[]).map((x) => [x.uid, x.done]));
+        return employees.map((emp) => ({
+          'الموظف': emp.fullName, 'المسمى الوظيفي': emp.jobTitle, 'الدور': ROLE_LABELS[emp.role], 'ساعات العمل': formatActiveHours(emp.activeSeconds),
+          'الشكاوى/الطلبات': emp.requestsCreatedCount || 0, 'الخطابات': emp.lettersCreatedCount || 0, 'المكتملة': done.get(emp.uid) ?? 0,
+        }));
+      }
       case 'overdue':
-        return {
-          title: 'تقرير الطلبات المتأخرة (> 7 أيام)',
-          rows: requests
-            .filter((r) => !['مكتمل', 'مرفوض'].includes(r.status) && daysBetween(r.submissionDate) > 7)
-            .map((r) => ({
-              'رقم الطلب': r.requestNumber,
-              'الموضوع': r.title,
-              'المواطن': r.citizenName,
-              'الوزارة': r.ministryName || '—',
-              'أيام التأخير': daysBetween(r.submissionDate),
-              'الحالة': r.status,
-            })),
-        };
+        return (items as RequestRecord[]).map((r) => ({ 'رقم الطلب': r.requestNumber, 'الموضوع': r.title, 'المواطن': r.citizenName, 'الوزارة': r.ministryName || '—', 'أيام التأخير': daysBetween(r.submissionDate), 'الحالة': r.status }));
       case 'requests':
       default:
-        return {
-          title: 'التقرير الشامل للطلبات',
-          rows: requests.map((r) => ({
-            'رقم الطلب': r.requestNumber,
-            'النوع': r.requestType,
-            'الاتجاه': r.direction,
-            'الموضوع': r.title,
-            'المواطن': r.citizenName,
-            'الوزارة': r.ministryName || '—',
-            'الحالة': r.status,
-            'تاريخ التقديم': formatDateDMY(r.submissionDate),
-          })),
-        };
+        return (items as RequestRecord[]).map((r) => ({ 'رقم الطلب': r.requestNumber, 'النوع': r.requestType, 'الاتجاه': r.direction, 'الموضوع': r.title, 'المواطن': r.citizenName, 'الوزارة': r.ministryName || '—', 'الحالة': r.status, 'تاريخ التقديم': formatDateDMY(r.submissionDate) }));
     }
   };
 
-  const { title, rows } = getReportRows();
-  const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
+  const title = TITLES[reportType];
+  const pageRows = toRows(reportType, list.items);
+  const headers = pageRows.length > 0 ? Object.keys(pageRows[0]) : [];
+  const total = reportType === 'employees' ? employees.length : list.total;
 
-  const handleExportExcel = () => {
-    if (rows.length === 0) {
-      showToast('لا توجد بيانات في هذا التقرير لتصديرها.', 'warning');
-      return;
-    }
+  const allRows = async (): Promise<Row[] | null> => {
+    try { return toRows(reportType, await fetchAllRows<Raw>('/api/lists/reports/rows', { type: reportType })); } catch { showToast('تعذر تجهيز بيانات التقرير.', 'error'); return null; }
+  };
+
+  const handleExportExcel = async () => {
+    const rows = await allRows(); if (!rows) return;
+    if (rows.length === 0) { showToast('لا توجد بيانات في هذا التقرير لتصديرها.', 'warning'); return; }
     void exportRowsToExcel(rows, title.slice(0, 28), `${title}_${toIsoDate()}.xlsx`).then(
       () => showToast('تم تصدير التقرير بصيغة Excel.', 'success'),
       (err: unknown) => showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف Excel.', 'error'),
     );
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
+    const rows = await allRows(); if (!rows) return;
+    const cols = rows.length > 0 ? Object.keys(rows[0]) : [];
     exportTableToArabicPdf({
       title,
       subtitle: `تقرير إحصائي صادر من نظام مكتب النائب محمد كليب · عدد السجلات: ${rows.length}`,
-      summary: [
-        { label: 'نوع التقرير', value: title },
-        { label: 'إجمالي السجلات', value: rows.length },
-      ],
-      columns: headers.length > 0 ? headers : ['البيان'],
-      rows: rows.map((r) => headers.map((h) => r[h])),
+      summary: [{ label: 'نوع التقرير', value: title }, { label: 'إجمالي السجلات', value: rows.length }],
+      columns: cols.length > 0 ? cols : ['البيان'],
+      rows: rows.map((r) => cols.map((h) => r[h])),
     });
     showToast('تم فتح نافذة تصدير التقرير بصيغة PDF.', 'success');
   };
 
-  const handleExportKindPdf = (kind: 'citizens' | 'employees' | 'requests' | 'ministries') => {
+  const handleExportKindPdf = async (kind: 'citizens' | 'employees' | 'requests' | 'ministries') => {
     if (kind === 'citizens') {
+      const citizens = await fetchAllRows<Citizen>('/api/lists/citizens', {}).catch(() => null); if (!citizens) { showToast('تعذر تجهيز بيانات المواطنين.', 'error'); return; }
       exportTableToArabicPdf({
         title: 'سجل المواطنين الكامل',
         columns: ['رقم التسجيل', 'الاسم الرباعي', 'الرقم القومي', 'الهاتف', 'المحافظة', 'المركز', 'الحالة', 'تاريخ التسجيل'],
@@ -218,6 +147,7 @@ export function ReportsView({
         rows: ministries.map((m) => [m.code, m.name, m.sector, m.contactPerson || '—', m.phone || '—', m.isActive ? 'نشط' : 'معطل']),
       });
     } else {
+      const requests = await fetchAllRows<RequestRecord>('/api/lists/requests', {}).catch(() => null); if (!requests) { showToast('تعذر تجهيز بيانات الطلبات.', 'error'); return; }
       exportTableToArabicPdf({
         title: 'سجل الطلبات والشكاوى (الصادر والوارد)',
         columns: ['رقم الطلب', 'الاتجاه', 'النوع', 'الموضوع', 'المواطن', 'الوزارة', 'الحالة', 'التاريخ'],
@@ -226,40 +156,32 @@ export function ReportsView({
     }
   };
 
+  type PreviewRow = { row: Row; raw: Raw | null };
+  const preview: PreviewRow[] = pageRows.map((row, i) => ({ row, raw: reportType === 'ministries' ? (list.items[i] ?? null) : null }));
+  const columns: Column<PreviewRow>[] = [
+    ...headers.map((h) => ({ id: h, header: h, className: 'text-ui-text', cell: (p: PreviewRow) => String(p.row[h] ?? '—') })),
+    ...(showEntityWhatsApp
+      ? [{ id: 'wa', header: 'واتساب', cell: (p: PreviewRow) => (p.raw ? <EntityWhatsAppButton ministryId={(p.raw as MinistryRaw).id} ministryName={(p.raw as MinistryRaw).name} context="تقرير الوزارات" label="واتساب" /> : null) } as Column<PreviewRow>]
+      : []),
+  ];
+  const firstLoad = list.loading && list.items.length === 0 && reportType !== 'employees';
+
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
+      <Card className="no-print flex flex-col items-start justify-between gap-4 p-5 lg:flex-row lg:items-center">
         <div>
-          <h2 className="text-lg font-bold text-[#0F2C59]">التقارير الإحصائية وملفات Excel و PDF</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            استخراج تقارير دقيقة بصيغتي Excel و PDF أو تنزيل شيتات قاعدة البيانات المحدثة تلقائياً
-          </p>
+          <h2 className="text-lg font-bold text-ui-brand">التقارير الإحصائية وملفات Excel و PDF</h2>
+          <p className="mt-0.5 text-xs text-ui-muted">استخراج تقارير دقيقة بصيغتي Excel و PDF أو تنزيل شيتات قاعدة البيانات المحدثة تلقائياً</p>
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>تصدير التقرير الحالي (.xlsx)</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportPdf}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer"
-          >
-            <FileDown className="w-4 h-4" />
-            <span>تصدير التقرير الحالي (PDF)</span>
-          </button>
+          <Button icon={<FileSpreadsheet className="size-4" aria-hidden="true" />} onClick={() => void handleExportExcel()}>تصدير التقرير الحالي (.xlsx)</Button>
+          <Button variant="danger" icon={<FileDown className="size-4" aria-hidden="true" />} onClick={() => void handleExportPdf()}>تصدير التقرير الحالي (PDF)</Button>
         </div>
-      </div>
+      </Card>
 
-      {/* Direct Server Excel Sheets + Matching PDF Exports */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 no-print">
-        <span className="text-xs font-bold text-[#0F2C59] block">تنزيل شيتات قاعدة البيانات المنفصلة (Excel + PDF):</span>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <Card className="no-print space-y-3 p-4">
+        <span className="block text-xs font-bold text-ui-brand">تنزيل شيتات قاعدة البيانات المنفصلة (Excel + PDF):</span>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {(
             [
               ['citizens', 'سجل_المواطنين.xlsx', 'المواطنون'],
@@ -268,111 +190,39 @@ export function ReportsView({
               ['ministries', 'سجل_الوزارات.xlsx', 'الوزارات'],
             ] as const
           ).map(([kind, fileName, shortLabel]) => (
-            <div key={kind} className="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 bg-[#F5F7FA]">
-              <button
-                type="button"
-                onClick={() => void downloadAuthorizedFile(`/api/local-storage/excel/${kind}`, fileName)}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-800 text-[11px] font-bold hover:bg-emerald-100 cursor-pointer"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>{shortLabel} Excel</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExportKindPdf(kind)}
-                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded bg-rose-50 border border-rose-300 text-rose-800 text-[11px] font-bold hover:bg-rose-100 cursor-pointer"
-              >
-                <FileDown className="w-3.5 h-3.5" />
-                <span>PDF</span>
-              </button>
+            <div key={kind} className="flex items-center gap-1.5 rounded-ui-md border border-ui-border bg-ui-surface-2 p-2">
+              <Button size="sm" variant="secondary" className="flex-1" icon={<FileSpreadsheet className="size-3.5" aria-hidden="true" />} onClick={() => void downloadAuthorizedFile(`/api/local-storage/excel/${kind}`, fileName)}>{shortLabel} Excel</Button>
+              <Button size="sm" variant="danger" icon={<FileDown className="size-3.5" aria-hidden="true" />} onClick={() => void handleExportKindPdf(kind)} aria-label={`${shortLabel} PDF`}>PDF</Button>
             </div>
           ))}
         </div>
+      </Card>
+
+      <div className="no-print">
+        <Tabs<ReportType> label="نوع التقرير" items={REPORT_TABS} value={reportType} onChange={setReportType} idBase="report-type" />
       </div>
 
-      {/* Report Selector */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap gap-2 no-print">
-        {(
-          [
-            ['requests', 'الطلبات الشامل'],
-            ['citizens', 'المواطنين'],
-            ['incoming', 'الوارد'],
-            ['outgoing', 'الصادر'],
-            ['ministries', 'أداء الوزارات'],
-            ['employees', 'أداء الموظفين وساعات العمل'],
-            ['overdue', 'الطلبات المتأخرة'],
-          ] as Array<[ReportType, string]>
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setReportType(key)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-              reportType === key
-                ? 'bg-[#0F2C59] text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Printable Report Table */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 print-sheet">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-4 mb-4">
-          <div className="flex items-center gap-2">
-            <BarChart2 className="w-5 h-5 text-[#0F2C59]" />
-            <h3 className="text-base font-bold text-[#0F2C59]">{title}</h3>
-          </div>
-          <span className="text-xs text-slate-500 font-mono-num">
-            تاريخ الاستخراج: {formatDateDMY(new Date())} · العدد: {rows.length}
-          </span>
-        </div>
-
-        {rows.length === 0 ? (
-          <p className="text-xs text-slate-500 py-10 text-center">
-            لا توجد بيانات متاحة لهذا التقرير حالياً.
-          </p>
+      <Card className="print-sheet overflow-hidden">
+        <CardHeader
+          title={<span className="inline-flex items-center gap-2"><BarChart2 className="size-5 text-ui-brand" aria-hidden="true" />{title}</span>}
+          actions={<span className="font-mono-num text-xs text-ui-muted" data-testid="report-count">تاريخ الاستخراج: {formatDateDMY(new Date())} · العدد: {total}</span>}
+        />
+        {firstLoad ? (
+          <div className="space-y-3 p-6" role="status" aria-label="جارٍ التحميل"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
+        ) : total === 0 ? (
+          <EmptyState icon={BarChart2} title="لا توجد بيانات متاحة لهذا التقرير حالياً" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                  {headers.map((h) => (
-                    <th key={h} className="py-2.5 px-3">
-                      {h}
-                    </th>
-                  ))}
-                  {showEntityWhatsApp && <th className="py-2.5 px-3">واتساب</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {rows.map((row, idx) => (
-                  <tr key={idx}>
-                    {headers.map((h) => (
-                      <td key={h} className="py-2.5 px-3 text-slate-800">
-                        {String(row[h] ?? '—')}
-                      </td>
-                    ))}
-                    {/* Display only: not part of the exported report. Rows follow the ministries order. */}
-                    {showEntityWhatsApp && ministries[idx] && (
-                      <td className="py-2 px-3">
-                        <EntityWhatsAppButton
-                          ministryId={ministries[idx].id}
-                          ministryName={ministries[idx].name}
-                          context="تقرير الوزارات"
-                          label="واتساب"
-                        />
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<PreviewRow>
+            testId="report-table"
+            caption={title}
+            rows={preview}
+            columns={columns}
+            rowKey={(p) => `${reportType}-${String(p.row[headers[0]] ?? '')}-${preview.indexOf(p)}`}
+            resetKey={reportType}
+            remote={reportType === 'employees' ? undefined : { total: list.total, page, pageSize: pg.size, sort: null, busy: list.loading, onPage: (p) => setPg({ page: p, size: pg.size, key: reportType }), onPageSize: (n) => setPg({ page: 1, size: n, key: reportType }), onSort: () => undefined }}
+          />
         )}
-      </div>
+      </Card>
     </div>
   );
 }
