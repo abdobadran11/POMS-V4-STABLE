@@ -32,8 +32,8 @@ async function once(route, authed) {
   await page.waitForSelector(sel, { timeout: 30000 }); await page.waitForTimeout(1500);
   const r = await page.evaluate(() => {
     const nav = performance.getEntriesByType('navigation')[0]; const res = performance.getEntriesByType('resource');
-    const js = res.filter((e) => /\.js(\?|$)/.test(e.name)); const fcp = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0;
-    return { dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd, fcp, lcp: window.__m.lcp, tbt: window.__m.long, requests: res.length + 1, jsKB: js.reduce((a, e) => a + e.encodedBodySize, 0) / 1024, jsRawKB: js.reduce((a, e) => a + e.decodedBodySize, 0) / 1024, allKB: res.reduce((a, e) => a + e.encodedBodySize, 0) / 1024 };
+    const js = res.filter((e) => /\.js(\?|$)/.test(e.name)); const early = (e) => e.responseEnd <= nav.loadEventEnd + 30; const fcp = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0;
+    return { dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd, fcp, lcp: window.__m.lcp, tbt: window.__m.long, requests: res.length + 1, jsInitialKB: js.filter(early).reduce((a, e) => a + e.encodedBodySize, 0) / 1024, jsInitialCount: js.filter(early).length, jsCount: js.length, jsInitialRawKB: js.filter(early).reduce((a, e) => a + e.decodedBodySize, 0) / 1024, jsKB: js.reduce((a, e) => a + e.encodedBodySize, 0) / 1024, jsRawKB: js.reduce((a, e) => a + e.decodedBodySize, 0) / 1024, allKB: res.reduce((a, e) => a + e.encodedBodySize, 0) / 1024 };
   });
   const m = await cdp.send('Performance.getMetrics').catch(() => null); r.heapMB = (m?.metrics.find((x) => x.name === 'JSHeapUsedSize')?.value ?? 0) / 1048576;
   await ctx.close(); return r;

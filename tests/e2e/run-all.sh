@@ -68,6 +68,7 @@ node "$E2E/test-completion.mjs" http://127.0.0.1:3231 "$WORK/completion" "$WORK/
 if command -v google-chrome >/dev/null; then node "$E2E/pw-archive.mjs" http://127.0.0.1:3231 "$OUT/screenshots" "$WORK/completion-state.json" "$WORK/completion" > "$OUT/pw-archive.txt" 2>&1 || rc=1; fi
 npx tsx "$E2E/test-nlu.mts" > "$OUT/nlu.txt" 2>&1 || rc=1
 npx tsx "$E2E/test-static-compress.mts" > "$OUT/static-compress.txt" 2>&1 || rc=1
+node "$E2E/test-bundle-budget.mjs" > "$OUT/bundle-budget.txt" 2>&1 || rc=1                # production bundle: heavy libraries stay out of the start-up chunk
 node "$E2E/test-search.mjs" http://127.0.0.1:3233 "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_search" > "$OUT/search.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null && [[ -f "$E2E/pw-search.mjs" ]]; then node "$E2E/pw-search.mjs" http://127.0.0.1:3233 "$OUT/screenshots" "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" > "$OUT/pw-search.txt" 2>&1 || rc=1; fi
 node "$E2E/test-archive.mjs" http://127.0.0.1:3230 "$WORK/office-poms_dms" "$WORK/archive-fixtures" "$WORK/archive-state.json" > "$OUT/archive.txt" 2>&1 || rc=1
@@ -92,12 +93,12 @@ bash "$E2E/run-network.sh" "$OUT/network-run" > "$OUT/network-run.log" 2>&1 || r
 cp -f "$OUT/network-run/network.txt" "$OUT/network.txt" 2>/dev/null; cp -f "$OUT/network-run/pw-network.txt" "$OUT/pw-network.txt" 2>/dev/null
 
 bash "$E2E/run-c360.sh" "$OUT/c360-run" > "$OUT/c360-run.log" 2>&1 || rc=1 # Citizen 360 / directory / health / correspondence: API + real Chrome (own throwaway cluster, legacy rows migrated)
-cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-c360.txt" "$OUT/pw-c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-register.txt" "$OUT/pw-register.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-ui.txt" "$OUT/pw-ui.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-shell.txt" "$OUT/pw-shell.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-theme.txt" "$OUT/pw-theme.txt" 2>/dev/null
+cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-c360.txt" "$OUT/pw-c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-register.txt" "$OUT/pw-register.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-ui.txt" "$OUT/pw-ui.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-shell.txt" "$OUT/pw-shell.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-perf.txt" "$OUT/pw-perf.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-theme.txt" "$OUT/pw-theme.txt" 2>/dev/null
 
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
-for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu static-compress search pw-search post network pw-network c360 pw-c360 pw-register pw-theme pw-ui pw-shell system-units system pw-system updater; do
+for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu static-compress bundle-budget search pw-search post network pw-network c360 pw-c360 pw-register pw-theme pw-ui pw-shell pw-perf system-units system pw-system updater; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "results: $OUT"
