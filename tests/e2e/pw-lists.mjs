@@ -182,7 +182,7 @@ try {
     check(`settings: the audit log is paged by the server (${NAu} rows, 25 per page)`, (await rowsOf(AT).count()) === 25 && new RegExp(`${NAu}|${NAu + 1}|${NAu + 2}`).test((await pagerText(AT)).replace(/\s+/g, ' ')), await pagerText(AT));
     await page.getByLabel('بحث في سجل التدقيق').fill('zzzz-لا-يوجد'); await nap(900); check('settings: an audit search with no result shows the empty state', /لا توجد أحداث تدقيق مطابقة/.test(await page.getByTestId('audit-card').innerText())); await page.getByLabel('بحث في سجل التدقيق').fill(''); await nap(500);
 
-    await open('employees'); await page.getByRole('button', { name: 'تقييم الأداء والنشاط' }).click(); await nap(1200);
+    await open('employees'); await page.getByRole('tab', { name: 'تقييم الأداء والنشاط' }).or(page.getByRole('button', { name: 'تقييم الأداء والنشاط' })).first().click(); await nap(1200);
     check('employees: the performance tab shows figures computed by the server', (await page.locator('main table tbody tr').count()) >= 1 && /\d/.test(await page.locator('main table tbody').first().innerText()));
   }
   // ---------------------------------------------------------------- print layout is unchanged: chrome hidden, content kept

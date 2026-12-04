@@ -76,7 +76,7 @@ try {
     check('employees: a suspended account can no longer sign in', (await login(UN.adm_target, P.adm_target)) === null);
     await rowOf().locator('button[title*="إعادة تفعيل"]').click(); await nap(1200); check('employees: re-activating restores sign-in', (await sql(`SELECT status FROM employees WHERE username = '${UN.adm_target}'`))[0].status === 'active' && !!(await login(UN.adm_target, P.adm_target)));
     const tgt = await login(UN.adm_target, P.adm_target); check('sessions: the target signs in (a session exists)', !!tgt);
-    await page.getByRole('button', { name: /الجلسات/ }).first().click(); await nap(1500);
+    await page.getByRole('tab', { name: /الجلسات/ }).or(page.getByRole('button', { name: /الجلسات/ })).first().click(); await nap(1500);
     const srow = page.locator('tr').filter({ hasText: TN }).first(); await srow.waitFor({ timeout: 15000 });
     check('sessions: the active session of the target is listed for the administrator', (await srow.innerText()).includes(TN));
     await srow.getByRole('button', { name: /إنهاء الجلسة/ }).click(); await nap(1500);

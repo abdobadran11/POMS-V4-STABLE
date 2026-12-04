@@ -1,6 +1,6 @@
-/* Shared styles of Citizen 360, Service Directory, Health and Correspondence. Same navy/gold identity as the app; light + dark; reduced motion honoured; no external assets. */
-.c3 { --c3-bg:#f5f7fa; --c3-card:#fff; --c3-fg:#0f2c59; --c3-mut:#64748b; --c3-bd:#e2e8f0; --c3-acc:#c5a253; --c3-pri:#0f2c59; --c3-hov:#eef2f7; --c3-warn:#b45309; --c3-bad:#b91c1c; --c3-ok:#047857; color:var(--c3-fg); font-size:13px; }
-.c3[data-theme=dark] { --c3-bg:#0b1220; --c3-card:#131c2e; --c3-fg:#e5ecf6; --c3-mut:#94a3b8; --c3-bd:#27324a; --c3-pri:#c5a253; --c3-hov:#1a2640; --c3-warn:#fbbf24; --c3-bad:#f87171; --c3-ok:#34d399; background:var(--c3-bg); border-radius:12px; padding:12px; }
+/* Shared styles of Citizen 360, Service Directory, Health, Correspondence and the System Center. Their colours are the src/ui design tokens (--ui-*), so light/dark follow the app theme; reduced motion honoured; no external assets. */
+.c3 { --c3-bg:var(--ui-bg); --c3-card:var(--ui-surface); --c3-fg:var(--ui-text); --c3-mut:var(--ui-muted); --c3-bd:var(--ui-border); --c3-acc:var(--ui-accent); --c3-pri:var(--ui-brand); --c3-hov:var(--ui-surface-2); --c3-warn:var(--ui-warn); --c3-bad:var(--ui-danger); --c3-ok:var(--ui-success); color:var(--c3-fg); font-size:13px; }
+.c3[data-theme=dark] { background:var(--c3-bg); border-radius:12px; padding:12px; }
 .c3 * { box-sizing:border-box; }
 .c3-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
 .c3-h { font-weight:700; font-size:16px; margin:0; }
@@ -8,7 +8,7 @@
 .c3-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
 .c3-btn { border:1px solid var(--c3-bd); background:var(--c3-card); color:var(--c3-fg); border-radius:8px; padding:6px 12px; cursor:pointer; font:inherit; transition:background .15s; }
 .c3-btn:hover:not(:disabled) { background:var(--c3-hov); } .c3-btn:disabled { opacity:.5; cursor:not-allowed; }
-.c3-btn.pri { background:var(--c3-pri); color:#fff; border-color:var(--c3-pri); } .c3[data-theme=dark] .c3-btn.pri { color:#0b1220; }
+.c3-btn.pri { background:var(--c3-pri); color:var(--ui-on-brand); border-color:var(--c3-pri); }
 .c3-btn.bad { color:var(--c3-bad); }
 .c3-in, .c3 select, .c3 input[type=text], .c3 input[type=number], .c3 input[type=date], .c3 textarea, .c3 input[type=search] { border:1px solid var(--c3-bd); background:var(--c3-card); color:var(--c3-fg); border-radius:8px; padding:6px 9px; font:inherit; max-width:100%; }
 .c3 textarea { width:100%; min-height:60px; }

@@ -22,6 +22,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
 import { fetchAllRows, useServerList } from '../../lib/serverList';
 import { AuditLogCard } from './AuditLogCard';
+import { ConfirmDialog } from '../../ui';
 import {
   BackupRecord,
   Citizen,
@@ -122,8 +123,8 @@ export function SettingsView({
 
   if (!canManage && !isSuperAdmin) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-        <p className="text-sm font-bold text-slate-900">صلاحية مقصورة على مدير النظام</p>
+      <div className="bg-ui-surface border border-ui-border rounded-ui-md p-12 text-center">
+        <p className="text-sm font-bold text-ui-text">صلاحية مقصورة على مدير النظام</p>
       </div>
     );
   }
@@ -325,21 +326,21 @@ export function SettingsView({
   return (
     <div className="space-y-6">
       {/* Local Storage & PC Folder Sync Banner */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-ui-surface border border-ui-border rounded-ui-md p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[#0F2C59]/10 text-[#0F2C59] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-ui-sm bg-[#0F2C59]/10 text-ui-link flex items-center justify-center shrink-0">
             <HardDrive className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-[#0F2C59]">الحفظ المحلي التلقائي للمكتب</h3>
-            <p className="text-xs text-slate-600 mt-0.5">
+            <h3 className="text-sm font-bold text-ui-link">الحفظ المحلي التلقائي للمكتب</h3>
+            <p className="text-xs text-ui-muted mt-0.5">
               يتم حفظ جميع السجلات وملفات Excel والأرشيف المنظم والخطابات تلقائياً على المسار المحلي:
             </p>
-            <p className="text-[11px] font-mono-num text-slate-500 mt-1" dir="ltr">
+            <p className="text-[11px] font-mono-num text-ui-muted mt-1" dir="ltr">
               {officeBaseDir}
             </p>
             {storageStats && (
-              <p className="text-[11px] text-slate-600 mt-1">
+              <p className="text-[11px] text-ui-muted mt-1">
                 المجلدات: <strong className="font-mono-num">{storageStats.totalFolders}</strong> · الملفات:{' '}
                 <strong className="font-mono-num">{storageStats.totalFiles}</strong> · الحجم:{' '}
                 <strong className="font-mono-num">{Math.round(storageStats.totalSizeBytes / 1024)} KB</strong>
@@ -352,7 +353,7 @@ export function SettingsView({
             type="button"
             disabled={syncingNow}
             onClick={() => void handleForceSync()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-[#0F2C59] bg-[#0F2C59]/5 text-[#0F2C59] text-xs font-bold hover:bg-[#0F2C59]/10 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-ui-sm border border-ui-brand bg-[#0F2C59]/5 text-ui-link text-xs font-bold hover:bg-[#0F2C59]/10 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${syncingNow ? 'animate-spin' : ''}`} />
             <span>{syncingNow ? 'جارٍ التحديث...' : 'فحص ومزامنة الآن'}</span>
@@ -360,7 +361,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => void handleDownloadZip()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#0F2C59] text-white text-xs font-bold hover:bg-[#0A1E3D] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-bold hover:bg-ui-brand-hover cursor-pointer"
           >
             <FolderArchive className="w-4 h-4 text-[#C5A253]" />
             <span>تنزيل المجلد كاملاً (ZIP)</span>
@@ -369,7 +370,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => void handleLinkPCDir()}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-[#C5A253] bg-[#C5A253]/15 text-[#0F2C59] text-xs font-bold hover:bg-[#C5A253]/25 cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-ui-sm border border-[#C5A253] bg-[#C5A253]/15 text-ui-link text-xs font-bold hover:bg-[#C5A253]/25 cursor-pointer"
             >
               <FolderSync className="w-4 h-4" />
               <span>
@@ -384,41 +385,41 @@ export function SettingsView({
       <MultiDevicePanel />
 
       {/* Secretariats & Departments Management */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
-          <Building className="w-5 h-5 text-[#0F2C59]" />
-          <h2 className="text-base font-bold text-[#0F2C59]">إدارة الأمانات والأقسام ({secretariats.length})</h2>
+      <div className="bg-ui-surface border border-ui-border rounded-ui-md p-6 space-y-4">
+        <div className="flex items-center gap-2 border-b border-ui-border pb-3">
+          <Building className="w-5 h-5 text-ui-link" />
+          <h2 className="text-base font-bold text-ui-link">إدارة الأمانات والأقسام ({secretariats.length})</h2>
         </div>
 
         <form onSubmit={handleCreateSecretariat} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">اسم الأمانة / القسم *</label>
+            <label className="block text-xs font-semibold text-ui-text mb-1">اسم الأمانة / القسم *</label>
             <input
               type="text"
               required
               value={secName}
               onChange={(e) => setSecName(e.target.value)}
               placeholder="مثال: أمانة شؤون المواطنين"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">الكود المختصر</label>
+            <label className="block text-xs font-semibold text-ui-text mb-1">الكود المختصر</label>
             <input
               type="text"
               dir="ltr"
               value={secCode}
               onChange={(e) => setSecCode(e.target.value)}
               placeholder="SEC-02"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num text-left"
+              className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs font-mono-num text-left"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">رئيس الأمانة</label>
+            <label className="block text-xs font-semibold text-ui-text mb-1">رئيس الأمانة</label>
             <select
               value={secLeaderUid}
               onChange={(e) => setSecLeaderUid(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+              className="w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3 py-2 text-xs"
             >
               <option value="">-- غير محدد --</option>
               {employees
@@ -433,7 +434,7 @@ export function SettingsView({
           <button
             type="submit"
             disabled={creatingSec}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold hover:bg-[#0A1E3D] cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-semibold hover:bg-ui-brand-hover cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{creatingSec ? 'جارٍ الإضافة...' : 'إضافة أمانة'}</span>
@@ -446,11 +447,11 @@ export function SettingsView({
             return (
               <div
                 key={sec.id}
-                className="border border-slate-200 rounded-lg p-3.5 bg-[#F5F7FA]/60 flex items-center justify-between gap-2 text-xs"
+                className="border border-ui-border rounded-ui-sm p-3.5 bg-[#F5F7FA]/60 flex items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0">
-                  <p className="font-bold text-[#0F2C59] truncate">{sec.name}</p>
-                  <p className="text-[11px] text-slate-500 font-mono-num">
+                  <p className="font-bold text-ui-link truncate">{sec.name}</p>
+                  <p className="text-[11px] text-ui-muted font-mono-num">
                     {sec.code} {leader ? `· المسؤول: ${leader.fullName}` : ''}
                   </p>
                 </div>
@@ -459,8 +460,8 @@ export function SettingsView({
                   onClick={() => void handleToggleSecretariat(sec)}
                   className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer shrink-0 ${
                     sec.isActive
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-slate-200 text-slate-600'
+                      ? 'bg-ui-success-soft text-ui-success border border-ui-success'
+                      : 'bg-ui-border text-ui-muted'
                   }`}
                 >
                   {sec.isActive ? 'نشطة' : 'معطلة'}
@@ -476,15 +477,15 @@ export function SettingsView({
 
       {/* Encrypted Backup & Disaster Recovery Panel */}
       {canManageBackups && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div className="bg-ui-surface border border-ui-border rounded-ui-md p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ui-border pb-3">
             <div className="flex items-center gap-2">
-              <Lock className="w-5 h-5 text-[#0F2C59]" />
+              <Lock className="w-5 h-5 text-ui-link" />
               <div>
-                <h2 className="text-base font-bold text-[#0F2C59]">
+                <h2 className="text-base font-bold text-ui-link">
                   النسخ الاحتياطي المشفر والتعافي (AES-256-GCM + SHA-256)
                 </h2>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-ui-muted">
                   نسخ احتياطي كامل لقاعدة البيانات PostgreSQL وملفات المكتب بتشفير AES-256-GCM والتحقق من التكامل
                 </p>
               </div>
@@ -495,13 +496,13 @@ export function SettingsView({
                 value={backupNotes}
                 onChange={(e) => setBackupNotes(e.target.value)}
                 placeholder="ملاحظة للنسخة (اختياري)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
               />
               <button
                 type="button"
                 disabled={creatingBackup}
                 onClick={() => void handleCreateEncryptedBackup()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold hover:bg-[#0A1E3D] disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-semibold hover:bg-ui-brand-hover disabled:opacity-60 cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5 text-[#C5A253]" />
                 <span>{creatingBackup ? 'جارٍ التشفير والحفظ...' : 'إنشاء نسخة مشفرة الآن'}</span>
@@ -512,7 +513,7 @@ export function SettingsView({
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                <tr className="bg-ui-surface-2 border-b border-ui-border text-xs font-bold text-ui-muted">
                   <th className="py-2.5 px-3">اسم الملف</th>
                   <th className="py-2.5 px-3">النوع</th>
                   <th className="py-2.5 px-3">الحجم</th>
@@ -521,10 +522,10 @@ export function SettingsView({
                   <th className="py-2.5 px-3">إجراءات</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
+              <tbody className="divide-y divide-ui-border text-xs">
                 {backups.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                    <td colSpan={6} className="py-8 text-center text-ui-muted">
                       لا توجد نسخ احتياطية مشفرة بعد. أنشئ أول نسخة الآن لضمان التعافي السريع.
                     </td>
                   </tr>
@@ -532,17 +533,17 @@ export function SettingsView({
                   backups.map((b) => (
                     <tr key={b.id} className="hover:bg-slate-50/70">
                       <td className="py-2.5 px-3">
-                        <p className="font-mono-num font-bold text-[#0F2C59]">{b.fileName}</p>
-                        {b.notes && <p className="text-[11px] text-slate-500">{b.notes}</p>}
+                        <p className="font-mono-num font-bold text-ui-link">{b.fileName}</p>
+                        {b.notes && <p className="text-[11px] text-ui-muted">{b.notes}</p>}
                       </td>
                       <td className="py-2.5 px-3">
                         {b.backupType === 'daily' ? 'يومي تلقائي' : b.backupType === 'weekly' ? 'أسبوعي' : 'يدوي'}
                       </td>
                       <td className="py-2.5 px-3 font-mono-num">{formatBytesLabel(b.sizeBytes)}</td>
-                      <td className="py-2.5 px-3 font-mono-num text-[11px] text-slate-500" dir="ltr">
+                      <td className="py-2.5 px-3 font-mono-num text-[11px] text-ui-muted" dir="ltr">
                         {b.checksumSha256.slice(0, 16)}...
                       </td>
-                      <td className="py-2.5 px-3 font-mono-num text-slate-600">
+                      <td className="py-2.5 px-3 font-mono-num text-ui-muted">
                         {formatDateTimeDMY(b.createdAt)}
                       </td>
                       <td className="py-2.5 px-3">
@@ -551,7 +552,7 @@ export function SettingsView({
                             type="button"
                             disabled={verifyingId === b.id}
                             onClick={() => void handleVerifyBackup(b)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-success bg-ui-success-soft text-ui-success text-[11px] font-semibold hover:opacity-90 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3 h-3" />
                             <span>{verifyingId === b.id ? 'فحص...' : 'فحص SHA-256'}</span>
@@ -563,7 +564,7 @@ export function SettingsView({
                                 onClick={() =>
                                   void downloadAuthorizedFile(`/api/backups/${b.id}/download`, b.fileName)
                                 }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-[#0F2C59] text-[11px] font-semibold hover:bg-slate-50 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-border-strong text-ui-link text-[11px] font-semibold hover:bg-ui-surface-2 cursor-pointer"
                               >
                                 <Download className="w-3 h-3" />
                                 <span>تنزيل</span>
@@ -571,7 +572,7 @@ export function SettingsView({
                               <button
                                 type="button"
                                 onClick={() => setRestoreConfirmBackup(b)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-semibold hover:bg-amber-100 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-warn bg-ui-warn-soft text-ui-warn text-[11px] font-semibold hover:bg-amber-100 cursor-pointer"
                               >
                                 <RotateCcw className="w-3 h-3" />
                                 <span>استعادة</span>
@@ -590,85 +591,85 @@ export function SettingsView({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <form onSubmit={handleSaveSettings} className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
-            <Settings className="w-5 h-5 text-[#0F2C59]" />
-            <h2 className="text-base font-bold text-[#0F2C59]">إعدادات المكتب الرسمية والجدولة</h2>
+        <form onSubmit={handleSaveSettings} className="bg-ui-surface border border-ui-border rounded-ui-md p-6 space-y-4">
+          <div className="flex items-center gap-2 border-b border-ui-border pb-3">
+            <Settings className="w-5 h-5 text-ui-link" />
+            <h2 className="text-base font-bold text-ui-link">إعدادات المكتب الرسمية والجدولة</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">اسم المكتب *</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">اسم المكتب *</label>
               <input
                 type="text"
                 required
                 value={officeName}
                 onChange={(e) => setOfficeName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">اسم / لقب النائب *</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">اسم / لقب النائب *</label>
               <input
                 type="text"
                 required
                 value={deputyName}
                 onChange={(e) => setDeputyName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">المحافظة *</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">المحافظة *</label>
               <input
                 type="text"
                 required
                 value={governorate}
                 onChange={(e) => setGovernorate(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">هاتف المكتب</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">هاتف المكتب</label>
               <input
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num"
+                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs font-mono-num"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">البريد الإلكتروني</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">البريد الإلكتروني</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">عنوان المقر</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">عنوان المقر</label>
               <input
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">تذييل المراسلات الافتراضي</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">تذييل المراسلات الافتراضي</label>
               <input
                 type="text"
                 value={defaultFooter}
                 onChange={(e) => setDefaultFooter(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">جدولة النسخ الاحتياطي</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">جدولة النسخ الاحتياطي</label>
               <select
                 value={backupSchedule}
                 onChange={(e) => setBackupSchedule(e.target.value as 'daily' | 'weekly' | 'manual')}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                className="w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3 py-2 text-xs"
               >
                 <option value="daily">نسخ يومي تلقائي</option>
                 <option value="weekly">نسخ أسبوعي تلقائي</option>
@@ -676,23 +677,23 @@ export function SettingsView({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">مدة الاحتفاظ بالنسخ (أيام)</label>
+              <label className="block text-xs font-semibold text-ui-text mb-1">مدة الاحتفاظ بالنسخ (أيام)</label>
               <input
                 type="number"
                 min={7}
                 max={365}
                 value={backupRetentionDays}
                 onChange={(e) => setBackupRetentionDays(Number(e.target.value) || 30)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num"
+                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs font-mono-num"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+          <div className="flex items-center justify-between pt-4 border-t border-ui-border">
             <button
               type="button"
               onClick={() => void handleExportBackup()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-ui-sm border border-[#C5A253] bg-[#C5A253]/10 text-ui-link text-xs font-semibold cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>نسخة احتياطية (JSON)</span>
@@ -700,7 +701,7 @@ export function SettingsView({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-semibold cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>{saving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</span>
@@ -716,38 +717,15 @@ export function SettingsView({
       </div>
 
       {/* Inline Restore Confirmation Modal */}
-      {restoreConfirmBackup && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md p-6 space-y-4">
-            <h3 className="text-sm font-bold text-amber-800">تأكيد استعادة النسخة الاحتياطية المشفرة</h3>
-            <p className="text-xs text-slate-700 leading-relaxed">
-              سيتم التحقق من البصمة الرقمية <strong>SHA-256</strong> وفك تشفير النسخة{' '}
-              <span className="font-mono-num font-bold" dir="ltr">
-                {restoreConfirmBackup.fileName}
-              </span>{' '}
-              واستعادة البيانات والملفات. هل تريد المتابعة؟
-            </p>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={restoring}
-                onClick={() => setRestoreConfirmBackup(null)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={restoring}
-                onClick={() => void handleRestoreConfirmed()}
-                className="px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
-              >
-                {restoring ? 'جارٍ الاستعادة...' : 'تأكيد الاستعادة'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(restoreConfirmBackup)}
+        onClose={() => !restoring && setRestoreConfirmBackup(null)}
+        onConfirm={() => void handleRestoreConfirmed()}
+        title="تأكيد استعادة النسخة الاحتياطية المشفرة"
+        message={restoreConfirmBackup ? `سيتم التحقق من البصمة الرقمية SHA-256 وفك تشفير النسخة ${restoreConfirmBackup.fileName} واستعادة البيانات والملفات. هل تريد المتابعة؟` : ''}
+        confirmLabel={restoring ? 'جارٍ الاستعادة...' : 'تأكيد الاستعادة'}
+        busy={restoring}
+      />
     </div>
   );
 }
