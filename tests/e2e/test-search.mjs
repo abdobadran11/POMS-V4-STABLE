@@ -129,7 +129,12 @@ if (PGURL) {
     SELECT 'pc-' || g, 100000 + g, 'PC-' || g, (ARRAY['محمد','أحمد','محمود','علي','حسن'])[1 + g % 5] || ' ' || (ARRAY['سيد','إبراهيم','عبد الله','فتحي'])[1 + g % 4] || ' ' || g, 30, lpad((9000000 + g)::text, 14, '2'), '011' || lpad(g::text, 8, '0'), '', 'الجيزة', 'الهرم', '', 'عنوان', 'معتمد', 'staff', 'perf', 'perf', 1, now(), now() FROM generate_series(1, 20000) g`);
   await db.query('ANALYZE requests'); await db.query('ANALYZE citizens'); const seedMs = Date.now() - t0;
   const time = async (q, t = admin) => { const s = Date.now(); const x = await S(q, t); return { ms: Date.now() - s, x }; };
+  // bulk-loaded tables keep their trigram (GIN) index entries in an unmerged "pending list" until VACUUM/autovacuum runs, which roughly doubles the first searches (phase 3.5 measurements).
+  // Real databases get that VACUUM from autovacuum; this synthetic one is vacuumed explicitly so the timing limits below measure steady-state search. Both timings are reported.
+  const pre = [await time('المعاشات'), await time('مواطن 777'), await time('كهربا')];
+  await db.query('VACUUM ANALYZE requests'); await db.query('VACUUM ANALYZE citizens');
   const a = await time('المعاشات'); const b = await time('مواطن 777'); const c = await time('كهربا');
+  console.log(`INFO search timings before VACUUM (pending GIN lists): ${pre.map((x) => x.ms).join(' / ')} ms · after VACUUM ANALYZE: ${a.ms} / ${b.ms} / ${c.ms} ms`);
   check(`30k requests + 20k citizens (seeded in ${(seedMs / 1000).toFixed(0)} s): exact search under 1.5 s (${a.ms} ms, ${b.ms} ms)`, a.ms < 1500 && b.ms < 1500 && (a.x.sections.requests?.total ?? 0) >= 1000, [a.ms, b.ms, a.x.sections.requests?.total]);
   check(`typo-tolerant search on the big table stays under 4 s (${c.ms} ms) and is bounded by the statement timeout`, c.ms < 4500, c.ms);
   check('counts are capped (no unbounded counting): « 1000+ »', a.x.sections.requests.capped === true && a.x.sections.requests.total === 1000);
