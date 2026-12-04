@@ -17,7 +17,7 @@ const SCREENS = [
   { name: 'trash', hash: '#trash', ready: () => document.querySelectorAll('main table tbody tr').length >= 5, search: 'محذوف اصطناعي 4321' },
   { name: 'reports', hash: '#reports', ready: () => document.querySelectorAll('main table tbody tr').length >= 5, search: null },
   { name: 'settings', hash: '#settings', ready: () => document.querySelectorAll('[data-testid=audit-card] tbody tr, main .divide-y > div').length >= 5, search: null },
-  { name: 'employees', hash: '#employees', prep: async (p) => { await p.getByRole('button', { name: 'تقييم الأداء والنشاط' }).click(); }, ready: () => document.querySelectorAll('main table tbody tr').length >= 2 && /\d/.test(document.querySelector('main table tbody')?.innerText ?? ''), search: null },
+  { name: 'employees', hash: '#employees', prep: async (p) => { await p.getByRole('tab', { name: 'تقييم الأداء والنشاط' }).or(p.getByRole('button', { name: 'تقييم الأداء والنشاط' })).first().click(); }, ready: () => document.querySelectorAll('main table tbody tr').length >= 2 && /\d/.test(document.querySelector('main table tbody')?.innerText ?? ''), search: null },
 ];
 
 async function once(s) {
