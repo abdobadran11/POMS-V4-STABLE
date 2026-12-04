@@ -50,7 +50,7 @@ try {
     await card().getByRole('button', { name: 'حذف' }).click(); const dlg = page.getByText(/حذف مجموعة/).last(); await dlg.waitFor({ timeout: 8000 });
     check('whatsapp: delete asks for confirmation first and nothing is deleted yet', (await sql(`SELECT count(*)::int n FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة 1%'`))[0].n === 1);
     await page.getByRole('button', { name: 'حذف', exact: true }).last().click(); check('whatsapp: confirming deletes the group', await toast(page, /تم حذف المجموعة/) && (await sql(`SELECT count(*)::int n FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة 1%'`))[0].n === 0);
-    await page.getByRole('button', { name: /قوالب الرسائل/ }).click(); await nap(600); check('whatsapp: the message templates tab opens', /قوالب|قالب/.test(await page.locator('#main-content').innerText()));
+    await page.getByRole('tab', { name: /قوالب الرسائل/ }).or(page.getByRole('button', { name: /قوالب الرسائل/ })).first().click(); await nap(600); check('whatsapp: the message templates tab opens', /قوالب|قالب/.test(await page.locator('#main-content').innerText()));
     await ctx.close();
   }
   // ------------------------------------------------------------------ WhatsApp: who may not manage

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Save, X } from 'lucide-react';
+import { Save } from 'lucide-react';
+import { Button, Field, Input, Modal, Select, Textarea } from '../../ui';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
 import {
@@ -73,6 +74,10 @@ export function WhatsAppGroupFormModal({ ministries, prefill, editing, onClose, 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!name.trim()) {
+      setError('اسم المجموعة مطلوب.');
+      return;
+    }
     if (!isOfficialWhatsAppLink(inviteUrl)) {
       setError('رابط المجموعة غير صالح. انسخ رابط الدعوة الرسمي من واتساب (يبدأ بـ https://chat.whatsapp.com/).');
       return;
@@ -120,158 +125,89 @@ export function WhatsAppGroupFormModal({ ministries, prefill, editing, onClose, 
     }
   };
 
-  const input = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#128C7E]';
-  const label = 'block text-xs font-semibold text-slate-700 mb-1';
-
+  const linkError = linkLooksValid ? undefined : 'الرابط غير صالح. يُقبل فقط رابط دعوة واتساب الرسمي.';
   return (
-    <div className="fixed inset-0 z-[70] bg-slate-900/55 flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto" dir="rtl">
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl p-4 sm:p-6 space-y-4 text-right my-4">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-          <h3 className="text-base font-bold text-[#0F2C59]">{editing ? 'تعديل مجموعة واتساب' : 'إضافة مجموعة واتساب'}</h3>
-          <button type="button" onClick={onClose} className="p-1.5 rounded hover:bg-slate-100 text-slate-500 cursor-pointer" aria-label="إغلاق">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className={label}>اسم المجموعة *</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} className={input} required maxLength={120} />
-          </div>
-          <div>
-            <label className={label}>نوع المجموعة *</label>
-            <select value={groupType} onChange={(e) => setGroupType(e.target.value as WhatsAppGroupType)} className={input}>
-              {(Object.keys(WHATSAPP_GROUP_TYPE_LABELS) as WhatsAppGroupType[]).map((t) => (
-                <option key={t} value={t}>
-                  {WHATSAPP_GROUP_TYPE_LABELS[t]}
-                </option>
-              ))}
-            </select>
-          </div>
+    <Modal open onClose={onClose} title={editing ? 'تعديل مجموعة واتساب' : 'إضافة مجموعة واتساب'} className="max-w-2xl" dismissOnBackdrop={false}>
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="اسم المجموعة" required>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />}</Field>
+          <Field label="نوع المجموعة" required>
+            {(p) => (
+              <Select {...p} value={groupType} onChange={(e) => setGroupType(e.target.value as WhatsAppGroupType)}>
+                {(Object.keys(WHATSAPP_GROUP_TYPE_LABELS) as WhatsAppGroupType[]).map((t) => (<option key={t} value={t}>{WHATSAPP_GROUP_TYPE_LABELS[t]}</option>))}
+              </Select>
+            )}
+          </Field>
 
           {needsTarget && (
             <>
-              <div>
-                <label className={label}>{groupType === 'ministry' ? 'الوزارة *' : 'الوزارة أو الجهة (من القائمة)'}</label>
-                <select
-                  value={ministryId}
-                  onChange={(e) => {
-                    setMinistryId(e.target.value);
-                    const m = ministries.find((x) => x.id === e.target.value);
-                    if (m && !name) setName(`مجموعة ${m.name}`);
-                  }}
-                  className={input}
-                >
-                  <option value="">{groupType === 'ministry' ? 'اختر الوزارة...' : 'بدون (اكتب اسم الجهة)'}</option>
-                  {sortedMinistries.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                      {m.isActive ? '' : ' (غير نشطة)'}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <Field label={groupType === 'ministry' ? 'الوزارة' : 'الوزارة أو الجهة (من القائمة)'} required={groupType === 'ministry'}>
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={ministryId}
+                    onChange={(e) => {
+                      setMinistryId(e.target.value);
+                      const m = ministries.find((x) => x.id === e.target.value);
+                      if (m && !name) setName(`مجموعة ${m.name}`);
+                    }}
+                  >
+                    <option value="">{groupType === 'ministry' ? 'اختر الوزارة...' : 'بدون (اكتب اسم الجهة)'}</option>
+                    {sortedMinistries.map((m) => (<option key={m.id} value={m.id}>{m.name}{m.isActive ? '' : ' (غير نشطة)'}</option>))}
+                  </Select>
+                )}
+              </Field>
               {groupType !== 'ministry' && !ministryId ? (
-                <div>
-                  <label className={label}>اسم الجهة *</label>
-                  <input
-                    value={entityName}
-                    onChange={(e) => setEntityName(e.target.value)}
-                    className={input}
-                    placeholder="مثال: مديرية الصحة بالقاهرة"
-                    maxLength={160}
-                  />
-                </div>
+                <Field label="اسم الجهة" required>{(p) => <Input {...p} value={entityName} onChange={(e) => setEntityName(e.target.value)} placeholder="مثال: مديرية الصحة بالقاهرة" maxLength={160} />}</Field>
               ) : (
                 <div className="hidden sm:block" />
               )}
             </>
           )}
 
-          <div>
-            <label className={label}>الغرض من المجموعة</label>
-            <input
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
-              className={input}
-              placeholder="مثال: متابعة طلبات العلاج"
-              maxLength={120}
-            />
-          </div>
-          <div>
-            <label className={label}>{groupType === 'request_type' ? 'نوع الطلب *' : 'تخصيص لنوع طلب (اختياري)'}</label>
-            <select value={requestType} onChange={(e) => setRequestType(e.target.value)} className={input}>
-              <option value="">كل أنواع الطلبات</option>
-              {REQUEST_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Field label="الغرض من المجموعة">{(p) => <Input {...p} value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="مثال: متابعة طلبات العلاج" maxLength={120} />}</Field>
+          <Field label={groupType === 'request_type' ? 'نوع الطلب' : 'تخصيص لنوع طلب (اختياري)'} required={groupType === 'request_type'}>
+            {(p) => (
+              <Select {...p} value={requestType} onChange={(e) => setRequestType(e.target.value)}>
+                <option value="">كل أنواع الطلبات</option>
+                {REQUEST_TYPES.map((t) => (<option key={t} value={t}>{t}</option>))}
+              </Select>
+            )}
+          </Field>
 
-          <div className="sm:col-span-2">
-            <label className={label}>رابط دعوة مجموعة واتساب *</label>
-            <input
-              value={inviteUrl}
-              onChange={(e) => setInviteUrl(e.target.value)}
-              className={`${input} font-mono-num ${linkLooksValid ? '' : 'border-red-400'}`}
-              placeholder="https://chat.whatsapp.com/XXXXXXXXXXXXXXXX"
-              dir="ltr"
-              required
-              autoComplete="off"
-            />
-            <p className={`text-[11px] mt-1 ${linkLooksValid ? 'text-slate-500' : 'text-red-700'}`}>
-              {linkLooksValid
-                ? 'من واتساب: معلومات المجموعة ← دعوة عبر رابط ← نسخ الرابط.'
-                : 'الرابط غير صالح. يُقبل فقط رابط دعوة واتساب الرسمي.'}
-            </p>
-          </div>
+          <Field label="رابط دعوة مجموعة واتساب" required className="sm:col-span-2" error={linkError} hint="من واتساب: معلومات المجموعة ← دعوة عبر رابط ← نسخ الرابط.">
+            {(p) => <Input {...p} value={inviteUrl} onChange={(e) => setInviteUrl(e.target.value)} className="font-mono-num" placeholder="https://chat.whatsapp.com/XXXXXXXXXXXXXXXX" dir="ltr" autoComplete="off" invalid={!linkLooksValid} />}
+          </Field>
 
-          <div className="sm:col-span-2">
-            <label className={label}>وصف المجموعة</label>
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className={input} maxLength={1000} />
-          </div>
-          <div className="sm:col-span-2">
-            <label className={label}>ملاحظات</label>
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} className={input} maxLength={1000} />
-          </div>
+          <Field label="وصف المجموعة" className="sm:col-span-2">{(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={1000} />}</Field>
+          <Field label="ملاحظات" className="sm:col-span-2">{(p) => <Input {...p} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />}</Field>
 
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+          <label className="flex items-center gap-2 text-sm text-ui-text">
+            <input type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
             المجموعة نشطة
           </label>
           {needsTarget && (
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />
+            <label className="flex items-center gap-2 text-sm text-ui-text">
+              <input type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />
               المجموعة الافتراضية لهذه الجهة
             </label>
           )}
         </div>
 
         {editing && (
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-ui-muted">
             أُضيفت بواسطة {editing.createdByName || '—'} في {editing.createdAt ? formatDateTimeDMY(editing.createdAt) : '—'}
             {' · '}آخر تعديل {editing.updatedAt ? formatDateTimeDMY(editing.updatedAt) : '—'}
             {editing.updatedByName ? ` بواسطة ${editing.updatedByName}` : ''}
           </p>
         )}
-        {error && <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2">{error}</p>}
+        {error && <p role="alert" className="rounded-ui-md border border-ui-danger bg-ui-danger-soft p-2 text-xs text-ui-danger">{error}</p>}
 
-        <div className="flex flex-wrap gap-2 justify-end">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-300 text-sm cursor-pointer">
-            إلغاء
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#128C7E] hover:bg-[#0E6F64] text-white text-sm font-bold disabled:opacity-60 cursor-pointer"
-          >
-            <Save className="w-4 h-4" />
-            {saving ? 'جارٍ الحفظ...' : 'حفظ المجموعة'}
-          </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>إلغاء</Button>
+          <Button type="submit" loading={saving} icon={<Save className="size-4" aria-hidden="true" />}>{saving ? 'جارٍ الحفظ...' : 'حفظ المجموعة'}</Button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

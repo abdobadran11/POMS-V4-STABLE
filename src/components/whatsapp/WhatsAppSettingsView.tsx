@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FileText, Plus, Save, Search, Trash2, Users } from 'lucide-react';
+import { Plus, Save, Search, Trash2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
 import {
@@ -10,6 +10,7 @@ import {
   WhatsAppTemplateType,
 } from '../../types/poms';
 import { formatDateTimeDMY } from '../../utils/formatters';
+import { Button, Card, EmptyState, Field, Input, Select, Tabs, Textarea } from '../../ui';
 import { useWhatsApp } from './WhatsAppContext';
 import { WhatsAppGroupsList } from './WhatsAppGroupsList';
 import { TEMPLATE_PLACEHOLDERS, WhatsAppIcon, renderTemplate } from './whatsappUtils';
@@ -70,101 +71,61 @@ export function WhatsAppSettingsView() {
 
   if (!perms.canView && !perms.canTemplates) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-600">
+      <Card className="p-12 text-center text-sm text-ui-muted">
         لا تملك صلاحية الاطلاع على إعدادات واتساب.
-      </div>
+      </Card>
     );
   }
 
-  const tabButton = (id: Tab, label: string, Icon: typeof Users) => (
-    <button
-      type="button"
-      onClick={() => setTab(id)}
-      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer ${
-        tab === id ? 'bg-[#0F2C59] text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-      }`}
-    >
-      <Icon className="w-4 h-4" />
-      {label}
-    </button>
-  );
+  const tabItems: Array<{ id: Tab; label: string }> = [...(perms.canView ? [{ id: 'groups' as Tab, label: 'المجموعات' }] : []), { id: 'templates', label: 'قوالب الرسائل' }];
+  const activeTab: Tab = tab === 'groups' && !perms.canView ? 'templates' : tab;
 
   return (
     <div className="space-y-4" dir="rtl">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <Card className="flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <div className="flex items-start gap-3">
-          <span className="w-10 h-10 rounded-lg bg-[#128C7E] text-white flex items-center justify-center shrink-0">
-            <WhatsAppIcon className="w-5 h-5" />
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-ui-md bg-[#128C7E] text-white">
+            <WhatsAppIcon className="size-5" />
           </span>
           <div>
-            <h2 className="text-base font-bold text-[#0F2C59]">إعدادات واتساب</h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              مجموعات الوزارات والجهات وقوالب الرسائل. النظام يفتح المجموعة وينسخ النص فقط، والإرسال يتم يدوياً.
+            <h2 className="text-base font-bold text-ui-link">إعدادات واتساب</h2>
+            <p className="mt-0.5 text-xs text-ui-muted">
+              مجموعات الوزارات والجهات وقوالب الرسائل. النظام يفتح المجموعة وينسخ النص فقط، والإرسال يتم يدويًا من واتساب.
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {perms.canView && tabButton('groups', 'المجموعات', Users)}
-          {tabButton('templates', 'قوالب الرسائل', FileText)}
-        </div>
-      </div>
+      </Card>
 
-      {tab === 'groups' && perms.canView ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p className="text-xs text-slate-600">
+      <Tabs<Tab> label="أقسام إعدادات واتساب" items={tabItems} value={activeTab} onChange={setTab} idBase="wa-tabs" />
+
+      {activeTab === 'groups' && perms.canView ? (
+        <Card className="space-y-4 p-4 sm:p-5">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <p className="text-xs text-ui-muted">
               {groups.length} مجموعة
-              {activeMinistriesWithoutGroup > 0 && (
-                <span className="text-amber-800"> · {activeMinistriesWithoutGroup} وزارة/جهة نشطة بدون مجموعة</span>
-              )}
+              {activeMinistriesWithoutGroup > 0 && <span className="text-ui-warn"> · {activeMinistriesWithoutGroup} وزارة/جهة نشطة بدون مجموعة</span>}
             </p>
-            {perms.canCreate && (
-              <button
-                type="button"
-                onClick={() => openGroupForm()}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#128C7E] hover:bg-[#0E6F64] text-white text-sm font-bold cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                إضافة مجموعة جديدة
-              </button>
-            )}
+            {perms.canCreate && <Button icon={<Plus className="size-4" aria-hidden="true" />} onClick={() => openGroupForm()}>إضافة مجموعة جديدة</Button>}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="بحث بالاسم أو الجهة أو الغرض..."
-                className="w-full border border-slate-300 rounded-lg pr-9 pl-3 py-2 text-sm"
-              />
+              <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-ui-muted" aria-hidden="true" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="بحث بالاسم أو الجهة أو الغرض..." aria-label="بحث في مجموعات واتساب" className="pe-9" />
             </div>
-            <select value={ministryFilter} onChange={(e) => setMinistryFilter(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <Select aria-label="تصفية حسب الجهة" value={ministryFilter} onChange={(e) => setMinistryFilter(e.target.value)}>
               <option value="">كل الوزارات والجهات</option>
-              {targetOptions.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              {targetOptions.map(([id, name]) => (<option key={id} value={id}>{name}</option>))}
+            </Select>
+            <Select aria-label="تصفية حسب النوع" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
               <option value="">كل الأنواع</option>
-              {(Object.keys(WHATSAPP_GROUP_TYPE_LABELS) as WhatsAppGroupType[]).map((t) => (
-                <option key={t} value={t}>
-                  {WHATSAPP_GROUP_TYPE_LABELS[t]}
-                </option>
-              ))}
-            </select>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
-            >
+              {(Object.keys(WHATSAPP_GROUP_TYPE_LABELS) as WhatsAppGroupType[]).map((t) => (<option key={t} value={t}>{WHATSAPP_GROUP_TYPE_LABELS[t]}</option>))}
+            </Select>
+            <Select aria-label="تصفية حسب الحالة" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
               <option value="all">كل الحالات</option>
               <option value="active">النشطة فقط</option>
               <option value="inactive">غير النشطة فقط</option>
-            </select>
+            </Select>
           </div>
 
           <WhatsAppGroupsList
@@ -172,7 +133,7 @@ export function WhatsAppSettingsView() {
             context="إعدادات واتساب"
             emptyText={groups.length === 0 ? 'لا توجد مجموعات واتساب بعد.' : 'لا توجد مجموعات مطابقة للبحث.'}
           />
-        </div>
+        </Card>
       ) : (
         <WhatsAppTemplatesManager />
       )}
@@ -241,28 +202,23 @@ function WhatsAppTemplatesManager() {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-      <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2 lg:col-span-1">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <Card className="space-y-2 p-3 lg:col-span-1">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-bold text-[#0F2C59]">القوالب</h3>
-          {canEdit && (
-            <button type="button" onClick={startNew} className="inline-flex items-center gap-1 text-xs font-bold text-[#128C7E] cursor-pointer">
-              <Plus className="w-3.5 h-3.5" /> قالب جديد
-            </button>
-          )}
+          <h3 className="text-sm font-bold text-ui-link">القوالب</h3>
+          {canEdit && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" aria-hidden="true" />} onClick={startNew}>قالب جديد</Button>}
         </div>
-        <div className="space-y-1 max-h-[480px] overflow-y-auto">
+        <div className="max-h-[480px] space-y-1 overflow-y-auto">
           {templates.map((t) => (
             <button
               key={t.id}
               type="button"
+              aria-pressed={t.id === selectedId}
               onClick={() => select(t)}
-              className={`w-full text-right px-3 py-2 rounded-lg text-sm cursor-pointer ${
-                t.id === selectedId ? 'bg-[#0F2C59]/10 text-[#0F2C59] font-bold' : 'hover:bg-slate-50 text-slate-700'
-              }`}
+              className={`ui-focus w-full cursor-pointer rounded-ui-md px-3 py-2 text-start text-sm ${t.id === selectedId ? 'bg-ui-brand-soft font-bold text-ui-link' : 'text-ui-text hover:bg-ui-surface-2'}`}
             >
               {t.name}
-              <span className="block text-[10px] text-slate-500 font-normal">
+              <span className="block text-[10px] font-normal text-ui-muted">
                 {WHATSAPP_TEMPLATE_TYPE_LABELS[t.templateType] || t.templateType}
                 {t.isActive ? '' : ' · معطل'}
                 {t.isSystem ? ' · أساسي' : ''}
@@ -270,118 +226,58 @@ function WhatsAppTemplatesManager() {
             </button>
           ))}
         </div>
-      </div>
+      </Card>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 lg:col-span-2">
+      <Card className="space-y-3 p-4 lg:col-span-2">
         {!draft ? (
-          <p className="text-sm text-slate-500 py-10 text-center">اختر قالباً لعرضه.</p>
+          <EmptyState title="اختر قالباً لعرضه." />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">اسم القالب</label>
-                <input
-                  value={draft.name}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                  disabled={!canEdit}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm disabled:bg-slate-50"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">نوع القالب</label>
-                <select
-                  value={draft.templateType}
-                  onChange={(e) => setDraft({ ...draft, templateType: e.target.value as WhatsAppTemplateType })}
-                  disabled={!canEdit}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white disabled:bg-slate-50"
-                >
-                  {(Object.keys(WHATSAPP_TEMPLATE_TYPE_LABELS) as WhatsAppTemplateType[]).map((t) => (
-                    <option key={t} value={t}>
-                      {WHATSAPP_TEMPLATE_TYPE_LABELS[t]}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="اسم القالب">{(p) => <Input {...p} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} disabled={!canEdit} />}</Field>
+              <Field label="نوع القالب">
+                {(p) => (
+                  <Select {...p} value={draft.templateType} onChange={(e) => setDraft({ ...draft, templateType: e.target.value as WhatsAppTemplateType })} disabled={!canEdit}>
+                    {(Object.keys(WHATSAPP_TEMPLATE_TYPE_LABELS) as WhatsAppTemplateType[]).map((t) => (<option key={t} value={t}>{WHATSAPP_TEMPLATE_TYPE_LABELS[t]}</option>))}
+                  </Select>
+                )}
+              </Field>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">نص القالب</label>
-              <textarea
-                value={draft.body}
-                onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-                disabled={!canEdit}
-                rows={8}
-                className="w-full border border-slate-300 rounded-lg p-3 text-sm leading-6 disabled:bg-slate-50"
-              />
-              {canEdit && (
-                <div className="flex flex-wrap gap-1 mt-1.5">
-                  {TEMPLATE_PLACEHOLDERS.map((p) => (
-                    <button
-                      key={p.token}
-                      type="button"
-                      onClick={() => insertToken(p.token)}
-                      title={p.label}
-                      className="px-2 py-0.5 rounded-full border border-slate-300 text-[11px] text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      {p.token}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <p className="text-[11px] text-slate-500 mt-1">
-                لا تضع الرقم القومي أو رقم الهاتف أو بيانات طبية في القوالب؛ النظام لا يدرجها تلقائياً.
-              </p>
-            </div>
+            <Field label="نص القالب" hint="لا تضع الرقم القومي أو رقم الهاتف أو بيانات طبية في القوالب؛ النظام لا يدرجها تلقائياً.">
+              {(p) => <Textarea {...p} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} disabled={!canEdit} rows={8} className="leading-6" />}
+            </Field>
+            {canEdit && (
+              <div className="flex flex-wrap gap-1">
+                {TEMPLATE_PLACEHOLDERS.map((p) => (
+                  <button key={p.token} type="button" onClick={() => insertToken(p.token)} title={p.label} className="ui-focus cursor-pointer rounded-full border border-ui-border px-2 py-0.5 text-[11px] text-ui-text hover:bg-ui-surface-2">{p.token}</button>
+                ))}
+              </div>
+            )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">معاينة ببيانات تجريبية</label>
-              <pre className="whitespace-pre-wrap text-sm leading-6 bg-[#E7FFDB] border border-emerald-200 rounded-lg p-3 font-sans">
-                {renderTemplate(draft.body, SAMPLE_VARS)}
-              </pre>
+              <p className="mb-1 text-sm font-semibold text-ui-text">معاينة ببيانات تجريبية</p>
+              {/* a WhatsApp-style bubble: a light surface in both themes */}
+              <pre className="whitespace-pre-wrap rounded-ui-md border border-[#bfe6b3] bg-[#E7FFDB] p-3 font-sans text-sm leading-6 text-[#1c2b14]">{renderTemplate(draft.body, SAMPLE_VARS)}</pre>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={draft.isActive}
-                  disabled={!canEdit}
-                  onChange={(e) => setDraft({ ...draft, isActive: e.target.checked })}
-                />
+              <label className="flex items-center gap-2 text-sm text-ui-text">
+                <input type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={draft.isActive} disabled={!canEdit} onChange={(e) => setDraft({ ...draft, isActive: e.target.checked })} />
                 القالب مفعّل
               </label>
               {canEdit && (
                 <div className="flex gap-2">
-                  {selected && !selected.isSystem && (
-                    <button
-                      type="button"
-                      onClick={() => void remove()}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-200 text-red-600 text-sm cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" /> حذف
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void save()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#128C7E] hover:bg-[#0E6F64] text-white text-sm font-bold disabled:opacity-60 cursor-pointer"
-                  >
-                    <Save className="w-4 h-4" /> {saving ? 'جارٍ الحفظ...' : 'حفظ القالب'}
-                  </button>
+                  {selected && !selected.isSystem && <Button variant="danger" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => void remove()}>حذف</Button>}
+                  <Button loading={saving} icon={<Save className="size-4" aria-hidden="true" />} onClick={() => void save()}>{saving ? 'جارٍ الحفظ...' : 'حفظ القالب'}</Button>
                 </div>
               )}
             </div>
-            {selected?.updatedAt && (
-              <p className="text-[10px] text-slate-400">
-                آخر تعديل {formatDateTimeDMY(selected.updatedAt)}
-                {selected.updatedByName ? ` بواسطة ${selected.updatedByName}` : ''}
-              </p>
-            )}
-            {!canEdit && <p className="text-[11px] text-slate-500">عرض فقط: إدارة القوالب تحتاج صلاحية «إدارة قوالب رسائل واتساب».</p>}
+            {selected?.updatedAt && <p className="text-[10px] text-ui-muted">آخر تعديل {formatDateTimeDMY(selected.updatedAt)}{selected.updatedByName ? ` بواسطة ${selected.updatedByName}` : ''}</p>}
+            {!canEdit && <p className="text-[11px] text-ui-muted">عرض فقط: إدارة القوالب تحتاج صلاحية «إدارة قوالب رسائل واتساب».</p>}
           </>
         )}
-      </div>
+      </Card>
     </div>
   );
 }
