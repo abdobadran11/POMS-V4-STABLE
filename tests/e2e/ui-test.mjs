@@ -17,6 +17,8 @@ const check = (name, cond, detail = '') => {
   console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${!cond && detail ? `  -> ${JSON.stringify(detail).slice(0, 300)}` : ''}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// wait for the state a check is about to assert (polls the page; gives up after `ms` and lets the check report the failure) instead of sleeping a fixed time
+const until = async (page, expr, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await page.evaluate(expr)) return true; } catch { /* page still navigating */ } await sleep(150); } return false; };
 
 async function launch(port) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poms-ui-'));
@@ -70,7 +72,7 @@ try {
   check('employee login', (await emp.evaluate(login('emp_a', st.a))) === 200);
 
   await admin.go(BASE + '/#dashboard');
-  await sleep(2000);
+  await until(admin, `const t = document.body.innerText; return ['الطلبات', 'منجزة', 'متأخرة', 'عاجلة', 'متوسط المعالجة', 'التزكيات', 'غير مقروء'].every((k) => t.includes(k)) && document.querySelectorAll('.recharts-surface').length >= 2 && ['طلبات تحتاج تدخل المدير', 'أداء الموظفين والاتصال', 'السجل المباشر لتحركات المكتب', 'حالة النظام'].every((k) => t.includes(k));`);
   const dash = await admin.evaluate(`
     const text = document.body.innerText;
     return { kpis: ['الطلبات', 'منجزة', 'متأخرة', 'عاجلة', 'متوسط المعالجة', 'التزكيات', 'غير مقروء'].filter((t) => text.includes(t)).length,
@@ -86,7 +88,7 @@ try {
   await admin.shot(path.join(OUT, 'dashboard-desktop.png'));
 
   await emp.go(BASE + '/#messenger');
-  await sleep(1500);
+  await until(emp, `return document.body.innerText.includes('مخصصة للعمل')`);
   check('employees see the work-use / review notice', await emp.evaluate(`return document.body.innerText.includes('مخصصة للعمل')`));
   const unreadBefore = await admin.evaluate(`const b = document.querySelector('button[aria-label="الدردشة الداخلية"] span'); return b ? Number(b.textContent) : 0;`);
   await emp.evaluate(`
@@ -101,7 +103,7 @@ try {
     await new Promise((r) => setTimeout(r, 100));
     document.querySelector('button[aria-label="إرسال"]').click();
     return true;`);
-  await sleep(2000);
+  await until(admin, `const b = document.querySelector('button[aria-label="الدردشة الداخلية"] span'); return (b ? Number(b.textContent) : 0) > ${unreadBefore};`);
   const unreadAfter = await admin.evaluate(`const b = document.querySelector('button[aria-label="الدردشة الداخلية"] span'); return b ? Number(b.textContent) : 0;`);
   check('admin unread badge updates live (no page reload)', unreadAfter === unreadBefore + 1, { unreadBefore, unreadAfter });
   const opened = await admin.evaluate(`
@@ -113,7 +115,7 @@ try {
     return { text: bubble?.textContent, injectedImg: !!bubble?.querySelector('img'), xss: !!window.__xss };`);
   check('message received in the quick chat window', opened.text && opened.text.includes('<img'), opened);
   check('HTML in messages is shown as text (no XSS)', !opened.injectedImg && !opened.xss, opened);
-  await sleep(1500);
+  await until(emp, `return !!document.querySelector('[aria-label="تمت القراءة"]');`);
   check('sender sees the read receipt live', await emp.evaluate(`return !!document.querySelector('[aria-label="تمت القراءة"]');`));
   await admin.evaluate(`
     const ta = Array.from(document.querySelectorAll('textarea')).pop();
@@ -122,7 +124,7 @@ try {
     await new Promise((r) => setTimeout(r, 100));
     Array.from(document.querySelectorAll('button[aria-label="إرسال"]')).pop().click();
     return true;`);
-  await sleep(1500);
+  await until(emp, `return document.body.innerText.includes('تمام، شكراً');`);
   check('reply arrives in the other browser in real time', await emp.evaluate(`return document.body.innerText.includes('تمام، شكراً');`));
   await admin.shot(path.join(OUT, 'quick-chat.png'));
 
@@ -134,7 +136,7 @@ try {
   await admin.go(BASE + '/#requests');
   check('requests screen fits a phone screen', (await admin.evaluate(`return document.documentElement.scrollWidth - window.innerWidth;`)) <= 0);
   await admin.go(BASE + '/#dashboard');
-  await sleep(1500);
+  await until(admin, `return document.querySelectorAll('.recharts-surface').length >= 2;`);
   check('dashboard fits a phone screen (no horizontal scroll)', (await admin.evaluate(`return document.documentElement.scrollWidth - window.innerWidth;`)) <= 0);
   await admin.shot(path.join(OUT, 'dashboard-phone.png'));
 
