@@ -13,14 +13,14 @@ function useScrollLock(active: boolean) {
   }, [active]);
 }
 
-interface DialogBase { bare?: boolean; side?: 'start' | 'end'; open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; footer?: ReactNode; dismissOnBackdrop?: boolean; className?: string }
+interface DialogBase { bare?: boolean; side?: 'start' | 'end'; open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; footer?: ReactNode; dismissOnBackdrop?: boolean; className?: string; testId?: string }
 
 /**
  * Native <dialog> opened with showModal(): focus is trapped, Esc closes, the page behind is inert, and focus returns to the opener when it closes — with no extra code.
  * Controlled: the parent owns `open`. Esc and a click on the dim backdrop call onClose (set dismissOnBackdrop={false} for forms that must not lose input).
  * Put `data-autofocus` on the element that should receive focus first (default: the dialog's first focusable control).
  */
-function DialogShell({ open, onClose, title, description, children, footer, dismissOnBackdrop = true, className, variant, side = 'end', bare = false }: DialogBase & { variant: 'modal' | 'drawer' }) {
+function DialogShell({ open, onClose, title, description, children, footer, dismissOnBackdrop = true, className, testId, variant, side = 'end', bare = false }: DialogBase & { variant: 'modal' | 'drawer' }) {
   const ref = useRef<HTMLDialogElement>(null); const id = useId(); const opener = useRef<Element | null>(null);
   useScrollLock(open);
   useEffect(() => {
@@ -36,7 +36,7 @@ function DialogShell({ open, onClose, title, description, children, footer, dism
   // an unmount while open must not leave the page inert
   useEffect(() => () => { ref.current?.open && ref.current.close(); }, []);
   return (
-    <dialog ref={ref} aria-label={bare ? title : undefined} aria-labelledby={bare ? undefined : `${id}-t`} aria-describedby={description ? `${id}-d` : undefined}
+    <dialog ref={ref} data-testid={testId} aria-label={bare ? title : undefined} aria-labelledby={bare ? undefined : `${id}-t`} aria-describedby={description ? `${id}-d` : undefined}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onKeyDown={(e) => { if (ref.current) trapTab(e, ref.current); }}
       onMouseDown={(e) => { if (dismissOnBackdrop && e.target === ref.current) onClose(); }}

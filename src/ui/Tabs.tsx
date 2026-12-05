@@ -1,7 +1,7 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from './cn';
 
-export interface TabItem<T extends string> { id: T; label: string; badge?: ReactNode; disabled?: boolean }
+export interface TabItem<T extends string> { id: T; label: string; badge?: ReactNode; disabled?: boolean; testId?: string }
 
 /**
  * Accessible tab list (roving tabindex, arrow keys that follow the reading direction, Home/End). Panels: <TabPanel base={base} id=... active=...>.
@@ -24,7 +24,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, idBase, 
       {items.map((t) => {
         const selected = t.id === value;
         return (
-          <button key={t.id} id={`${base}-tab-${t.id}`} type="button" role="tab" aria-selected={selected} aria-controls={`${base}-panel-${t.id}`} tabIndex={selected ? 0 : -1} disabled={t.disabled} onClick={() => onChange(t.id)}
+          <button key={t.id} id={`${base}-tab-${t.id}`} type="button" role="tab" data-testid={t.testId} aria-selected={selected} aria-controls={`${base}-panel-${t.id}`} tabIndex={selected ? 0 : -1} disabled={t.disabled} onClick={() => onChange(t.id)}
             className={cn('ui-focus ui-motion -mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50', selected ? 'border-ui-brand text-ui-link' : 'border-transparent text-ui-muted hover:text-ui-text')}>
             {t.label}{t.badge}
           </button>

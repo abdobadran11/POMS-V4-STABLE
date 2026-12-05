@@ -1,6 +1,6 @@
 import { useTheme } from '../../context/ThemeContext';
 import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Drawer as UiDrawer, PageHeader, Tabs as UiTabs } from '../../ui';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import './c360.css';
@@ -12,22 +12,21 @@ export function Shell({ title, actions, children }: { title: string; actions?: R
   const { dark } = useTheme(); // the single system toggle lives in the top bar (ErpShell); sections do not repeat it
   return (
     <div className="c3" dir="rtl" data-theme={dark ? 'dark' : 'light'}>
-      <div className="c3-bar"><h1 className="c3-h">{title}</h1><span style={{ flex: 1 }} />{actions}</div>
+      <PageHeader title={title} actions={actions} />
       {children}
     </div>
   );
 }
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (v: T) => void }) {
-  return <div className="c3-tabs" role="tablist">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={value === k} className="c3-tab" data-testid={`tab-${k}`} onClick={() => onChange(k)}>{l}</button>)}</div>;
+export function Tabs<T extends string>({ tabs, value, onChange, label = 'الأقسام' }: { tabs: [T, string][]; value: T; onChange: (v: T) => void; label?: string }) {
+  return <UiTabs<T> label={label} items={tabs.map(([k, l]) => ({ id: k, label: l, testId: `tab-${k}` }))} value={value} onChange={onChange} className="mb-3" />;
 }
+/** Side panel: the shared src/ui Drawer (native <dialog>: focus trap, Escape, named), with the c3 look inside. */
 export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const { dark } = useTheme();
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
   return (
-    <div className="c3" dir="rtl" data-theme={dark ? 'dark' : 'light'} style={{ padding: 0, background: 'transparent' }}>
-      <div className="c3-drawer-bg" onClick={onClose} />
-      <aside className="c3-drawer" role="dialog" aria-label={title} data-testid="drawer"><div className="c3-bar"><h2 className="c3-h">{title}</h2><span style={{ flex: 1 }} /><button type="button" className="c3-btn" aria-label="إغلاق" onClick={onClose}><X size={14} /></button></div>{children}</aside>
-    </div>
+    <UiDrawer open onClose={onClose} title={title} testId="drawer" className="w-[min(100%,34rem)]">
+      <div className="c3" dir="rtl" data-theme={dark ? 'dark' : 'light'} style={{ padding: 0, background: 'transparent' }}>{children}</div>
+    </UiDrawer>
   );
 }
 export function useLoad<T>(path: string | null, deps: unknown[] = []) {

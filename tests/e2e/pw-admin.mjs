@@ -27,6 +27,7 @@ try {
   await mk('wa_view', 'موظف واتساب مشاهدة', ['whatsapp.view', 'whatsapp.open']); await mk('wa_none', 'موظف بلا واتساب', ['citizens.view']);
   const target = await mk('adm_target', TN, ['citizens.view']); await mk('adm_basic', 'موظف أساسي', ['citizens.view', 'requests.view']);
   await db.query(`DELETE FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة%'`);
+  for (const o of await sql(`SELECT id FROM dir_orgs WHERE name LIKE 'جهة اختبار الدليل%' OR name = 'مستشفى اختبار الدليل'`)) await call('DELETE', `/api/dir/orgs/${o.id}`, undefined, T);   // leftovers of an interrupted run
 
   // ------------------------------------------------------------------ WhatsApp groups (manager)
   { const { ctx, page } = await pageFor(boss); await open(page, 'whatsapp');
