@@ -22,7 +22,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
 import { fetchAllRows, useServerList } from '../../lib/serverList';
 import { AuditLogCard } from './AuditLogCard';
-import { ConfirmDialog } from '../../ui';
+import { Button, ConfirmDialog, Field, Input, Select } from '../../ui';
 import {
   BackupRecord,
   Citizen,
@@ -393,35 +393,19 @@ export function SettingsView({
 
         <form onSubmit={handleCreateSecretariat} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
-            <label className="block text-xs font-semibold text-ui-text mb-1">اسم الأمانة / القسم *</label>
-            <input
-              type="text"
-              required
-              value={secName}
-              onChange={(e) => setSecName(e.target.value)}
-              placeholder="مثال: أمانة شؤون المواطنين"
-              className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
-            />
+            <Field label="اسم الأمانة / القسم" required>
+              {(p) => <Input {...p} type="text" value={secName} onChange={(e) => setSecName(e.target.value)} placeholder="مثال: أمانة شؤون المواطنين" required />}
+            </Field>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-ui-text mb-1">الكود المختصر</label>
-            <input
-              type="text"
-              dir="ltr"
-              value={secCode}
-              onChange={(e) => setSecCode(e.target.value)}
-              placeholder="SEC-02"
-              className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs font-mono-num text-left"
-            />
+            <Field label="الكود المختصر">
+              {(p) => <Input {...p} type="text" dir="ltr" value={secCode} onChange={(e) => setSecCode(e.target.value)} placeholder="SEC-02" className="font-mono-num text-left" />}
+            </Field>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-ui-text mb-1">رئيس الأمانة</label>
-            <select
-              value={secLeaderUid}
-              onChange={(e) => setSecLeaderUid(e.target.value)}
-              className="w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3 py-2 text-xs"
-            >
-              <option value="">-- غير محدد --</option>
+            <Field label="رئيس الأمانة">
+              {(p) => <Select {...p} value={secLeaderUid} onChange={(e) => setSecLeaderUid(e.target.value)}>
+                <option value="">-- غير محدد --</option>
               {employees
                 .filter((emp) => emp.status === 'active')
                 .map((emp) => (
@@ -429,16 +413,10 @@ export function SettingsView({
                     {emp.fullName}
                   </option>
                 ))}
-            </select>
+              </Select>}
+            </Field>
           </div>
-          <button
-            type="submit"
-            disabled={creatingSec}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-semibold hover:bg-ui-brand-hover cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{creatingSec ? 'جارٍ الإضافة...' : 'إضافة أمانة'}</span>
-          </button>
+          <Button type="submit" size="sm" disabled={creatingSec} icon={<Plus className="w-4 h-4" />}>{creatingSec ? 'جارٍ الإضافة...' : 'إضافة أمانة'}</Button>
         </form>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -599,113 +577,59 @@ export function SettingsView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-ui-text mb-1">اسم المكتب *</label>
-              <input
-                type="text"
-                required
-                value={officeName}
-                onChange={(e) => setOfficeName(e.target.value)}
-                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
-              />
+              <Field label="اسم المكتب" required>
+                {(p) => <Input {...p} type="text" value={officeName} onChange={(e) => setOfficeName(e.target.value)} required />}
+              </Field>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-ui-text mb-1">اسم / لقب النائب *</label>
-              <input
-                type="text"
-                required
-                value={deputyName}
-                onChange={(e) => setDeputyName(e.target.value)}
-                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
-              />
+              <Field label="اسم / لقب النائب" required>
+                {(p) => <Input {...p} type="text" value={deputyName} onChange={(e) => setDeputyName(e.target.value)} required />}
+              </Field>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-ui-text mb-1">المحافظة *</label>
-              <input
-                type="text"
-                required
-                value={governorate}
-                onChange={(e) => setGovernorate(e.target.value)}
-                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
-              />
+              <Field label="المحافظة" required>
+                {(p) => <Input {...p} type="text" value={governorate} onChange={(e) => setGovernorate(e.target.value)} required />}
+              </Field>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-ui-text mb-1">هاتف المكتب</label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs font-mono-num"
-              />
+              <Field label="هاتف المكتب">
+                {(p) => <Input {...p} type="text" value={phone} onChange={(e) => setPhone(e.target.value)} className="font-mono-num" />}
+              </Field>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-ui-text mb-1">البريد الإلكتروني</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
-              />
+              <Field label="البريد الإلكتروني">
+                {(p) => <Input {...p} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+              </Field>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-ui-text mb-1">عنوان المقر</label>
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
-              />
+              <Field label="عنوان المقر">
+                {(p) => <Input {...p} type="text" value={address} onChange={(e) => setAddress(e.target.value)} />}
+              </Field>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-ui-text mb-1">تذييل المراسلات الافتراضي</label>
-              <input
-                type="text"
-                value={defaultFooter}
-                onChange={(e) => setDefaultFooter(e.target.value)}
-                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
-              />
+              <Field label="تذييل المراسلات الافتراضي">
+                {(p) => <Input {...p} type="text" value={defaultFooter} onChange={(e) => setDefaultFooter(e.target.value)} />}
+              </Field>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-ui-text mb-1">جدولة النسخ الاحتياطي</label>
-              <select
-                value={backupSchedule}
-                onChange={(e) => setBackupSchedule(e.target.value as 'daily' | 'weekly' | 'manual')}
-                className="w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3 py-2 text-xs"
-              >
-                <option value="daily">نسخ يومي تلقائي</option>
+              <Field label="جدولة النسخ الاحتياطي">
+                {(p) => <Select {...p} value={backupSchedule} onChange={(e) => setBackupSchedule(e.target.value as 'daily' | 'weekly' | 'manual')}>
+                  <option value="daily">نسخ يومي تلقائي</option>
                 <option value="weekly">نسخ أسبوعي تلقائي</option>
                 <option value="manual">يدوي فقط</option>
-              </select>
+                </Select>}
+              </Field>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-ui-text mb-1">مدة الاحتفاظ بالنسخ (أيام)</label>
-              <input
-                type="number"
-                min={7}
-                max={365}
-                value={backupRetentionDays}
-                onChange={(e) => setBackupRetentionDays(Number(e.target.value) || 30)}
-                className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs font-mono-num"
-              />
+              <Field label="مدة الاحتفاظ بالنسخ (أيام)">
+                {(p) => <Input {...p} type="number" min={7} max={365} value={backupRetentionDays} onChange={(e) => setBackupRetentionDays(Number(e.target.value) || 30)} className="font-mono-num" />}
+              </Field>
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-4 border-t border-ui-border">
-            <button
-              type="button"
-              onClick={() => void handleExportBackup()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-ui-sm border border-[#C5A253] bg-[#C5A253]/10 text-ui-link text-xs font-semibold cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              <span>نسخة احتياطية (JSON)</span>
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-semibold cursor-pointer"
-            >
-              <Save className="w-4 h-4" />
-              <span>{saving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</span>
-            </button>
+            <Button variant="accent" size="sm" onClick={() => void handleExportBackup()} icon={<Download className="w-4 h-4" />}>نسخة احتياطية (JSON)</Button>
+            <Button type="submit" size="sm" disabled={saving} loading={false} icon={<Save className="w-4 h-4" />}>{saving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</Button>
           </div>
         </form>
 

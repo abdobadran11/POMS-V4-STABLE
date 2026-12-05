@@ -63,6 +63,10 @@ export interface DataTableProps<T> {
   bulkActions?: ReactNode;
   /** Enter on a focused row (rows are reachable with the arrow keys). */
   onRowActivate?: (row: T) => void;
+  /** Click on a row (clicks that land on a button, link or field inside the row are theirs and do not open it). */
+  onRowClick?: (row: T) => void;
+  /** `data-testid` of every body row. */
+  rowTestId?: string;
   rowClassName?: (row: T) => string | undefined;
   loading?: boolean;
   empty?: ReactNode;
@@ -79,7 +83,7 @@ export interface DataTableProps<T> {
  * One table for every list: search/filters stay in the screen (they decide `rows`), the table adds sorting, paging (so thousands of records never render at once),
  * row selection that survives page changes, keyboard navigation (↑ ↓ Home End, Enter, Space) and the ARIA a screen reader needs (caption, aria-sort, row counts).
  */
-export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 50, 100, 200], defaultPageSize = 50, resetKey, selectable = false, selected, onSelectedChange, selectionLabel, bulkActions, onRowActivate, rowClassName, loading = false, empty, className, testId, remote }: DataTableProps<T>) {
+export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 50, 100, 200], defaultPageSize = 50, resetKey, selectable = false, selected, onSelectedChange, selectionLabel, bulkActions, onRowActivate, onRowClick, rowTestId, rowClassName, loading = false, empty, className, testId, remote }: DataTableProps<T>) {
   const [pageL, setPageL] = useState(1); const [pageSizeL, setPageSizeL] = useState(() => readSize(pageSizes, defaultPageSize));
   const [sortL, setSortL] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null); const [focusRow, setFocusRow] = useState(0);
   const page = remote ? remote.page : pageL; const pageSize = remote ? remote.pageSize : pageSizeL; const sort = remote ? remote.sort : sortL;
@@ -149,8 +153,8 @@ export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 
             {visible.map((row, i) => {
               const k = keys[i]; const on = sel.has(k);
               return (
-                <tr key={k} data-row={i} aria-rowindex={first + i + 2} aria-selected={selectable ? on : undefined} tabIndex={i === Math.min(focusRow, visible.length - 1) ? 0 : -1} onFocus={(e) => { if (e.target === e.currentTarget) setFocusRow(i); }}
-                  className={cn('ui-focus transition-colors hover:bg-ui-surface-2 focus-visible:bg-ui-surface-2', on && 'bg-ui-brand-soft', rowClassName?.(row))}>
+                <tr key={k} data-row={i} data-testid={rowTestId} onClick={onRowClick ? (e) => { if ((e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return; onRowClick(row); } : undefined} aria-rowindex={first + i + 2} aria-selected={selectable ? on : undefined} tabIndex={i === Math.min(focusRow, visible.length - 1) ? 0 : -1} onFocus={(e) => { if (e.target === e.currentTarget) setFocusRow(i); }}
+                  className={cn('ui-focus transition-colors hover:bg-ui-surface-2 focus-visible:bg-ui-surface-2', onRowClick && 'cursor-pointer', on && 'bg-ui-brand-soft', rowClassName?.(row))}>
                   {selectable && <td className="px-4 py-3"><input type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={on} onChange={() => toggle(k)} aria-label={selectionLabel?.(row) ?? 'تحديد الصف'} /></td>}
                   {columns.map((c) => <td key={c.id} className={cn('px-4 py-3', c.className)}>{c.cell(row, first + i)}</td>)}
                 </tr>

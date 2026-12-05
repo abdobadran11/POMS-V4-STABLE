@@ -1,4 +1,4 @@
-import { Button, Input, Select } from '../../ui';
+import { Button, DataTable, Input, Select } from '../../ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { makeQrDataUrl } from '../../utils/qr';
 import { Activity, AlertTriangle, CheckCircle2, Cpu, Database, Download, FileArchive, Globe, HardDrive, MemoryStick, Network, RefreshCw, ServerCog, ShieldCheck, Users, XCircle } from 'lucide-react';
@@ -93,17 +93,38 @@ function DevicesTab() {
         <Button variant="secondary" size="sm" onClick={() => void act('/api/system/sessions/terminate-remote', 'أُنهيت كل الجلسات البعيدة')}>إنهاء كل الجلسات البعيدة</Button></div>
         <div className="c3-muted">الجهاز يُعرَّف برمز عشوائي في المتصفح وليس بعنوان IP. الدخول من الخارج لا يعمل إلا من جهاز معتمد. الجهاز الجديد يرسل تنبيهاً للمدير.</div>
         {data.devices.length === 0 ? <div className="c3-muted" style={{ padding: 12 }}>لا توجد أجهزة مسجلة بعد.</div> : (
-          <div style={{ overflowX: 'auto' }}><table className="c3-table"><thead><tr><th>الجهاز</th><th>المستخدم</th><th>النوع</th><th>الاتصال</th><th>أول اتصال</th><th>آخر اتصال</th><th>الجلسات</th><th>الاعتماد</th><th /></tr></thead>
-            <tbody>{data.devices.map((d) => (
-              <tr key={d.id} data-testid="device-row"><td>{d.name}</td><td>{d.fullName}</td><td>{KIND[d.kind]}</td><td>{d.via === 'remote' ? 'عن بُعد' : 'محلي'}</td><td>{dt(d.firstSeen)}</td><td>{dtt(d.lastSeen)}</td><td>{d.activeSessions}</td>
-                <td><span className={`c3-chip ${d.revokedAt ? 'bad' : d.approved ? 'ok' : 'warn'}`}>{d.revokedAt ? 'ملغى' : d.approved ? 'معتمد' : 'ينتظر الاعتماد'}</span></td>
-                <td>{(!d.approved || d.revokedAt) && <Button variant="primary" size="sm" onClick={() => void act(`/api/system/devices/${d.id}/approve`, 'تم اعتماد الجهاز')}>اعتماد</Button>} {d.approved && !d.revokedAt && <Button variant="secondary" size="sm" onClick={() => void act(`/api/system/devices/${d.id}/revoke`, 'أُلغي اعتماد الجهاز وأُنهيت جلساته')}>إلغاء الاعتماد</Button>}</td></tr>))}</tbody></table></div>)}
+          <DataTable<(typeof data.devices)[number]> testId="sys-devices-table" rowTestId="device-row" caption="الأجهزة المتصلة" rows={data.devices} rowKey={(d) => d.id} columns={[
+            { id: 'name', header: 'الجهاز', cell: (d) => d.name },
+            { id: 'user', header: 'المستخدم', cell: (d) => d.fullName },
+            { id: 'kind', header: 'النوع', cell: (d) => KIND[d.kind] },
+            { id: 'via', header: 'الاتصال', cell: (d) => (d.via === 'remote' ? 'عن بُعد' : 'محلي') },
+            { id: 'first', header: 'أول اتصال', cell: (d) => dt(d.firstSeen) },
+            { id: 'last', header: 'آخر اتصال', cell: (d) => dtt(d.lastSeen) },
+            { id: 'sessions', header: 'الجلسات', cell: (d) => d.activeSessions },
+            { id: 'state', header: 'الاعتماد', cell: (d) => <span className={`c3-chip ${d.revokedAt ? 'bad' : d.approved ? 'ok' : 'warn'}`}>{d.revokedAt ? 'ملغى' : d.approved ? 'معتمد' : 'ينتظر الاعتماد'}</span> },
+            { id: 'act', header: <span className="sr-only">إجراء</span>, label: 'إجراء', cell: (d) => <>{(!d.approved || d.revokedAt) && <Button variant="primary" size="sm" onClick={() => void act(`/api/system/devices/${d.id}/approve`, 'تم اعتماد الجهاز')}>اعتماد</Button>} {d.approved && !d.revokedAt && <Button variant="secondary" size="sm" onClick={() => void act(`/api/system/devices/${d.id}/revoke`, 'أُلغي اعتماد الجهاز وأُنهيت جلساته')}>إلغاء الاعتماد</Button>}</> },
+          ]} />)}
       </div>
       <div className="c3-card" style={{ marginTop: 12 }}><b>الجلسات الحالية</b>
-        {data.sessions.length === 0 ? <div className="c3-muted" style={{ padding: 12 }}>لا توجد جلسات نشطة.</div> : <div style={{ overflowX: 'auto' }}><table className="c3-table"><thead><tr><th>المستخدم</th><th>الجهاز</th><th>الاتصال</th><th>2FA</th><th>العنوان</th><th>آخر نشاط</th><th /></tr></thead><tbody>{data.sessions.map((s) => <tr key={s.id}><td>{s.fullName}</td><td>{s.deviceName}</td><td>{s.via === 'remote' ? 'عن بُعد' : 'محلي'}</td><td>{s.totp ? '✓' : '—'}</td><td dir="ltr">{s.ip}</td><td>{dtt(s.lastActiveAt)}</td><td><Button variant="secondary" size="sm" onClick={() => void act(`/api/system/sessions/${s.id}/terminate`, 'أُنهيت الجلسة')}>إنهاء</Button></td></tr>)}</tbody></table></div>}
+        {data.sessions.length === 0 ? <div className="c3-muted" style={{ padding: 12 }}>لا توجد جلسات نشطة.</div> : <DataTable<(typeof data.sessions)[number]> testId="sys-sessions-table" caption="الجلسات الحالية" rows={data.sessions} rowKey={(x) => x.id} columns={[
+          { id: 'user', header: 'المستخدم', cell: (x) => x.fullName },
+          { id: 'device', header: 'الجهاز', cell: (x) => x.deviceName },
+          { id: 'via', header: 'الاتصال', cell: (x) => (x.via === 'remote' ? 'عن بُعد' : 'محلي') },
+          { id: 'totp', header: '2FA', cell: (x) => (x.totp ? '✓' : '—') },
+          { id: 'ip', header: 'العنوان', cell: (x) => <span dir="ltr">{x.ip}</span> },
+          { id: 'active', header: 'آخر نشاط', cell: (x) => dtt(x.lastActiveAt) },
+          { id: 'act', header: <span className="sr-only">إجراء</span>, label: 'إجراء', cell: (x) => <Button variant="secondary" size="sm" onClick={() => void act(`/api/system/sessions/${x.id}/terminate`, 'أُنهيت الجلسة')}>إنهاء</Button> },
+        ]} />}
       </div>
       <div className="c3-card" style={{ marginTop: 12 }}><div className="c3-bar"><b>سجل الدخول</b><span style={{ flex: 1 }} /><label><input type="checkbox" checked={failedOnly} onChange={(e) => setFailedOnly(e.target.checked)} /> المحاولات الفاشلة فقط</label></div>
-        {rows.length === 0 ? <div className="c3-muted" style={{ padding: 12 }}>{failedOnly ? 'لا توجد محاولات فاشلة.' : 'لا توجد سجلات.'}</div> : <div style={{ overflowX: 'auto' }}><table className="c3-table"><thead><tr><th>الوقت</th><th>المستخدم</th><th>النتيجة</th><th>الاتصال</th><th>الجهاز</th><th>العنوان</th></tr></thead><tbody>{rows.slice(0, 80).map((r) => <tr key={r.id}><td>{dtt(r.at)}</td><td>{r.username}</td><td><span className={`c3-chip ${r.result === 'ok' ? 'ok' : 'warn'}`}>{RESULT_AR[r.result] ?? r.result}</span></td><td>{r.via === 'remote' ? 'عن بُعد' : 'محلي'}</td><td>{r.deviceName ?? '—'}</td><td dir="ltr">{r.ip}</td></tr>)}</tbody></table></div>}
+        {rows.length === 0 ? <div className="c3-muted" style={{ padding: 12 }}>{failedOnly ? 'لا توجد محاولات فاشلة.' : 'لا توجد سجلات.'}</div> : <DataTable<(typeof rows)[number]> testId="sys-login-log" caption="سجل الدخول" rows={rows} rowKey={(r) => String(r.id)} pageSizes={[25, 50, 100]} defaultPageSize={25} resetKey={failedOnly} columns={[
+          { id: 'at', header: 'الوقت', cell: (r) => dtt(r.at) },
+          { id: 'user', header: 'المستخدم', cell: (r) => r.username },
+          { id: 'result', header: 'النتيجة', cell: (r) => <span className={`c3-chip ${r.result === 'ok' ? 'ok' : 'warn'}`}>{RESULT_AR[r.result] ?? r.result}</span> },
+          { id: 'via', header: 'الاتصال', cell: (r) => (r.via === 'remote' ? 'عن بُعد' : 'محلي') },
+          { id: 'device', header: 'الجهاز', cell: (r) => r.deviceName ?? '—' },
+          { id: 'ip', header: 'العنوان', cell: (r) => <span dir="ltr">{r.ip}</span> },
+        ]} />}
       </div>
     </div>
   );
@@ -189,7 +210,14 @@ export function UpdatesTab() {
         <div className="c3-muted">تُرفض أي حزمة غير موقّعة بالمفتاح المعتمد أو معدّلة أو أقدم من الحالية أو غير متوافقة.</div></div>
       <div className="c3-card" style={{ marginTop: 12 }}><b>إعدادات التحديث</b>
         <UpdSettings data={data} isSuper={isSuper} token={token} setToken={setToken} reload={reload} /></div>
-      <div className="c3-card" style={{ marginTop: 12 }}><b>سجل التحديثات</b>{data.log.length === 0 ? <div className="c3-muted" style={{ padding: 8 }}>لا توجد تحديثات سابقة.</div> : <div style={{ overflowX: 'auto' }}><table className="c3-table"><thead><tr><th>الوقت</th><th>من</th><th>إلى</th><th>النتيجة</th><th>المصدر</th><th>التفاصيل</th></tr></thead><tbody>{data.log.map((l) => <tr key={l.id}><td>{dtt(l.at)}</td><td dir="ltr">{l.from}</td><td dir="ltr">{l.to}</td><td><span className={`c3-chip ${l.result === 'success' ? 'ok' : l.result === 'started' ? '' : 'warn'}`}>{UPD_AR[l.result] ?? l.result}</span></td><td>{l.source}</td><td>{l.detail}</td></tr>)}</tbody></table></div>}</div>
+      <div className="c3-card" style={{ marginTop: 12 }}><b>سجل التحديثات</b>{data.log.length === 0 ? <div className="c3-muted" style={{ padding: 8 }}>لا توجد تحديثات سابقة.</div> : <DataTable<(typeof data.log)[number]> testId="upd-log" caption="سجل التحديثات" rows={data.log} rowKey={(l) => String(l.id)} pageSizes={[25, 50, 100]} defaultPageSize={25} columns={[
+          { id: 'at', header: 'الوقت', cell: (l) => dtt(l.at) },
+          { id: 'from', header: 'من', cell: (l) => <span dir="ltr">{l.from}</span> },
+          { id: 'to', header: 'إلى', cell: (l) => <span dir="ltr">{l.to}</span> },
+          { id: 'result', header: 'النتيجة', cell: (l) => <span className={`c3-chip ${l.result === 'success' ? 'ok' : l.result === 'started' ? '' : 'warn'}`}>{UPD_AR[l.result] ?? l.result}</span> },
+          { id: 'source', header: 'المصدر', cell: (l) => l.source },
+          { id: 'detail', header: 'التفاصيل', cell: (l) => l.detail },
+        ]} />}</div>
     </div>
   );
 }

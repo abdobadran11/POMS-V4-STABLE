@@ -108,11 +108,11 @@ try {
     await search.fill('جهة اختبار الدليل 17'); await page.waitForFunction(() => document.querySelectorAll('[data-testid=dir-table] tbody tr').length === 1, null, { timeout: 15000 }).catch(() => undefined);
     check('directory: the search box narrows the list to the matching organisation', (await rows().count()) === 1 && (await rows().first().innerText()).includes('اختبار الدليل 17'));
     await search.fill(''); await page.waitForFunction(() => document.querySelectorAll('[data-testid=dir-table] tbody tr').length > 20, null, { timeout: 15000 });
-    await page.getByLabel('عدد الصفوف في الصفحة').selectOption('25'); await page.waitForFunction(() => document.querySelectorAll('[data-testid=dir-table] tbody tr').length === 25, null, { timeout: 15000 }).catch(() => undefined);
+    await page.getByLabel('صفوف في الصفحة').selectOption('25'); await page.waitForFunction(() => document.querySelectorAll('[data-testid=dir-table] tbody tr').length === 25, null, { timeout: 15000 }).catch(() => undefined);
     check('directory: the page-size choice changes the rows on screen (25)', (await rows().count()) === 25, await rows().count());
-    const firstRow = await rows().first().innerText(); await page.getByRole('button', { name: 'التالي' }).click(); await page.waitForFunction((t) => document.querySelector('[data-testid=dir-table] tbody tr')?.innerText !== t, firstRow, { timeout: 15000 });
-    check('directory: next page shows other organisations and the range text follows', /26/.test(await page.getByTestId('dir-pager').innerText()));
-    await page.getByRole('button', { name: 'السابق' }).click(); await nap(600);
+    const firstRow = await rows().first().innerText(); await page.getByRole('button', { name: 'الصفحة التالية' }).click(); await page.waitForFunction((t) => document.querySelector('[data-testid=dir-table] tbody tr')?.innerText !== t, firstRow, { timeout: 15000 });
+    check('directory: next page shows other organisations and the range text follows', /26/.test(await page.getByTestId('dir-table').innerText()));
+    await page.getByRole('button', { name: 'الصفحة السابقة' }).click(); await nap(600);
     await page.getByRole('button', { name: 'عرض شبكي' }).click(); await nap(500); check('directory: the grid view shows the same organisations as cards', (await page.locator('[role=button][tabindex="0"]').count()) >= 10 && (await page.getByTestId('dir-table').count()) === 0);
     await page.getByRole('button', { name: 'عرض قائمة' }).click(); await nap(500);
     await search.fill('جهة اختبار الدليل 1'); await page.waitForFunction(() => document.querySelectorAll('[data-testid=dir-table] tbody tr').length >= 1, null, { timeout: 15000 }); await nap(500);
