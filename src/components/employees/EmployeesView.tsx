@@ -424,6 +424,29 @@ export function EmployeesView({
     },
   ];
 
+  const performanceColumns: Column<(typeof performanceRows)[number]>[] = [
+    { id: 'name', header: 'الموظف والمسمى الوظيفي', label: 'الموظف', sort: (x, y) => x.emp.fullName.localeCompare(y.emp.fullName, 'ar'), cell: (row) => (<><p className="font-bold text-ui-text">{row.emp.fullName}</p><p className="text-[11px] text-ui-link font-semibold">{row.emp.jobTitle}</p></>) },
+    { id: 'hours', header: 'ساعات التواجد بالنظام', sort: (x, y) => (x.emp.activeSeconds || 0) - (y.emp.activeSeconds || 0), cell: (row) => <span className="font-mono-num font-bold text-ui-link">{formatActiveHours(row.emp.activeSeconds)}</span> },
+    { id: 'received', header: 'الطلبات المسجلة/المسندة', sort: (x, y) => x.received - y.received, cell: (row) => <span className="font-mono-num">{row.received}</span> },
+    { id: 'completed', header: 'المكتملة', sort: (x, y) => x.completed - y.completed, cell: (row) => <span className="font-mono-num font-bold text-ui-success">{row.completed}</span> },
+    { id: 'rate', header: 'نسبة الإنجاز', sort: (x, y) => x.completionRate - y.completionRate, cell: (row) => <span className="font-mono-num font-bold text-ui-link">{row.completionRate}%</span> },
+    { id: 'avg', header: 'متوسط الزمن (يوم)', cell: (row) => <span className="font-mono-num">{row.avgDays}</span> },
+    { id: 'letters', header: 'الخطابات المحررة', sort: (x, y) => (x.emp.lettersCreatedCount || 0) - (y.emp.lettersCreatedCount || 0), cell: (row) => <span className="font-mono-num">{row.emp.lettersCreatedCount || 0}</span> },
+    { id: 'followups', header: 'المتابعة', sort: (x, y) => x.followups - y.followups, cell: (row) => <span className="font-mono-num">{row.followups}</span> },
+    { id: 'prints', header: 'الطباعة', sort: (x, y) => x.prints - y.prints, cell: (row) => <span className="font-mono-num">{row.prints}</span> },
+  ];
+
+  const sessionColumns: Column<UserSession>[] = [
+    { id: 'employee', header: 'الموظف', cell: (s) => { const owner = employeeNameByUid.get(s.employeeUid); return (<><p className="font-bold text-ui-text">{owner?.fullName || s.employeeUid}</p>{owner && <p className="text-[11px] font-mono-num text-ui-muted">@{owner.username}</p>}</>); } },
+    { id: 'device', header: 'الجهاز / المتصفح', cell: (s) => (<><span className="font-semibold text-ui-text">{s.deviceName}</span>{s.id === currentSessionId && <span className="mr-2 px-1.5 py-0.5 rounded bg-ui-success-soft text-ui-success text-[10px] font-bold">جلستك الحالية</span>}</>) },
+    { id: 'ip', header: 'عنوان IP', cell: (s) => <span className="font-mono-num text-ui-muted" dir="ltr">{s.ipAddress || '—'}</span> },
+    { id: 'start', header: 'بداية الجلسة', cell: (s) => <span className="font-mono-num text-ui-muted">{formatDateTimeDMY(s.createdAt)}</span> },
+    { id: 'end', header: 'تنتهي في', cell: (s) => <span className="font-mono-num text-ui-muted">{formatDateTimeDMY(s.expiresAt)}</span> },
+    { id: 'status', header: 'الحالة', cell: (s) => <StatusTag status={s.isRevoked ? 'معطل' : 'نشط'} /> },
+    { id: 'action', header: 'إجراء', cell: (s) => (!s.isRevoked ? <Button variant="secondary" size="sm" className="border-ui-danger bg-ui-danger-soft text-ui-danger" onClick={() => void handleRevokeSession(s.id)}>إنهاء الجلسة</Button> : null) },
+  ];
+
+
   return (
     <div className="space-y-6">
       <div className="bg-ui-surface border border-ui-border rounded-ui-md p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -547,126 +570,34 @@ export function EmployeesView({
             </div>
           </div>
 
-          <div className="bg-ui-surface border border-ui-border rounded-ui-md overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-right border-collapse">
-                <thead>
-                  <tr className="bg-ui-surface-2 border-b border-ui-border text-xs font-bold text-ui-muted">
-                    <th className="py-3 px-4">الموظف والمسمى الوظيفي</th>
-                    <th className="py-3 px-4">ساعات التواجد بالنظام</th>
-                    <th className="py-3 px-4">الطلبات المسجلة/المسندة</th>
-                    <th className="py-3 px-4">المكتملة</th>
-                    <th className="py-3 px-4">نسبة الإنجاز</th>
-                    <th className="py-3 px-4">متوسط الزمن (يوم)</th>
-                    <th className="py-3 px-4">الخطابات المحررة</th>
-                    <th className="py-3 px-4">المتابعة</th>
-                    <th className="py-3 px-4">الطباعة</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ui-border text-xs font-mono-num">
-                  {performanceRows.map((row) => (
-                    <tr key={row.emp.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-sans">
-                        <p className="font-bold text-ui-text">{row.emp.fullName}</p>
-                        <p className="text-[11px] text-ui-link font-semibold">{row.emp.jobTitle}</p>
-                      </td>
-                      <td className="py-3 px-4 font-bold text-ui-link">{formatActiveHours(row.emp.activeSeconds)}</td>
-                      <td className="py-3 px-4">{row.received}</td>
-                      <td className="py-3 px-4 text-ui-success font-bold">{row.completed}</td>
-                      <td className="py-3 px-4 font-bold text-ui-link">{row.completionRate}%</td>
-                      <td className="py-3 px-4">{row.avgDays}</td>
-                      <td className="py-3 px-4">{row.emp.lettersCreatedCount || 0}</td>
-                      <td className="py-3 px-4">{row.followups}</td>
-                      <td className="py-3 px-4">{row.prints}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <DataTable<(typeof performanceRows)[number]>
+            testId="performance-table"
+            caption="تقييم أداء ونشاط الموظفين"
+            rows={performanceRows}
+            columns={performanceColumns}
+            rowKey={(r) => r.emp.id}
+            pageSizes={[25, 50, 100, 200]}
+            resetKey={`${dateFrom}|${dateTo}`}
+          />
         </div>
       ) : (
-        <div className="bg-ui-surface border border-ui-border rounded-ui-md overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-ui-border flex items-center justify-between gap-2">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold text-ui-link">
               <Laptop className="w-4 h-4" />
               <span>الجلسات والأجهزة النشطة ({sessions.length})</span>
             </div>
-            <button
-              type="button"
-              disabled={loadingSessions}
-              onClick={() => void loadSessions()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-ui-sm border border-ui-border-strong text-xs font-semibold text-ui-text hover:bg-ui-surface-2 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingSessions ? 'animate-spin' : ''}`} />
-              <span>تحديث</span>
-            </button>
+            <Button variant="secondary" size="sm" disabled={loadingSessions} onClick={() => void loadSessions()} icon={<RefreshCw className={`w-3.5 h-3.5 ${loadingSessions ? 'animate-spin' : ''}`} />}>تحديث</Button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-ui-surface-2 border-b border-ui-border text-xs font-bold text-ui-muted">
-                  <th className="py-3 px-4">الموظف</th>
-                  <th className="py-3 px-4">الجهاز / المتصفح</th>
-                  <th className="py-3 px-4">عنوان IP</th>
-                  <th className="py-3 px-4">بداية الجلسة</th>
-                  <th className="py-3 px-4">تنتهي في</th>
-                  <th className="py-3 px-4">الحالة</th>
-                  <th className="py-3 px-4">إجراء</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ui-border text-xs">
-                {sessions.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-ui-muted">
-                      {loadingSessions ? 'جارٍ تحميل الجلسات...' : 'لا توجد جلسات مسجلة.'}
-                    </td>
-                  </tr>
-                ) : (
-                  sessions.map((s) => {
-                    const owner = employeeNameByUid.get(s.employeeUid);
-                    const isRevoked = Boolean(s.isRevoked);
-                    const isCurrent = s.id === currentSessionId;
-                    return (
-                      <tr key={s.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-4">
-                          <p className="font-bold text-ui-text">{owner?.fullName || s.employeeUid}</p>
-                          {owner && <p className="text-[11px] font-mono-num text-ui-muted">@{owner.username}</p>}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="font-semibold text-ui-text">{s.deviceName}</span>
-                          {isCurrent && (
-                            <span className="mr-2 px-1.5 py-0.5 rounded bg-ui-success-soft text-ui-success text-[10px] font-bold">
-                              جلستك الحالية
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-mono-num text-ui-muted" dir="ltr">
-                          {s.ipAddress || '—'}
-                        </td>
-                        <td className="py-3 px-4 font-mono-num text-ui-muted">{formatDateTimeDMY(s.createdAt)}</td>
-                        <td className="py-3 px-4 font-mono-num text-ui-muted">{formatDateTimeDMY(s.expiresAt)}</td>
-                        <td className="py-3 px-4">
-                          <StatusTag status={isRevoked ? 'معطل' : 'نشط'} />
-                        </td>
-                        <td className="py-3 px-4">
-                          {!isRevoked && (
-                            <button
-                              type="button"
-                              onClick={() => void handleRevokeSession(s.id)}
-                              className="px-2.5 py-1 rounded border border-ui-danger bg-ui-danger-soft text-ui-danger text-[11px] font-semibold hover:opacity-90 cursor-pointer"
-                            >
-                              إنهاء الجلسة
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<UserSession>
+            testId="sessions-table"
+            caption="الجلسات والأجهزة النشطة"
+            rows={sessions}
+            columns={sessionColumns}
+            rowKey={(s) => s.id}
+            loading={loadingSessions && sessions.length === 0}
+            empty="لا توجد جلسات مسجلة."
+          />
         </div>
       )}
 

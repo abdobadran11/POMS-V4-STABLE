@@ -10,7 +10,7 @@
 .c3-btn:hover:not(:disabled) { background:var(--c3-hov); } .c3-btn:disabled { opacity:.5; cursor:not-allowed; }
 .c3-btn.pri { background:var(--c3-pri); color:var(--ui-on-brand); border-color:var(--c3-pri); }
 .c3-btn.bad { color:var(--c3-bad); }
-.c3-in, .c3 select, .c3 input[type=text], .c3 input[type=number], .c3 input[type=date], .c3 textarea, .c3 input[type=search] { border:1px solid var(--c3-bd); background:var(--c3-card); color:var(--c3-fg); border-radius:8px; padding:6px 9px; font:inherit; max-width:100%; }
+.c3-in, :where(.c3) :where(select, input[type=text], input[type=number], input[type=date], textarea, input[type=search]) { border:1px solid var(--c3-bd); background:var(--c3-card); color:var(--c3-fg); border-radius:8px; padding:6px 9px; font:inherit; max-width:100%; }
 .c3 textarea { width:100%; min-height:60px; }
 .c3-tabs { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--c3-bd); margin-bottom:12px; overflow-x:auto; }
 .c3-tab { padding:8px 12px; cursor:pointer; border:0; background:transparent; color:var(--c3-mut); border-bottom:2px solid transparent; font:inherit; white-space:nowrap; }
