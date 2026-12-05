@@ -17,11 +17,15 @@ async function pageFor(sess) {
   await ctx.route('**/*', (r) => { const u = r.request().url(); if (/^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u) || /^(data|blob|about):/.test(u)) return r.continue(); external.push(`${r.request().method()} ${u}`); if (/whatsapp\.com|wa\.me/.test(u) && r.request().method() !== 'GET') sentToWhatsApp.push(u); return r.abort(); });
   const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200))); return { ctx, page };
 }
-const open = async (page, hash) => { await page.goto('about:blank'); await page.goto(`${BASE}/#${hash}`); await page.locator('#main-content').waitFor({ timeout: 30000 }); await nap(1200); };
+const open = async (page, hash) => { await page.goto('about:blank'); await page.goto(`${BASE}/#${hash}`); await page.locator('#main-content').waitFor({ timeout: 30000 }); await idle(page); };
 const toast = (page, re) => page.waitForFunction((s) => [...document.querySelectorAll('[aria-live=polite]')].some((e) => new RegExp(s).test(e.textContent ?? '')), re.source, { timeout: 15000 }).then(() => true, () => false);
+// state waits instead of fixed naps: poll the condition (DB row, screen text) until it holds, or give up after `ms` and let the check fail with its own message
+const eventually = async (fn, ms = 15000) => { const end = Date.now() + ms; let v = false; while (Date.now() < end) { v = await Promise.resolve().then(fn).catch(() => false); if (v) return v; await nap(150); } return v; };
+const idle = (page) => page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => undefined);
 const db = new Client({ connectionString: PGURL }); await db.connect(); const sql = async (t, p) => (await db.query(t, p)).rows;
 try {
   const boss = await login(USER, PASS); check('admin login', !!boss); const T = boss.token;
+  for (const o of await sql(`SELECT id FROM employees WHERE username ~ '^(wa_view|wa_none|adm_target|adm_basic)_[0-9a-f]{4}$'`)) await call('DELETE', `/api/employees/${o.id}`, undefined, T);   // accounts left by an interrupted run would push the target past the first page
   const P = { wa_view: pw(), wa_none: pw(), adm_target: pw(), adm_basic: pw() };
   const mk = async (u, name, perms) => { const r = await call('POST', '/api/employees', { username: UN[u], password: P[u], fullName: name, jobTitle: 'موظف', department: 'عام', role: 'employee', permissions: perms, status: 'active' }, T); if (r.status !== 200) throw new Error(JSON.stringify(r.data)); return r.data.employee ?? r.data; };
   await mk('wa_view', 'موظف واتساب مشاهدة', ['whatsapp.view', 'whatsapp.open']); await mk('wa_none', 'موظف بلا واتساب', ['citizens.view']);
@@ -36,22 +40,22 @@ try {
     await form.locator('select').first().selectOption({ label: 'مجموعة المكتب الداخلية' }); await form.locator('input[type=text], input:not([type])').first().fill('مجموعة اختبار الواجهة 1');
     await form.locator('input[placeholder*="مديرية الصحة"]').fill('جهة اختبار الواجهة');
     await form.locator('input[placeholder*="chat.whatsapp.com"]').fill('https://chat.whatsapp.com/ABCDEFGHIJ1234'); await form.getByRole('button', { name: /حفظ المجموعة/ }).click();
-    check('whatsapp: adding a group shows the success message', await toast(page, /تمت إضافة مجموعة واتساب/)); await nap(800);
+    check('whatsapp: adding a group shows the success message', await toast(page, /تمت إضافة مجموعة واتساب/)); await idle(page);
     let row = (await sql(`SELECT * FROM whatsapp_groups WHERE name = 'مجموعة اختبار الواجهة 1'`))[0]; check('whatsapp: the group is stored (active, official invite link)', row && row.is_active === true && row.invite_url === 'https://chat.whatsapp.com/ABCDEFGHIJ1234', row);
     const card = () => page.locator('li, tr, article, div').filter({ hasText: 'مجموعة اختبار الواجهة' }).filter({ has: page.getByRole('button', { name: 'تعديل' }) }).last();
     await card().getByRole('button', { name: 'تعديل' }).click(); const form2 = page.locator('form').filter({ has: page.getByRole('button', { name: /حفظ المجموعة/ }) }); await form2.waitFor();
     await form2.locator('input[type=text], input:not([type])').first().fill('مجموعة اختبار الواجهة 1 معدلة'); await form2.getByRole('button', { name: /حفظ المجموعة/ }).click();
-    check('whatsapp: editing a group saves the new name', await toast(page, /تم حفظ تعديلات المجموعة/) && (await sql(`SELECT count(*)::int n FROM whatsapp_groups WHERE name = 'مجموعة اختبار الواجهة 1 معدلة'`))[0].n === 1); await nap(800);
-    await card().getByRole('button', { name: 'تعطيل' }).click(); check('whatsapp: disabling a group (it stays in the list)', await toast(page, /تم تعطيل المجموعة/) && (await sql(`SELECT is_active FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة 1%'`))[0].is_active === false); await nap(800);
-    await card().getByRole('button', { name: 'تفعيل' }).click(); check('whatsapp: enabling it again', await toast(page, /تم تفعيل المجموعة/) && (await sql(`SELECT is_active FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة 1%'`))[0].is_active === true); await nap(800);
+    check('whatsapp: editing a group saves the new name', await toast(page, /تم حفظ تعديلات المجموعة/) && await eventually(async () => (await sql(`SELECT count(*)::int n FROM whatsapp_groups WHERE name = 'مجموعة اختبار الواجهة 1 معدلة'`))[0].n === 1)); await idle(page);
+    await card().getByRole('button', { name: 'تعطيل' }).click(); check('whatsapp: disabling a group (it stays in the list)', await toast(page, /تم تعطيل المجموعة/) && await eventually(async () => (await sql(`SELECT is_active FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة 1%'`))[0].is_active === false)); await idle(page);
+    await card().getByRole('button', { name: 'تفعيل' }).click(); check('whatsapp: enabling it again', await toast(page, /تم تفعيل المجموعة/) && await eventually(async () => (await sql(`SELECT is_active FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة 1%'`))[0].is_active === true)); await idle(page);
     // opening the group only opens the link; nothing is sent (external requests are aborted in this browser, and only GETs to WhatsApp would be tolerated)
-    const popup = page.waitForEvent('popup', { timeout: 8000 }).catch(() => null); await card().locator('button[title*="فتح المجموعة"]').click(); const pp = await popup; await nap(500);
+    const popup = page.waitForEvent('popup', { timeout: 8000 }).catch(() => null); await card().locator('button[title*="فتح المجموعة"]').click(); const pp = await popup; await idle(page);
     check('whatsapp: "open" opens the official invite link in a new tab (navigation only) and sends nothing', !!pp && external.some((u) => /^GET https:\/\/chat\.whatsapp\.com\/ABCDEFGHIJ1234/.test(u)) && sentToWhatsApp.length === 0, [pp?.url(), external, sentToWhatsApp]); if (pp) await pp.close().catch(() => undefined);
     await page.screenshot({ path: `${OUT}/admin-whatsapp.png` });
     await card().getByRole('button', { name: 'حذف' }).click(); const dlg = page.getByText(/حذف مجموعة/).last(); await dlg.waitFor({ timeout: 8000 });
     check('whatsapp: delete asks for confirmation first and nothing is deleted yet', (await sql(`SELECT count(*)::int n FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة 1%'`))[0].n === 1);
     await page.getByRole('button', { name: 'حذف', exact: true }).last().click(); check('whatsapp: confirming deletes the group', await toast(page, /تم حذف المجموعة/) && (await sql(`SELECT count(*)::int n FROM whatsapp_groups WHERE name LIKE 'مجموعة اختبار الواجهة 1%'`))[0].n === 0);
-    await page.getByRole('tab', { name: /قوالب الرسائل/ }).or(page.getByRole('button', { name: /قوالب الرسائل/ })).first().click(); await nap(600); check('whatsapp: the message templates tab opens', /قوالب|قالب/.test(await page.locator('#main-content').innerText()));
+    await page.getByRole('tab', { name: /قوالب الرسائل/ }).or(page.getByRole('button', { name: /قوالب الرسائل/ })).first().click(); await idle(page); check('whatsapp: the message templates tab opens', /قوالب|قالب/.test(await page.locator('#main-content').innerText()));
     await ctx.close();
   }
   // ------------------------------------------------------------------ WhatsApp: who may not manage
@@ -67,21 +71,21 @@ try {
   // ------------------------------------------------------------------ employees: permissions, suspension, sessions
   { const { ctx, page } = await pageFor(boss); await open(page, 'employees');
     const rowOf = () => page.locator('tr[data-row]').filter({ hasText: TN }).first();
-    await page.getByRole('searchbox').or(page.locator('main input[type=text][placeholder*="بحث"]')).first().fill(SFX).catch(() => undefined); await nap(700);
+    { const sbox = page.getByRole('searchbox').or(page.locator('main input[type=text][placeholder*="بحث"]')).first(); if (await sbox.count()) await sbox.fill(SFX); }
     await rowOf().waitFor({ timeout: 15000 }); await rowOf().locator('button[title*="تعديل البيانات والصلاحيات"]').click();
     const perm = page.locator('label').filter({ hasText: 'مشاهدة مجموعات واتساب' }).first(); await perm.waitFor(); await perm.locator('input[type=checkbox]').check();
-    await page.getByRole('button', { name: 'حفظ التعديلات' }).click(); await nap(1200);
-    check('employees: a permission ticked in the editor is saved on the account', ((await sql(`SELECT permissions FROM employees WHERE username = '${UN.adm_target}'`))[0].permissions ?? []).includes('whatsapp.view'));
+    await page.getByRole('button', { name: 'حفظ التعديلات' }).click(); await idle(page);
+    check('employees: a permission ticked in the editor is saved on the account', await eventually(async () => ((await sql(`SELECT permissions FROM employees WHERE username = '${UN.adm_target}'`))[0].permissions ?? []).includes('whatsapp.view')));
     const keys = (await sql(`SELECT permissions FROM employees WHERE username = '${UN.adm_target}'`))[0].permissions; check('employees: the other permission keys are unchanged (literal)', keys.includes('citizens.view') && keys.every((k) => /^[a-z0-9]+\.[a-z0-9_]+$/.test(k)), keys);
-    await rowOf().locator('button[title*="إيقاف"]').click(); await nap(1200); check('employees: suspending an account (UI) sets it to suspended', (await sql(`SELECT status FROM employees WHERE username = '${UN.adm_target}'`))[0].status !== 'active');
+    await rowOf().locator('button[title*="إيقاف"]').click(); check('employees: suspending an account (UI) sets it to suspended', await eventually(async () => (await sql(`SELECT status FROM employees WHERE username = '${UN.adm_target}'`))[0].status !== 'active'));
     check('employees: a suspended account can no longer sign in', (await login(UN.adm_target, P.adm_target)) === null);
-    await rowOf().locator('button[title*="إعادة تفعيل"]').click(); await nap(1200); check('employees: re-activating restores sign-in', (await sql(`SELECT status FROM employees WHERE username = '${UN.adm_target}'`))[0].status === 'active' && !!(await login(UN.adm_target, P.adm_target)));
+    await rowOf().locator('button[title*="إعادة تفعيل"]').click(); check('employees: re-activating restores sign-in', await eventually(async () => (await sql(`SELECT status FROM employees WHERE username = '${UN.adm_target}'`))[0].status === 'active' && !!(await login(UN.adm_target, P.adm_target))));
     const tgt = await login(UN.adm_target, P.adm_target); check('sessions: the target signs in (a session exists)', !!tgt);
-    await page.getByRole('tab', { name: /الجلسات/ }).or(page.getByRole('button', { name: /الجلسات/ })).first().click(); await nap(1500);
+    await page.getByRole('tab', { name: /الجلسات/ }).or(page.getByRole('button', { name: /الجلسات/ })).first().click();
     const srow = page.locator('tr').filter({ hasText: TN }).first(); await srow.waitFor({ timeout: 15000 });
     check('sessions: the active session of the target is listed for the administrator', (await srow.innerText()).includes(TN));
-    await srow.getByRole('button', { name: /إنهاء الجلسة/ }).click(); await nap(1500);
-    check('sessions: ending the session signs the target out (its token is refused)', (await call('GET', '/api/lists/counts', undefined, tgt.token)).status === 401);
+    await srow.getByRole('button', { name: /إنهاء الجلسة/ }).click();
+    check('sessions: ending the session signs the target out (its token is refused)', await eventually(async () => (await call('GET', '/api/lists/counts', undefined, tgt.token)).status === 401));
     await page.screenshot({ path: `${OUT}/admin-employees.png` }); await ctx.close();
   }
   // ------------------------------------------------------------------ employees / settings: who may not
@@ -112,17 +116,17 @@ try {
     check('directory: the page-size choice changes the rows on screen (25)', (await rows().count()) === 25, await rows().count());
     const firstRow = await rows().first().innerText(); await page.getByRole('button', { name: 'الصفحة التالية' }).click(); await page.waitForFunction((t) => document.querySelector('[data-testid=dir-table] tbody tr')?.innerText !== t, firstRow, { timeout: 15000 });
     check('directory: next page shows other organisations and the range text follows', /26/.test(await page.getByTestId('dir-table').innerText()));
-    await page.getByRole('button', { name: 'الصفحة السابقة' }).click(); await nap(600);
-    await page.getByRole('button', { name: 'عرض شبكي' }).click(); await nap(500); check('directory: the grid view shows the same organisations as cards', (await page.locator('[role=button][tabindex="0"]').count()) >= 10 && (await page.getByTestId('dir-table').count()) === 0);
-    await page.getByRole('button', { name: 'عرض قائمة' }).click(); await nap(500);
-    await search.fill('جهة اختبار الدليل 1'); await page.waitForFunction(() => document.querySelectorAll('[data-testid=dir-table] tbody tr').length >= 1, null, { timeout: 15000 }); await nap(500);
+    await page.getByRole('button', { name: 'الصفحة السابقة' }).click(); await idle(page);
+    await page.getByRole('button', { name: 'عرض شبكي' }).click(); await idle(page); check('directory: the grid view shows the same organisations as cards', (await page.locator('[role=button][tabindex="0"]').count()) >= 10 && (await page.getByTestId('dir-table').count()) === 0);
+    await page.getByRole('button', { name: 'عرض قائمة' }).click(); await idle(page);
+    await search.fill('جهة اختبار الدليل 1'); await page.waitForFunction(() => document.querySelectorAll('[data-testid=dir-table] tbody tr').length >= 1, null, { timeout: 15000 }); await idle(page);
     const rowOne = page.locator('[data-testid=dir-table] tbody tr').filter({ hasText: 'جهة اختبار الدليل 1' }).first(); await rowOne.focus(); await page.keyboard.press('Enter'); await page.getByTestId('drawer').waitFor({ timeout: 10000 }); await page.waitForFunction(() => /جهة اختبار الدليل/.test(document.querySelector('[data-testid=drawer]')?.textContent ?? ''), null, { timeout: 10000 }).catch(() => undefined);
     check('directory: Enter on a focused row opens the organisation file in a named drawer', /جهة اختبار الدليل/.test(await page.getByTestId('drawer').innerText()) && !!(await page.getByTestId('drawer').getAttribute('aria-label') ?? await page.getByTestId('drawer').getAttribute('aria-labelledby')));
-    await page.keyboard.press('Escape'); await nap(500); check('directory: Escape closes the drawer', (await page.getByTestId('drawer').count()) === 0 || !(await page.getByTestId('drawer').isVisible()));
+    await page.keyboard.press('Escape'); await idle(page); check('directory: Escape closes the drawer', (await page.getByTestId('drawer').count()) === 0 || !(await page.getByTestId('drawer').isVisible()));
     const quick = page.locator('[data-testid=dir-table] tbody tr').filter({ hasText: 'جهة اختبار الدليل 1' }).first(); check('directory: the quick-contact column offers call and WhatsApp for an organisation that has them', (await quick.locator('a[href^="tel:"]').count()) >= 1 && (await quick.getByRole('button', { name: /واتساب/ }).count()) >= 1);
-    await search.fill(''); await page.getByLabel('النطاق').selectOption('outside').catch(() => undefined); await nap(900); await page.getByLabel('النطاق').selectOption('local').catch(() => undefined); await nap(600);
-    for (const t of ['tree', 'stats', 'map']) { await page.getByTestId(`tab-${t}`).click(); await nap(600); }
-    check('directory: the tree, statistics and map tabs open without errors', errors.length === 0, errors); await page.getByTestId('tab-list').click(); await nap(400); await ctx.close();
+    await search.fill(''); await page.getByLabel('النطاق').selectOption('outside').catch(() => undefined); await idle(page); await page.getByLabel('النطاق').selectOption('local').catch(() => undefined); await idle(page);
+    for (const t of ['tree', 'stats', 'map']) { await page.getByTestId(`tab-${t}`).click(); await idle(page); }
+    check('directory: the tree, statistics and map tabs open without errors', errors.length === 0, errors); await page.getByTestId('tab-list').click(); await idle(page); await ctx.close();
   }
   // health: availability register + a request through its drawer
   { const lk = (await call('GET', '/api/dir/lookups', undefined, T)).data; const kind = lk.healthKinds[0].key; const cz = await call('POST', '/api/citizens', { fullName: `مواطن اختبار الصحة ${SFX}`, nationalId: '297' + String(Math.floor(Math.random() * 1e11)).padStart(11, '0'), phone: '01011112222', governorate: 'القاهرة', district: 'الهرم', address: 'شارع' }, T); const reg = (cz.data.citizen ?? cz.data).registrationNumber;
@@ -132,35 +136,36 @@ try {
     const tableRows = page.locator('[data-testid=health-table] tbody tr'); await tableRows.first().waitFor({ timeout: 15000 }); check('health: the requests table lists the new request', (await tableRows.filter({ hasText: `مواطن اختبار الصحة ${SFX}` }).count()) >= 1, hreq.status);
     await page.getByLabel('الحالة').first().selectOption('contacting'); await page.waitForFunction((t) => ![...document.querySelectorAll('[data-testid=health-table] tbody tr')].some((r) => r.textContent.includes(t)), `مواطن اختبار الصحة ${SFX}`, { timeout: 10000 }).catch(() => undefined); check('health: the status filter hides requests in another status', (await tableRows.filter({ hasText: `مواطن اختبار الصحة ${SFX}` }).count()) === 0); await page.getByLabel('الحالة').first().selectOption(''); await page.waitForFunction((t) => [...document.querySelectorAll('[data-testid=health-table] tbody tr')].some((r) => r.textContent.includes(t)), `مواطن اختبار الصحة ${SFX}`, { timeout: 10000 });
     await tableRows.filter({ hasText: `مواطن اختبار الصحة ${SFX}` }).first().click(); await page.getByTestId('drawer').waitFor({ timeout: 10000 });
-    await page.getByTestId('drawer').getByLabel('حالة الطلب').selectOption('contacting'); await nap(1000);
+    await page.getByTestId('drawer').getByLabel('حالة الطلب').selectOption('contacting');
     const hid2 = (hreq.data.request ?? hreq.data).id ?? (await sql(`SELECT id FROM health_requests ORDER BY created_at DESC LIMIT 1`))[0].id;
-    check('health: changing the status in the drawer is saved', ((await sql(`SELECT status FROM health_requests WHERE id = $1`, [hid2]))[0]?.status) === 'contacting'); await page.keyboard.press('Escape'); await nap(500);
+    check('health: changing the status in the drawer is saved', await eventually(async () => ((await sql(`SELECT status FROM health_requests WHERE id = $1`, [hid2]))[0]?.status) === 'contacting')); await page.keyboard.press('Escape'); await page.getByTestId('drawer').waitFor({ state: 'detached', timeout: 10000 }).catch(() => undefined);
     await page.getByTestId('tab-av').click(); await page.getByTestId('av-form').waitFor({ timeout: 10000 }); const form = page.getByTestId('av-form');
-    await form.getByLabel('المؤسسة').selectOption({ label: 'مستشفى اختبار الدليل' }); await form.getByLabel('مصدر المعلومة').fill('اتصال هاتفي بمسؤول الحجز'); await form.getByRole('button', { name: 'تسجيل' }).click(); await nap(1200);
-    check('health: a confirmed availability record is registered from the screen', (await sql(`SELECT count(*)::int n FROM health_availability WHERE source = 'اتصال هاتفي بمسؤول الحجز'`))[0].n === 1 && (await page.getByTestId('av-table').innerText()).includes('مستشفى اختبار الدليل'));
+    await form.getByLabel('المؤسسة').selectOption({ label: 'مستشفى اختبار الدليل' }); await form.getByLabel('مصدر المعلومة').fill('اتصال هاتفي بمسؤول الحجز'); await form.getByRole('button', { name: 'تسجيل' }).click();
+    const avSaved = await eventually(async () => (await sql(`SELECT count(*)::int n FROM health_availability WHERE source = 'اتصال هاتفي بمسؤول الحجز'`))[0].n === 1 && (await page.getByTestId('av-table').innerText()).includes('مستشفى اختبار الدليل'));
+    check('health: a confirmed availability record is registered from the screen', avSaved, { rows: (await sql(`SELECT count(*)::int n FROM health_availability WHERE source = 'اتصال هاتفي بمسؤول الحجز'`))[0].n, table: (await page.getByTestId('av-table').innerText().catch(() => '')).slice(0, 200) });
     await ctx.close(); void reg;
   }
   // system center: remote-access users, temporary support grant, ending remote sessions
   { const tgt = (await sql(`SELECT id FROM employees WHERE username = '${UN.adm_basic}'`))[0].id; const { ctx, page } = await pageFor(boss); await open(page, 'system'); await page.getByTestId('tab-remote').click(); await page.getByTestId('sys-remote').waitFor({ timeout: 15000 });
     await page.getByLabel('موظف لمنحه صلاحية الدخول من الخارج').selectOption(tgt); await page.getByRole('button', { name: 'منح الصلاحية' }).click(); check('system: granting remote login to an employee shows the success message', await toast(page, /مُنحت الصلاحية/));
-    await nap(900); check('system: the employee appears in the authorised list (without 2FA they cannot sign in)', (await page.getByTestId('sys-remote').innerText()).includes('بدون 2FA'));
+    check('system: the employee appears in the authorised list (without 2FA they cannot sign in)', await eventually(async () => (await page.getByTestId('sys-remote').innerText()).includes('بدون 2FA')));
     const row = page.locator('tr').filter({ hasText: UN.adm_basic }).first(); await row.getByRole('button', { name: 'سحب الصلاحية' }).click(); check('system: withdrawing it removes the employee again', await toast(page, /سُحبت الصلاحية/));
-    await page.getByLabel('حساب الدعم الفني').selectOption(tgt); await page.getByLabel('مدة الدعم').selectOption('1'); await page.getByRole('button', { name: 'منح تصريح مؤقت' }).click(); let granted = false; for (let i = 0; i < 20 && !granted; i++) { granted = (await call('GET', '/api/system/support-grants', undefined, T)).data.grants.some((g) => g.employeeId === tgt); if (!granted) await nap(300); } check('system: a temporary support grant can be given (1 hour)', granted);
-    await page.getByRole('button', { name: 'إلغاء الآن' }).first().waitFor({ timeout: 10000 }); await page.getByRole('button', { name: 'إلغاء الآن' }).first().click(); let gone = false; for (let i = 0; i < 20 && !gone; i++) { gone = !(await call('GET', '/api/system/support-grants', undefined, T)).data.grants.some((g) => g.employeeId === tgt); if (!gone) await nap(300); } check('system: it can be cancelled immediately', gone);
+    await page.getByLabel('حساب الدعم الفني').selectOption(tgt); await page.getByLabel('مدة الدعم').selectOption('1'); await page.getByRole('button', { name: 'منح تصريح مؤقت' }).click(); let granted = false; for (let i = 0; i < 20 && !granted; i++) { granted = (await call('GET', '/api/system/support-grants', undefined, T)).data.grants.some((g) => g.employeeId === tgt); if (!granted) await idle(page); } check('system: a temporary support grant can be given (1 hour)', granted);
+    await page.getByRole('button', { name: 'إلغاء الآن' }).first().waitFor({ timeout: 10000 }); await page.getByRole('button', { name: 'إلغاء الآن' }).first().click(); let gone = false; for (let i = 0; i < 20 && !gone; i++) { gone = !(await call('GET', '/api/system/support-grants', undefined, T)).data.grants.some((g) => g.employeeId === tgt); if (!gone) await idle(page); } check('system: it can be cancelled immediately', gone);
     await page.getByTestId('tab-devices').click(); await page.getByTestId('sys-devices').waitFor(); await page.getByRole('button', { name: 'إنهاء كل الجلسات البعيدة' }).click(); check('system: "end all remote sessions" confirms with a message', await toast(page, /أُنهيت كل الجلسات البعيدة/));
-    for (const t of ['overview', 'updates', 'diagnostics', 'support', 'security']) { await page.getByTestId(`tab-${t}`).click(); await nap(500); } check('system: every tab opens without page errors', errors.length === 0, errors); await ctx.close();
+    for (const t of ['overview', 'updates', 'diagnostics', 'support', 'security']) { await page.getByTestId(`tab-${t}`).click(); await idle(page); } check('system: every tab opens without page errors', errors.length === 0, errors); await ctx.close();
   }
   // employees: password reset from the screen, date-range performance, account deletion (administrator)
   { const { ctx, page } = await pageFor(boss); await open(page, 'employees'); const rowOf = (name) => page.locator('tr[data-row]').filter({ hasText: name }).first();
-    await page.locator('main input[type=text][placeholder*="بحث"], main input[type=search]').first().fill(SFX).catch(() => undefined); await nap(800);
-    await rowOf(TN).locator('button[title*="كلمة مرور"]').click(); const dlg = page.getByRole('dialog'); await dlg.waitFor({ timeout: 8000 }); const newPw = 'Pw-' + pw(); await dlg.locator('input[type=password]').fill(newPw); await dlg.getByRole('button', { name: 'تحديث كلمة المرور' }).click(); await nap(1500);
-    check('employees: a new password set from the screen works at sign-in (and the old one does not)', !!(await login(UN.adm_target, newPw)) && (await login(UN.adm_target, P.adm_target)) === null);
-    await page.getByRole('tab', { name: 'تقييم الأداء والنشاط' }).or(page.getByRole('button', { name: 'تقييم الأداء والنشاط' })).first().click(); await nap(1200);
+    { const sbox = page.locator('main input[type=text][placeholder*="بحث"], main input[type=search]').first(); if (await sbox.count()) await sbox.fill(SFX); }
+    await rowOf(TN).locator('button[title*="كلمة مرور"]').click(); const dlg = page.getByRole('dialog'); await dlg.waitFor({ timeout: 8000 }); const newPw = 'Pw-' + pw(); await dlg.locator('input[type=password]').fill(newPw); await dlg.getByRole('button', { name: 'تحديث كلمة المرور' }).click();
+    check('employees: a new password set from the screen works at sign-in (and the old one does not)', await eventually(async () => !!(await login(UN.adm_target, newPw)) && (await login(UN.adm_target, P.adm_target)) === null));
+    await page.getByRole('tab', { name: 'تقييم الأداء والنشاط' }).or(page.getByRole('button', { name: 'تقييم الأداء والنشاط' })).first().click(); await idle(page);
     const dateInputs = page.locator('main input[placeholder*="يوم"], main input[type=date]'); const before = await page.locator('main table tbody').first().innerText();
     check('employees: the performance table lists the employees', (await page.locator('main table tbody tr').count()) >= 3, before.slice(0, 80));
-    await page.getByRole('tab', { name: /الحسابات/ }).or(page.getByRole('button', { name: /الحسابات والصلاحيات/ })).first().click(); await nap(800);
-    await rowOf(TN).locator('button[title*="حذف الحساب"]').click(); await page.getByRole('dialog').getByRole('button', { name: 'تأكيد الحذف النهائي' }).click(); await nap(1500);
-    check('employees: deleting an account (administrator, with confirmation) removes it', (await sql(`SELECT count(*)::int n FROM employees WHERE username = '${UN.adm_target}'`))[0].n === 0); void dateInputs;
+    await page.getByRole('tab', { name: /الحسابات/ }).or(page.getByRole('button', { name: /الحسابات والصلاحيات/ })).first().click(); await idle(page);
+    await rowOf(TN).locator('button[title*="حذف الحساب"]').click(); await page.getByRole('dialog').getByRole('button', { name: 'تأكيد الحذف النهائي' }).click();
+    check('employees: deleting an account (administrator, with confirmation) removes it', await eventually(async () => (await sql(`SELECT count(*)::int n FROM employees WHERE username = '${UN.adm_target}'`))[0].n === 0)); void dateInputs;
     await ctx.close();
   }
   // settings: the other fields of the office form
