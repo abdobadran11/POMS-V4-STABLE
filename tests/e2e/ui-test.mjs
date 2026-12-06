@@ -94,7 +94,7 @@ try {
   await emp.evaluate(`
     document.querySelector('button[aria-label="محادثة جديدة"]').click();
     await new Promise((r) => setTimeout(r, 400));
-    const modal = Array.from(document.querySelectorAll('h3')).find((h) => h.textContent === 'محادثة جديدة').closest('.rounded-xl');
+    const modal = document.querySelector('dialog[open][data-testid="new-conversation-dialog"]');   // the new-conversation window is a native <dialog> since phase 6
     Array.from(modal.querySelectorAll('button')).find((b) => b.innerText.includes('المدير العام')).click();
     await new Promise((r) => setTimeout(r, 1500));
     const ta = document.querySelector('textarea');
