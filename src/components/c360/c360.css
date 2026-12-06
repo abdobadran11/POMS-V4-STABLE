@@ -6,10 +6,6 @@
 .c3-h { font-weight:700; font-size:16px; margin:0; }
 .c3-card { background:var(--c3-card); border:1px solid var(--c3-bd); border-radius:12px; padding:14px; }
 .c3-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
-.c3-btn { border:1px solid var(--c3-bd); background:var(--c3-card); color:var(--c3-fg); border-radius:8px; padding:6px 12px; cursor:pointer; font:inherit; transition:background .15s; }
-.c3-btn:hover:not(:disabled) { background:var(--c3-hov); } .c3-btn:disabled { opacity:.5; cursor:not-allowed; }
-.c3-btn.pri { background:var(--c3-pri); color:var(--ui-on-brand); border-color:var(--c3-pri); }
-.c3-btn.bad { color:var(--c3-bad); }
 .c3-in, :where(.c3) :where(select, input[type=text], input[type=number], input[type=date], textarea, input[type=search]) { border:1px solid var(--c3-bd); background:var(--c3-card); color:var(--c3-fg); border-radius:8px; padding:6px 9px; font:inherit; max-width:100%; }
 .c3 textarea { width:100%; min-height:60px; }
 .c3-tabs { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--c3-bd); margin-bottom:12px; overflow-x:auto; }
@@ -17,8 +13,6 @@
 .c3-tab[aria-selected=true] { color:var(--c3-fg); border-bottom-color:var(--c3-acc); font-weight:700; }
 .c3-table { width:100%; border-collapse:collapse; } .c3-table th { text-align:right; color:var(--c3-mut); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--c3-bd); white-space:nowrap; cursor:default; }
 .c3-table td { padding:7px 8px; border-bottom:1px solid var(--c3-bd); vertical-align:top; } .c3-table tr.click { cursor:pointer; } .c3-table tr.click:hover td { background:var(--c3-hov); }
-.c3-chip { display:inline-block; border-radius:999px; padding:1px 9px; font-size:11px; border:1px solid var(--c3-bd); background:var(--c3-hov); margin:1px; }
-.c3-chip.ok { color:var(--c3-ok); } .c3-chip.warn { color:var(--c3-warn); } .c3-chip.bad { color:var(--c3-bad); }
 .c3-muted { color:var(--c3-mut); } .c3-warn { color:var(--c3-warn); } .c3-bad { color:var(--c3-bad); } .c3-ok { color:var(--c3-ok); }
 .c3-drawer-bg { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:60; animation:c3f .15s; }
 .c3-drawer { position:fixed; top:0; bottom:0; left:0; width:min(920px,100vw); background:var(--c3-bg); z-index:61; overflow:auto; padding:16px; box-shadow:4px 0 24px rgba(0,0,0,.25); animation:c3s .2s; }

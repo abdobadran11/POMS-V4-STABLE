@@ -12,9 +12,15 @@ const tones: Record<Tone, string> = {
   info: 'bg-ui-info-soft text-ui-info border-transparent',
 };
 
-export function Badge({ tone = 'neutral', icon: Icon, className, children }: { tone?: Tone; icon?: ComponentType<{ className?: string }>; className?: string; children: ReactNode }) {
+/** Maps the old chip suffixes ('ok' | 'warn' | 'bad' | '') that status tables still carry to a Tone. */
+export const chipTone = (s: string | undefined): Tone => (s === 'ok' ? 'success' : s === 'warn' ? 'warn' : s === 'bad' ? 'danger' : 'neutral');
+
+/** The pill look of a Badge for elements that cannot be one (selectable <label> pills). */
+export const pillClass = (tone: Tone = 'neutral', className?: string) => cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold', tones[tone], className);
+
+export function Badge({ tone = 'neutral', icon: Icon, className, dir, children }: { tone?: Tone; icon?: ComponentType<{ className?: string }>; className?: string; dir?: 'ltr' | 'rtl' | 'auto'; children: ReactNode }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold', tones[tone], className)}>
+    <span dir={dir} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold', tones[tone], className)}>
       {Icon && <Icon className="size-3.5 shrink-0" />}
       {children}
     </span>

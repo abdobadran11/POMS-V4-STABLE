@@ -1,4 +1,4 @@
-import { Button, DataTable, Input, Select } from '../../ui';
+import { Badge, Button, DataTable, Input, Select, buttonClass, chipTone } from '../../ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { makeQrDataUrl } from '../../utils/qr';
 import { Activity, AlertTriangle, CheckCircle2, Cpu, Database, Download, FileArchive, Globe, HardDrive, MemoryStick, Network, RefreshCw, ServerCog, ShieldCheck, Users, XCircle } from 'lucide-react';
@@ -101,7 +101,7 @@ function DevicesTab() {
             { id: 'first', header: 'أول اتصال', cell: (d) => dt(d.firstSeen) },
             { id: 'last', header: 'آخر اتصال', cell: (d) => dtt(d.lastSeen) },
             { id: 'sessions', header: 'الجلسات', cell: (d) => d.activeSessions },
-            { id: 'state', header: 'الاعتماد', cell: (d) => <span className={`c3-chip ${d.revokedAt ? 'bad' : d.approved ? 'ok' : 'warn'}`}>{d.revokedAt ? 'ملغى' : d.approved ? 'معتمد' : 'ينتظر الاعتماد'}</span> },
+            { id: 'state', header: 'الاعتماد', cell: (d) => <Badge tone={chipTone(d.revokedAt ? 'bad' : d.approved ? 'ok' : 'warn')}>{d.revokedAt ? 'ملغى' : d.approved ? 'معتمد' : 'ينتظر الاعتماد'}</Badge> },
             { id: 'act', header: <span className="sr-only">إجراء</span>, label: 'إجراء', cell: (d) => <>{(!d.approved || d.revokedAt) && <Button variant="primary" size="sm" onClick={() => void act(`/api/system/devices/${d.id}/approve`, 'تم اعتماد الجهاز')}>اعتماد</Button>} {d.approved && !d.revokedAt && <Button variant="secondary" size="sm" onClick={() => void act(`/api/system/devices/${d.id}/revoke`, 'أُلغي اعتماد الجهاز وأُنهيت جلساته')}>إلغاء الاعتماد</Button>}</> },
           ]} />)}
       </div>
@@ -120,7 +120,7 @@ function DevicesTab() {
         {rows.length === 0 ? <div className="c3-muted" style={{ padding: 12 }}>{failedOnly ? 'لا توجد محاولات فاشلة.' : 'لا توجد سجلات.'}</div> : <DataTable<(typeof rows)[number]> testId="sys-login-log" caption="سجل الدخول" rows={rows} rowKey={(r) => String(r.id)} pageSizes={[25, 50, 100]} defaultPageSize={25} resetKey={failedOnly} columns={[
           { id: 'at', header: 'الوقت', cell: (r) => dtt(r.at) },
           { id: 'user', header: 'المستخدم', cell: (r) => r.username },
-          { id: 'result', header: 'النتيجة', cell: (r) => <span className={`c3-chip ${r.result === 'ok' ? 'ok' : 'warn'}`}>{RESULT_AR[r.result] ?? r.result}</span> },
+          { id: 'result', header: 'النتيجة', cell: (r) => <Badge tone={chipTone(r.result === 'ok' ? 'ok' : 'warn')}>{RESULT_AR[r.result] ?? r.result}</Badge> },
           { id: 'via', header: 'الاتصال', cell: (r) => (r.via === 'remote' ? 'عن بُعد' : 'محلي') },
           { id: 'device', header: 'الجهاز', cell: (r) => r.deviceName ?? '—' },
           { id: 'ip', header: 'العنوان', cell: (r) => <span dir="ltr">{r.ip}</span> },
@@ -142,7 +142,7 @@ function RemoteTab() {
   const toggle = (enabled: boolean) => api<{ note: string }>('/api/remote/settings', 'PUT', { enabled }).then((r) => { n.ok(r.note || 'تم'); reload(); }).catch(n.bad);
   return (
     <div data-testid="sys-remote">
-      <div className="c3-card"><div className="c3-bar"><b>الوصول من خارج المكتب (Tailscale)</b><span style={{ flex: 1 }} /><span className={`c3-chip ${data.settings.enabled ? 'ok' : 'warn'}`} data-testid="remote-state">{data.settings.enabled ? 'مفعّل' : 'معطّل (الافتراضي)'}</span></div>
+      <div className="c3-card"><div className="c3-bar"><b>الوصول من خارج المكتب (Tailscale)</b><span style={{ flex: 1 }} /><Badge tone={chipTone(data.settings.enabled ? 'ok' : 'warn')} data-testid="remote-state">{data.settings.enabled ? 'مفعّل' : 'معطّل (الافتراضي)'}</Badge></div>
         <div className="c3-muted">يمرّ الاتصال عبر شبكة خاصة مشفرة (VPN) بين أجهزتك ومكتبك فقط. لا يُفتح أي منفذ على الإنترنت، ولا يُعرَّض PostgreSQL، ولا يُستخدم نفق عام. نفس قاعدة البيانات والحسابات والصلاحيات.</div>
         <ol style={{ listStyle: 'none', padding: 0, marginTop: 10 }}>
           {step(ts.installed, '١. تثبيت Tailscale على كمبيوتر السيرفر', 'نزّله من tailscale.com/download (يحتاج إنترنت مرة واحدة).')}
@@ -159,7 +159,7 @@ function RemoteTab() {
         <div className="c3-card" style={{ marginTop: 12 }} data-testid="remote-live"><b>عنوان الدخول من الخارج</b>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>{qr && <img src={qr} alt="رمز QR لعنوان الدخول عن بُعد" width={150} height={150} style={{ background: '#fff', padding: 8, borderRadius: 8 }} />}<div><a href={data.url} dir="ltr" target="_blank" rel="noreferrer">{data.url}</a><div className="c3-muted">جلسات بعيدة الآن: {data.remoteSessions} · محاولات فاشلة (24 ساعة): {data.failed24h}</div></div></div></div>)}
       <div className="c3-card" style={{ marginTop: 12 }}><b>المستخدمون المصرح لهم بالدخول من الخارج</b>
-        {data.allowedUsers.length === 0 ? <div className="c3-muted" style={{ padding: 8 }}>لم يُمنح أحد الصلاحية بعد (المدير الرئيسي مصرح دائماً).</div> : <table className="c3-table"><tbody>{data.allowedUsers.map((u) => <tr key={u.id}><td>{u.fullName}</td><td dir="ltr">{u.username}</td><td><span className={`c3-chip ${u.totp ? 'ok' : 'warn'}`}>{u.totp ? '2FA مفعّلة' : 'بدون 2FA — لن يستطيع الدخول'}</span></td><td>{isSuper && <Button variant="secondary" size="sm" onClick={() => api(`/api/remote/users/${u.id}`, 'POST', { allow: false }).then(() => { n.ok('سُحبت الصلاحية'); reload(); }).catch(n.bad)}>سحب الصلاحية</Button>}</td></tr>)}</tbody></table>}
+        {data.allowedUsers.length === 0 ? <div className="c3-muted" style={{ padding: 8 }}>لم يُمنح أحد الصلاحية بعد (المدير الرئيسي مصرح دائماً).</div> : <table className="c3-table"><tbody>{data.allowedUsers.map((u) => <tr key={u.id}><td>{u.fullName}</td><td dir="ltr">{u.username}</td><td><Badge tone={chipTone(u.totp ? 'ok' : 'warn')}>{u.totp ? '2FA مفعّلة' : 'بدون 2FA — لن يستطيع الدخول'}</Badge></td><td>{isSuper && <Button variant="secondary" size="sm" onClick={() => api(`/api/remote/users/${u.id}`, 'POST', { allow: false }).then(() => { n.ok('سُحبت الصلاحية'); reload(); }).catch(n.bad)}>سحب الصلاحية</Button>}</td></tr>)}</tbody></table>}
         {isSuper && emps.data?.employees && <div className="c3-bar" style={{ marginTop: 8 }}><Select className="h-9 w-auto max-w-full" aria-label="موظف لمنحه صلاحية الدخول من الخارج" id="grant-user" defaultValue=""><option value="">— اختر موظفاً —</option>{emps.data.employees.filter((e) => !data.allowedUsers.some((u) => u.id === e.id)).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select><Button variant="secondary" size="sm" onClick={() => { const id = (document.getElementById('grant-user') as HTMLSelectElement).value; if (id) void api(`/api/remote/users/${id}`, 'POST', { allow: true }).then(() => { n.ok('مُنحت الصلاحية'); reload(); }).catch(n.bad); }}>منح الصلاحية</Button></div>}
       </div>
       <div className="c3-card" style={{ marginTop: 12 }}><b>دعم فني عن بُعد مؤقت</b><div className="c3-muted">بموافقتك فقط، لحساب محدد ولمدة محدودة (1–72 ساعة)، قابل للإلغاء ومسجل في سجل الأمان. لا يوجد حساب مطور مخفي ولا صلاحية دائمة. أنشئ للمطور حساباً محدود الصلاحيات من «الموظفون» أولاً.</div>
@@ -196,16 +196,16 @@ export function UpdatesTab() {
         <div className="c3-muted">لا تُعرض إلا الإصدارات الأحدث من الحالية والتي لها حزمة POMS-Update؛ يُتحقق من التوقيع وSHA256 بعد التنزيل، ولا يُنزَّل إصدار أقدم أبداً.</div></div>
       <div className="c3-card" style={{ marginTop: 12 }} data-testid="upd-staged"><b>حزمة جاهزة للتثبيت</b>
         {!st ? <div className="c3-muted" style={{ padding: 8 }}>لا توجد حزمة جاهزة. نزّل تحديثاً من GitHub، أو اختر ملفاً/فلاشة بدون إنترنت.</div> : (
-          <div><table className="c3-table"><tbody><tr><th>الإصدار</th><td dir="ltr">{st.version}</td><th>المصدر</th><td>{st.source === 'github' ? 'GitHub (إصدار خاص)' : st.source === 'usb' ? 'فلاشة / مجلد' : 'ملف محلي'}</td></tr><tr><th>SHA256</th><td dir="ltr" colSpan={3} style={{ wordBreak: 'break-all' }}>{st.sha256}</td></tr><tr><th>التحقق</th><td colSpan={3}><span className="c3-chip ok">التوقيع الرقمي ✓</span> <span className="c3-chip ok">سلامة {st.fileCount} ملفاً ✓</span> <span className="c3-chip ok">توافق الإصدار ✓</span> {dtt(st.verifiedAt)}</td></tr></tbody></table>
+          <div><table className="c3-table"><tbody><tr><th>الإصدار</th><td dir="ltr">{st.version}</td><th>المصدر</th><td>{st.source === 'github' ? 'GitHub (إصدار خاص)' : st.source === 'usb' ? 'فلاشة / مجلد' : 'ملف محلي'}</td></tr><tr><th>SHA256</th><td dir="ltr" colSpan={3} style={{ wordBreak: 'break-all' }}>{st.sha256}</td></tr><tr><th>التحقق</th><td colSpan={3}><Badge tone="success">التوقيع الرقمي ✓</Badge> <Badge tone="success">سلامة {st.fileCount} ملفاً ✓</Badge> <Badge tone="success">توافق الإصدار ✓</Badge> {dtt(st.verifiedAt)}</td></tr></tbody></table>
             {st.manifest.notesAr && <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{st.manifest.notesAr}</pre>}
             <div className="c3-muted">قبل التثبيت: نسخة احتياطية مشفرة إلزامية + نسخة للقاعدة؛ ثم إيقاف الخدمة، استبدال ملفات البرنامج، ترحيل القاعدة، فحص صحي. عند أي فشل يتم التراجع تلقائياً. بيانات المكتب لا تُمس.</div>
             <div className="c3-bar" style={{ marginTop: 8 }}>{isSuper && <Button variant="primary" size="sm" data-testid="upd-apply" disabled={!!busy} onClick={() => { if (window.confirm(`تثبيت الإصدار ${st.version} الآن؟ سيتوقف النظام لدقائق قليلة.`)) void run('apply', () => api('/api/update/apply', 'POST', { version: st.version }), 'بدأ التحديث: ستنقطع الجلسة قليلاً ثم يعود النظام بالإصدار الجديد.'); }}>تثبيت الآن</Button>}
               {isSuper && <><Input className="h-9 w-auto max-w-full" type="datetime-local" aria-label="موعد التحديث المجدول" value={when} onChange={(e) => setWhen(e.target.value)} /><Button variant="secondary" size="sm" disabled={!when || !!busy} onClick={() => void run('sch', async () => { try { await api('/api/update/schedule', 'POST', { at: new Date(when).toISOString() }); } catch (e) { if ((e as { code?: string }).code === 'outside_window' && window.confirm(`${errMsg(e)}\nمتابعة رغم ذلك؟`)) await api('/api/update/schedule', 'POST', { at: new Date(when).toISOString(), outsideWindow: true }); else throw e; } }, 'تمت الجدولة')}>جدولة</Button></>}
-              {data.schedule && <span className="c3-chip warn">مجدول: {dtt(data.schedule.runAt)} <button type="button" style={{ border: 0, background: 'none', cursor: 'pointer' }} aria-label="إلغاء الجدولة" onClick={() => void run('unsch', () => api('/api/update/schedule', 'DELETE'), 'أُلغيت الجدولة')}>✕</button></span>}
+              {data.schedule && <Badge tone="warn">مجدول: {dtt(data.schedule.runAt)} <button type="button" style={{ border: 0, background: 'none', cursor: 'pointer' }} aria-label="إلغاء الجدولة" onClick={() => void run('unsch', () => api('/api/update/schedule', 'DELETE'), 'أُلغيت الجدولة')}>✕</button></Badge>}
               <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => void run('rm', () => api('/api/update/staged', 'DELETE'), 'حُذفت الحزمة')}>حذف الحزمة</Button></div></div>)}
       </div>
       <div className="c3-card" style={{ marginTop: 12 }}><b>تحديث بدون إنترنت</b>
-        <div className="c3-bar"><label className="c3-btn">اختيار ملف التحديث (.zip)<input type="file" accept=".zip" data-testid="upd-file" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void run('file', async () => { try { await postStage('/api/update/stage-upload', await f.arrayBuffer() as unknown as BodyInit); } catch (er) { stageErrors(er); throw er; } }, 'تم التحقق من الحزمة'); e.target.value = ''; }} /></label>
+        <div className="c3-bar"><label className={buttonClass()}>اختيار ملف التحديث (.zip)<input type="file" accept=".zip" data-testid="upd-file" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void run('file', async () => { try { await postStage('/api/update/stage-upload', await f.arrayBuffer() as unknown as BodyInit); } catch (er) { stageErrors(er); throw er; } }, 'تم التحقق من الحزمة'); e.target.value = ''; }} /></label>
           <Input className="h-9 w-auto max-w-full" type="text" dir="ltr" placeholder="E:\POMS-Update-4.1.1.zip" aria-label="مسار ملف التحديث على الفلاشة" value={usb} onChange={(e) => setUsb(e.target.value)} style={{ minWidth: 260 }} /><Button variant="secondary" size="sm" disabled={!usb || !!busy} onClick={() => void run('usb', async () => { try { await api('/api/update/stage-path', 'POST', { path: usb }); } catch (er) { stageErrors(er); throw er; } }, 'تم التحقق من الحزمة')}>تجهيز من مسار الفلاشة</Button></div>
         <div className="c3-muted">تُرفض أي حزمة غير موقّعة بالمفتاح المعتمد أو معدّلة أو أقدم من الحالية أو غير متوافقة.</div></div>
       <div className="c3-card" style={{ marginTop: 12 }}><b>إعدادات التحديث</b>
@@ -214,7 +214,7 @@ export function UpdatesTab() {
           { id: 'at', header: 'الوقت', cell: (l) => dtt(l.at) },
           { id: 'from', header: 'من', cell: (l) => <span dir="ltr">{l.from}</span> },
           { id: 'to', header: 'إلى', cell: (l) => <span dir="ltr">{l.to}</span> },
-          { id: 'result', header: 'النتيجة', cell: (l) => <span className={`c3-chip ${l.result === 'success' ? 'ok' : l.result === 'started' ? '' : 'warn'}`}>{UPD_AR[l.result] ?? l.result}</span> },
+          { id: 'result', header: 'النتيجة', cell: (l) => <Badge tone={chipTone(l.result === 'success' ? 'ok' : l.result === 'started' ? '' : 'warn')}>{UPD_AR[l.result] ?? l.result}</Badge> },
           { id: 'source', header: 'المصدر', cell: (l) => l.source },
           { id: 'detail', header: 'التفاصيل', cell: (l) => l.detail },
         ]} />}</div>
@@ -230,7 +230,7 @@ function UpdSettings({ data, isSuper, token, setToken, reload }: { data: UpdStat
       <label className="c3-field"><span>نافذة الصيانة: من</span><Input className="h-9 w-auto max-w-full" type="time" aria-label="بداية نافذة الصيانة" disabled={!isSuper} value={ws} onChange={(e) => setWs(e.target.value)} /></label>
       <label className="c3-field"><span>إلى</span><Input className="h-9 w-auto max-w-full" type="time" aria-label="نهاية نافذة الصيانة" disabled={!isSuper} value={we} onChange={(e) => setWe(e.target.value)} /></label>
       {isSuper && <div style={{ gridColumn: '1 / -1' }}><Button variant="secondary" size="sm" onClick={() => api('/api/update/settings', 'PUT', { repo, channel, autoCheck: false, windowStart: ws, windowEnd: we }).then(() => { n.ok('حُفظت الإعدادات'); reload(); }).catch(n.bad)}>حفظ الإعدادات</Button></div>}
-      <label className="c3-field" style={{ gridColumn: '1 / -1' }}><span>رمز وصول GitHub للقراءة فقط (للمستودع الخاص) {data.tokenSet ? <span className="c3-chip ok">محفوظ ومشفّر</span> : <span className="c3-chip warn">غير محفوظ</span>}</span>
+      <label className="c3-field" style={{ gridColumn: '1 / -1' }}><span>رمز وصول GitHub للقراءة فقط (للمستودع الخاص) {data.tokenSet ? <Badge tone="success">محفوظ ومشفّر</Badge> : <Badge tone="warn">غير محفوظ</Badge>}</span>
         <div className="c3-bar"><input type="password" dir="ltr" aria-label="رمز وصول GitHub" autoComplete="off" placeholder="fine-grained token: Contents → Read-only" disabled={!isSuper} value={token} onChange={(e) => setToken(e.target.value)} style={{ minWidth: 300 }} />
           {isSuper && <><Button variant="secondary" size="sm" disabled={!token} onClick={() => api('/api/update/token', 'PUT', { token }).then(() => { setToken(''); n.ok('حُفظ الرمز مشفّراً (لا يظهر بعد الآن)'); reload(); }).catch(n.bad)}>حفظ الرمز</Button>{data.tokenSet && <Button variant="secondary" size="sm" onClick={() => api('/api/update/token', 'PUT', { token: '' }).then(() => { n.ok('حُذف الرمز'); reload(); }).catch(n.bad)}>حذف الرمز</Button>}</>}</div>
         <span className="c3-muted">لا يُخزَّن الرمز في ملفات التثبيت أبداً؛ يُحفظ مشفراً في قاعدة بيانات المكتب فقط. استخدم رمزاً للقراءة فقط على هذا المستودع وحده.</span></label>
@@ -248,7 +248,7 @@ function DiagnosticsTab() {
   return (
     <div data-testid="sys-diagnostics"><div className="c3-card"><div className="c3-bar"><b>مركز تشخيص الأعطال</b><span style={{ flex: 1 }} /><Button variant="primary" size="sm" disabled={busy} onClick={run}><RefreshCw size={13} /> {busy ? 'جارٍ الفحص…' : 'إعادة الفحص'}</Button><Button variant="secondary" size="sm" data-testid="diag-report" onClick={() => void download('/api/system/support-report', 'poms-diagnostics.json', 'POST', {}).then(() => n.ok('صُدّر التقرير (بلا كلمات مرور أو بيانات مواطنين)')).catch(n.bad)}><Download size={13} /> تصدير تقرير تشخيص</Button></div>
       {d && <div className="c3-muted">سليم {d.summary.ok} · تنبيه {d.summary.warn} · خلل {d.summary.fail} · غير منطبق {d.summary.na}</div>}
-      {!d ? <div className="c3-muted">جارٍ الفحص…</div> : <table className="c3-table"><tbody>{d.items.map((i) => <tr key={i.id} data-testid={`diag-${i.id}`}><td><b>{i.title}</b></td><td><span className={`c3-chip ${ST[i.status][1]}`}>{ST[i.status][0]}</span></td><td>{i.detail}{i.status !== 'ok' && i.status !== 'na' && i.help && <div className="c3-muted">الحل: {i.help}</div>}</td></tr>)}</tbody></table>}</div></div>
+      {!d ? <div className="c3-muted">جارٍ الفحص…</div> : <table className="c3-table"><tbody>{d.items.map((i) => <tr key={i.id} data-testid={`diag-${i.id}`}><td><b>{i.title}</b></td><td><Badge tone={chipTone(ST[i.status][1])}>{ST[i.status][0]}</Badge></td><td>{i.detail}{i.status !== 'ok' && i.status !== 'na' && i.help && <div className="c3-muted">الحل: {i.help}</div>}</td></tr>)}</tbody></table>}</div></div>
   );
 }
 function SupportTab() {
@@ -266,7 +266,7 @@ function SecurityTab() {
   const n = useNotify(); const st = useLoad<{ enabled: boolean; since: string | null; remoteAllowed: boolean }>('/api/me/2fa'); const [setup, setSetup] = useState<{ secret: string; uri: string; qr: string } | null>(null); const [code, setCode] = useState(''); const [codes, setCodes] = useState<string[] | null>(null);
   if (!st.data) return <div className="c3-muted">جارٍ التحميل…</div>;
   return (
-    <div data-testid="sys-security"><div className="c3-card"><div className="c3-bar"><b>المصادقة الثنائية (2FA)</b><span className={`c3-chip ${st.data.enabled ? 'ok' : 'warn'}`}>{st.data.enabled ? `مفعّلة منذ ${dt(st.data.since)}` : 'غير مفعّلة'}</span></div>
+    <div data-testid="sys-security"><div className="c3-card"><div className="c3-bar"><b>المصادقة الثنائية (2FA)</b><Badge tone={chipTone(st.data.enabled ? 'ok' : 'warn')}>{st.data.enabled ? `مفعّلة منذ ${dt(st.data.since)}` : 'غير مفعّلة'}</Badge></div>
       <div className="c3-muted">مطلوبة للدخول من خارج المكتب {st.data.remoteAllowed ? '(حسابك مصرح له بذلك)' : '(حسابك غير مصرح له بالدخول من الخارج حالياً)'}. فعّلها من داخل المكتب باستخدام Google Authenticator أو Microsoft Authenticator.</div>
       {!st.data.enabled && !setup && <Button variant="primary" size="sm" data-testid="2fa-start" onClick={() => void api<{ secret: string; uri: string; qr: string }>('/api/me/2fa/setup', 'POST', {}).then(setSetup).catch(n.bad)}>تفعيل المصادقة الثنائية</Button>}
       {setup && !codes && <div style={{ marginTop: 8 }}><div>١. امسح الرمز بتطبيق المصادقة (أو أدخل المفتاح يدوياً): <b dir="ltr" data-testid="2fa-secret">{setup.secret}</b></div><img src={setup.qr} alt="رمز QR للمصادقة الثنائية" width={180} height={180} style={{ background: '#fff', padding: 6, borderRadius: 8 }} />

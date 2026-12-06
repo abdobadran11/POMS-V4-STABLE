@@ -14,6 +14,9 @@ const variants: Record<ButtonVariant, string> = {
 };
 const sizes: Record<ButtonSize, string> = { sm: 'h-8 px-3 text-xs', md: 'h-10 px-4 text-sm', lg: 'h-12 px-6 text-base' };
 
+/** The look of a Button for elements that cannot be one (links, <summary>, file-picker labels). */
+export const buttonClass = (variant: ButtonVariant = 'secondary', size: ButtonSize = 'sm', className?: string) => cn(base, variants[variant], sizes[size], className);
+
 export function Spinner({ className }: { className?: string }) {
   return <span aria-hidden="true" className={cn('ui-motion inline-block size-4 rounded-full border-2 border-current border-t-transparent', className)} style={{ animation: 'ui-spin .7s linear infinite' }} />;
 }

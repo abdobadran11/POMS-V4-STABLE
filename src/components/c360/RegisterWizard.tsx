@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Badge, Button, pillClass } from '../../ui';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 import { EGYPT_GOVERNORATES } from '../../types/poms';
@@ -94,9 +95,9 @@ export function RegisterWizard({ customDistricts, onCustomDistrictsChange, onClo
   const field = (c: CatDef) => {
     const v = vals[c.key]; const put = (x: unknown) => setVals((p) => ({ ...p, [c.key]: x }));
     return (
-      <label key={c.key} className="c3-field" data-testid={`reg-field-${c.key}`}><span>{c.label}{c.required && ' *'}{c.sensitive && <span className="c3-chip warn">حساس</span>}</span>
+      <label key={c.key} className="c3-field" data-testid={`reg-field-${c.key}`}><span>{c.label}{c.required && ' *'}{c.sensitive && <Badge tone="warn">حساس</Badge>}</span>
         {c.kind === 'single' && <select value={String(v ?? '')} onChange={(e) => put(e.target.value || null)}><option value="">— غير مسجل —</option>{c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}
-        {c.kind === 'multi' && <div>{c.options.map((o) => { const a = (Array.isArray(v) ? v : []) as string[]; return <label key={o.value} className="c3-chip"><input type="checkbox" checked={a.includes(o.value)} onChange={(e) => put(e.target.checked ? [...a, o.value] : a.filter((x) => x !== o.value))} /> {o.label}</label>; })}</div>}
+        {c.kind === 'multi' && <div>{c.options.map((o) => { const a = (Array.isArray(v) ? v : []) as string[]; return <label key={o.value} className={pillClass('neutral', 'cursor-pointer')}><input type="checkbox" checked={a.includes(o.value)} onChange={(e) => put(e.target.checked ? [...a, o.value] : a.filter((x) => x !== o.value))} /> {o.label}</label>; })}</div>}
         {c.kind === 'text' && <input type="text" value={String(v ?? '')} onChange={(e) => put(e.target.value)} />}
         {c.kind === 'number' && <input type="number" value={v == null ? '' : String(v)} onChange={(e) => put(e.target.value === '' ? null : e.target.value)} />}
         {c.kind === 'date' && <input type="date" value={v ? String(v).slice(0, 10) : ''} onChange={(e) => put(e.target.value || null)} />}
@@ -121,7 +122,7 @@ export function RegisterWizard({ customDistricts, onCustomDistrictsChange, onClo
             <label className="c3-field"><span>السن *{ageAuto && ' (محسوب تلقائياً)'}</span><input type="number" aria-label="السن" data-testid="reg-age" value={f.age} min={15} max={115} onChange={(e) => { set('age', e.target.value); setAgeAuto(false); }} /></label>
             {inStage('basic').map(field)}
           </div>
-          {nid?.valid && <div style={{ marginTop: 8 }}><button type="button" className="c3-btn" data-testid="reg-nid-suggest" onClick={applyNid}>اقتراح من الرقم القومي: ميلاد {nid.birthDate} · {nid.gender === 'male' ? 'ذكر' : 'أنثى'}</button><span className="c3-muted"> اقتراح فقط — راجعه قبل المتابعة.</span></div>}
+          {nid?.valid && <div style={{ marginTop: 8 }}><Button variant="secondary" size="sm" data-testid="reg-nid-suggest" onClick={applyNid}>اقتراح من الرقم القومي: ميلاد {nid.birthDate} · {nid.gender === 'male' ? 'ذكر' : 'أنثى'}</Button><span className="c3-muted"> اقتراح فقط — راجعه قبل المتابعة.</span></div>}
           {dup?.nationalId && <div className="c3-card c3-warn" data-testid="reg-dup-nid" style={{ marginTop: 8 }}>هذا الرقم القومي مسجل بالفعل للمواطن {dup.nationalId.fullName} ({dup.nationalId.registrationNumber}). لا يمكن تسجيله مرة أخرى. <a href={`#c360/${encodeURIComponent(dup.nationalId.registrationNumber)}`} onClick={onClose}>فتح الملف</a></div>}
           {!dup?.nationalId && (dup?.phone.length || dup?.name.length) ? <div className="c3-card c3-warn" data-testid="reg-dup-soft" style={{ marginTop: 8 }}>تنبيه: توجد سجلات مشابهة — {[...(dup?.phone ?? []).map((d) => `نفس الهاتف: ${d.fullName} (${d.registrationNumber})`), ...(dup?.name ?? []).map((d) => `نفس الاسم: ${d.fullName} (${d.registrationNumber})`)].join(' · ')}. تأكد أنه ليس مكرراً.</div> : null}
           </div>)}
@@ -161,10 +162,10 @@ export function RegisterWizard({ customDistricts, onCustomDistrictsChange, onClo
           </div>)}
 
         <div className="c3-bar" style={{ marginTop: 12 }}>
-          <button type="button" className="c3-btn" disabled={stage === visible[0][0] || busy} onClick={() => void go(visible[Math.max(visible.findIndex(([k]) => k === stage) - 1, 0)][0])} data-testid="reg-prev">السابق</button>
+          <Button variant="secondary" size="sm" disabled={stage === visible[0][0] || busy} onClick={() => void go(visible[Math.max(visible.findIndex(([k]) => k === stage) - 1, 0)][0])} data-testid="reg-prev">السابق</Button>
           <span style={{ flex: 1 }} />
-          {stage !== 'review' ? <button type="button" className="c3-btn pri" onClick={() => void go(visibleNext(visible, stage))} data-testid="reg-next">التالي</button>
-            : <button type="button" className="c3-btn pri" disabled={busy} onClick={() => void submit()} data-testid="reg-submit">{busy ? 'جارٍ الحفظ…' : 'تسجيل المواطن'}</button>}
+          {stage !== 'review' ? <Button variant="primary" size="sm" onClick={() => void go(visibleNext(visible, stage))} data-testid="reg-next">التالي</Button>
+            : <Button variant="primary" size="sm" disabled={busy} onClick={() => void submit()} data-testid="reg-submit">{busy ? 'جارٍ الحفظ…' : 'تسجيل المواطن'}</Button>}
         </div>
       </div>
     </Drawer>

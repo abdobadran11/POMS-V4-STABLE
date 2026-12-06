@@ -1,4 +1,4 @@
-import { Button, DataTable, EmptyState, Input, Select, type Column } from '../../ui';
+import { Badge, Button, DataTable, EmptyState, Input, Select, type Column } from '../../ui';
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Drawer, Shell, Tabs, api, dtt, useLoad, useNotify } from './ui';
@@ -13,14 +13,14 @@ const reqCols: Column<Req>[] = [
   { id: 'kind', header: 'النوع', cell: (r) => r.kind_label },
   { id: 'citizen', header: 'المواطن', cell: (r) => r.citizen_name },
   { id: 'org', header: 'المؤسسة', cell: (r) => r.org_name ?? '—' },
-  { id: 'status', header: 'الحالة', cell: (r) => <span className="c3-chip">{ST[r.status]}</span> },
+  { id: 'status', header: 'الحالة', cell: (r) => <Badge>{ST[r.status]}</Badge> },
   { id: 'contacts', header: 'الاتصالات', cell: (r) => r.contacts },
   { id: 'updated', header: 'آخر تحديث', cell: (r) => dtt(r.updated_at) },
 ];
 const avCols: Column<Av>[] = [
   { id: 'org', header: 'المؤسسة', cell: (a) => a.org_name },
   { id: 'kind', header: 'الخدمة', cell: (a) => a.kind_label },
-  { id: 'state', header: 'الحالة', cell: (a) => <>{a.state === 'available' ? 'متاح' : a.state === 'unavailable' ? 'غير متاح' : 'غير معروف'} {a.stale && <span className="c3-chip warn" data-testid="stale">يحتاج إعادة تأكيد</span>}</> },
+  { id: 'state', header: 'الحالة', cell: (a) => <>{a.state === 'available' ? 'متاح' : a.state === 'unavailable' ? 'غير متاح' : 'غير معروف'} {a.stale && <Badge tone="warn" data-testid="stale">يحتاج إعادة تأكيد</Badge>}</> },
   { id: 'units', header: 'الأعداد', cell: (a) => <>{a.units_available ?? '—'}{a.units_total != null ? ` / ${a.units_total}` : ''}</> },
   { id: 'source', header: 'المصدر', cell: (a) => <>{a.source}{a.confirmed_with && ` (${a.confirmed_with})`}</> },
   { id: 'asof', header: 'وقت المعلومة', cell: (a) => dtt(a.as_of) },
@@ -56,9 +56,9 @@ function HealthDrawer({ id, canManage, orgs, onClose }: { id: string; canManage:
   if (!data) return <Drawer title="طلب صحي" onClose={onClose}><div className="c3-muted">جارٍ التحميل…</div></Drawer>;
   return (
     <Drawer title={`${data.request.number} — ${data.request.kind_label}`} onClose={onClose}>
-      <div className="c3-card"><b>{data.request.citizen_name}</b> <span className="c3-chip">{data.request.registration_number}</span><div className="c3-bar" style={{ marginTop: 6 }}><span>الحالة:</span><Select className="h-9 w-auto max-w-full" aria-label="حالة الطلب" disabled={!canManage} value={data.request.status} onChange={(e) => void api(`/api/hsvc/requests/${id}`, 'PUT', { status: e.target.value }).then(reload).catch(n.bad)}>{data.statuses.map((s) => <option key={s} value={s}>{ST[s]}</option>)}</Select></div>{data.request.notes && <div>{data.request.notes}</div>}</div>
+      <div className="c3-card"><b>{data.request.citizen_name}</b> <Badge>{data.request.registration_number}</Badge><div className="c3-bar" style={{ marginTop: 6 }}><span>الحالة:</span><Select className="h-9 w-auto max-w-full" aria-label="حالة الطلب" disabled={!canManage} value={data.request.status} onChange={(e) => void api(`/api/hsvc/requests/${id}`, 'PUT', { status: e.target.value }).then(reload).catch(n.bad)}>{data.statuses.map((s) => <option key={s} value={s}>{ST[s]}</option>)}</Select></div>{data.request.notes && <div>{data.request.notes}</div>}</div>
       <div className="c3-card" style={{ marginTop: 10 }} data-testid="health-contacts"><b>سجل التواصل مع المستشفيات ونتائجه</b><ul className="c3-tl" style={{ marginTop: 8 }}>{data.contacts.map((x) => <li key={x.id}><b>{x.org_name ?? '—'}</b> · {x.channel}<div>{x.outcome}</div><div className="c3-muted">{x.notes} · {x.by_name} · {dtt(x.at)}</div></li>)}</ul>
         {canManage && <div className="c3-bar"><Select className="h-9 w-auto max-w-full" aria-label="المؤسسة" value={c.orgId} onChange={(e) => setC({ ...c, orgId: e.target.value })}><option value="">المؤسسة</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Select><Input className="h-9 w-auto max-w-full" type="text" aria-label="وسيلة التواصل" placeholder="وسيلة التواصل" value={c.channel} onChange={(e) => setC({ ...c, channel: e.target.value })} /><Input className="h-9 w-auto max-w-full" type="text" placeholder="نتيجة الاتصال *" aria-label="نتيجة الاتصال" value={c.outcome} onChange={(e) => setC({ ...c, outcome: e.target.value })} /><Input className="h-9 w-auto max-w-full" type="text" aria-label="ملاحظات" placeholder="ملاحظات" value={c.notes} onChange={(e) => setC({ ...c, notes: e.target.value })} /><Button variant="primary" size="sm" disabled={!c.outcome.trim()} onClick={() => void api(`/api/hsvc/requests/${id}/contacts`, 'POST', c).then(() => { setC({ orgId: '', channel: '', outcome: '', notes: '' }); reload(); }).catch(n.bad)}>تسجيل</Button></div>}</div>
-      <div className="c3-card" style={{ marginTop: 10 }}><b>المستندات الطبية المرتبطة (من الأرشيف، بحسب صلاحياتك)</b><ul>{data.documents.map((d) => <li key={d.id}>{d.title || d.name} <span className="c3-chip">{d.archive_no}</span></li>)}{!data.documents.length && <li className="c3-muted">لا توجد.</li>}</ul></div>
+      <div className="c3-card" style={{ marginTop: 10 }}><b>المستندات الطبية المرتبطة (من الأرشيف، بحسب صلاحياتك)</b><ul>{data.documents.map((d) => <li key={d.id}>{d.title || d.name} <Badge>{d.archive_no}</Badge></li>)}{!data.documents.length && <li className="c3-muted">لا توجد.</li>}</ul></div>
     </Drawer>);
 }
