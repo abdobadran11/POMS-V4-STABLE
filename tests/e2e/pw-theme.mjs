@@ -31,7 +31,7 @@ const scan = (min) => page.evaluate((min) => {
   }
   return bad;
 }, min);
-const SCREENS = [['dashboard', 'لوحة التحكم'], ['citizens360', 'Citizen 360'], ['citizens', 'السجل التقليدي'], ['requests', 'الطلبات'], ['ministries', 'الوزارات'], ['directory', 'الدليل'], ['health', 'الصحة'], ['outgoing', 'الصادر'], ['archive', 'الأرشيف'], ['letters', 'الخطابات'], ['employees', 'الموظفون'], ['reports', 'التقارير'], ['settings', 'الإعدادات']];
+const SCREENS = [['dashboard', 'لوحة التحكم'], ['citizens360', 'Citizen 360'], ['citizens', 'السجل التقليدي'], ['requests', 'الطلبات'], ['ministries', 'الوزارات'], ['directory', 'الدليل'], ['health', 'الصحة'], ['outgoing', 'الصادر'], ['archive', 'الأرشيف'], ['letters', 'الخطابات'], ['messenger', 'الدردشة الداخلية'], ['chat_review', 'سجل المراسلات'], ['employees', 'الموظفون'], ['reports', 'التقارير'], ['settings', 'الإعدادات']];
 try {
   check(`runs on real Google Chrome ${browser.version()}`, /Chrome/.test(await page.evaluate(() => navigator.userAgent)));
   await page.goto(BASE + '/'); const lg = await call('POST', '/api/auth/login', { username: USER, password: PASS }); TOKEN = lg.data?.token ?? ''; check('admin login', lg.status === 200);

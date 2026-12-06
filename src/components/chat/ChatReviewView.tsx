@@ -46,21 +46,21 @@ export function ChatReviewView({ employees, requests }: Props) {
   const canSettings = hasPermission('chat.settings');
   const [tab, setTab] = useState<'review' | 'settings'>(canReview ? 'review' : 'settings');
   if (!canReview && !canSettings) {
-    return <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-600">لا تملك صلاحية الوصول لهذا القسم.</div>;
+    return <div className="bg-ui-surface border border-ui-border rounded-xl p-10 text-center text-sm text-ui-muted">لا تملك صلاحية الوصول لهذا القسم.</div>;
   }
   return (
     <div className="space-y-4" dir="rtl">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-ui-surface border border-ui-border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-2">
-          <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <ShieldAlert className="w-5 h-5 text-ui-warn shrink-0 mt-0.5" />
           <div>
-            <h2 className="text-base font-bold text-[#0F2C59]">سجل المراسلات الداخلية</h2>
-            <p className="text-xs text-slate-600">مراجعة إدارية لمراسلات العمل داخل POMS فقط. يُسجَّل كل اطلاع وتصدير في سجل التدقيق.</p>
+            <h2 className="text-base font-bold text-ui-link">سجل المراسلات الداخلية</h2>
+            <p className="text-xs text-ui-muted">مراجعة إدارية لمراسلات العمل داخل POMS فقط. يُسجَّل كل اطلاع وتصدير في سجل التدقيق.</p>
           </div>
         </div>
         <div className="flex gap-2">
-          {canReview && <button type="button" onClick={() => setTab('review')} className={`px-3 py-1.5 rounded-lg text-sm font-semibold cursor-pointer ${tab === 'review' ? 'bg-[#0F2C59] text-white' : 'bg-slate-100'}`}><Eye className="w-4 h-4 inline ml-1" />المراجعة</button>}
-          {canSettings && <button type="button" onClick={() => setTab('settings')} className={`px-3 py-1.5 rounded-lg text-sm font-semibold cursor-pointer ${tab === 'settings' ? 'bg-[#0F2C59] text-white' : 'bg-slate-100'}`}><Settings className="w-4 h-4 inline ml-1" />إعدادات الدردشة</button>}
+          {canReview && <button type="button" onClick={() => setTab('review')} className={`px-3 py-1.5 rounded-lg text-sm font-semibold cursor-pointer ${tab === 'review' ? 'bg-ui-brand text-ui-on-brand' : 'bg-ui-surface-2'}`}><Eye className="w-4 h-4 inline ml-1" />المراجعة</button>}
+          {canSettings && <button type="button" onClick={() => setTab('settings')} className={`px-3 py-1.5 rounded-lg text-sm font-semibold cursor-pointer ${tab === 'settings' ? 'bg-ui-brand text-ui-on-brand' : 'bg-ui-surface-2'}`}><Settings className="w-4 h-4 inline ml-1" />إعدادات الدردشة</button>}
         </div>
       </div>
       {tab === 'review' ? <Review employees={employees} requests={requests} canExport={hasPermission('chat.export')} /> : <ChatSettingsForm />}
@@ -125,10 +125,10 @@ function Review({ employees, requests, canExport }: Props & { canExport: boolean
     setOpen({ conversation: c, messages: r.messages, edits: r.edits });
   };
 
-  const input = 'border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white';
+  const input = 'border border-ui-border-strong rounded-lg px-3 py-2 text-sm bg-ui-surface';
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
+      <div className="bg-ui-surface border border-ui-border rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="كلمة مفتاحية" className={`${input} lg:col-span-2`} />
         <select value={employeeUid} onChange={(e) => setEmployeeUid(e.target.value)} className={input}>
           <option value="">كل الموظفين</option>
@@ -141,63 +141,63 @@ function Review({ employees, requests, canExport }: Props & { canExport: boolean
         <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={input} aria-label="من تاريخ" />
         <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={input} aria-label="إلى تاريخ" />
         <div className="flex gap-2 lg:col-span-6">
-          <button type="button" onClick={() => void search()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-sm font-bold cursor-pointer"><Search className="w-4 h-4" />بحث</button>
-          {canExport && <button type="button" onClick={() => void exportExcel()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 text-sm font-bold cursor-pointer"><Download className="w-4 h-4" />تصدير Excel</button>}
+          <button type="button" onClick={() => void search()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ui-brand text-ui-on-brand text-sm font-bold cursor-pointer"><Search className="w-4 h-4" />بحث</button>
+          {canExport && <button type="button" onClick={() => void exportExcel()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-ui-border-strong text-sm font-bold cursor-pointer"><Download className="w-4 h-4" />تصدير Excel</button>}
         </div>
       </div>
 
       {results && (
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <p className="text-xs font-bold text-slate-700 mb-2">{results.length} رسالة</p>
-          <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+        <div className="bg-ui-surface border border-ui-border rounded-xl p-3">
+          <p className="text-xs font-bold text-ui-text mb-2">{results.length} رسالة</p>
+          <div className="divide-y divide-ui-border max-h-96 overflow-y-auto">
             {results.map((m) => (
               <div key={m.id} className="py-2 text-xs">
-                <p className="text-slate-500">{m.senderName} · {m.conversationTitle || 'محادثة فردية'} · {formatDateTimeDMY(m.createdAt)}{m.deletedAt ? ' · محذوفة' : ''}{m.editedAt ? ' · معدلة' : ''}</p>
-                <p className="text-slate-900 whitespace-pre-wrap break-words">{m.body || m.attachments.map((a) => a.fileName).join('، ')}</p>
+                <p className="text-ui-muted">{m.senderName} · {m.conversationTitle || 'محادثة فردية'} · {formatDateTimeDMY(m.createdAt)}{m.deletedAt ? ' · محذوفة' : ''}{m.editedAt ? ' · معدلة' : ''}</p>
+                <p className="text-ui-text whitespace-pre-wrap break-words">{m.body || m.attachments.map((a) => a.fileName).join('، ')}</p>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      <div className="bg-ui-surface border border-ui-border rounded-xl overflow-x-auto">
         <table className="w-full text-right text-xs">
-          <thead className="bg-slate-50 text-slate-600"><tr><th className="p-2.5">المحادثة</th><th className="p-2.5">الأعضاء</th><th className="p-2.5">الرسائل</th><th className="p-2.5">آخر نشاط</th><th className="p-2.5"></th></tr></thead>
-          <tbody className="divide-y divide-slate-100">
+          <thead className="bg-ui-surface-2 text-ui-muted"><tr><th className="p-2.5">المحادثة</th><th className="p-2.5">الأعضاء</th><th className="p-2.5">الرسائل</th><th className="p-2.5">آخر نشاط</th><th className="p-2.5"></th></tr></thead>
+          <tbody className="divide-y divide-ui-border">
             {conversations.map((c) => (
               <tr key={c.id}>
                 <td className="p-2.5 font-semibold">{c.title || 'محادثة فردية'}</td>
-                <td className="p-2.5 text-slate-600 max-w-xs truncate">{c.member_names}</td>
+                <td className="p-2.5 text-ui-muted max-w-xs truncate">{c.member_names}</td>
                 <td className="p-2.5">{c.message_count}</td>
                 <td className="p-2.5">{c.last_message_at ? formatDateTimeDMY(c.last_message_at) : '—'}</td>
                 <td className="p-2.5 whitespace-nowrap">
-                  <button type="button" onClick={() => void openConversation(c)} className="px-2.5 py-1 rounded border border-slate-300 font-semibold cursor-pointer">عرض</button>
-                  {canExport && <button type="button" onClick={() => void exportExcel(c.id)} className="mr-1 px-2.5 py-1 rounded border border-slate-300 font-semibold cursor-pointer">تصدير</button>}
+                  <button type="button" onClick={() => void openConversation(c)} className="px-2.5 py-1 rounded border border-ui-border-strong font-semibold cursor-pointer">عرض</button>
+                  {canExport && <button type="button" onClick={() => void exportExcel(c.id)} className="mr-1 px-2.5 py-1 rounded border border-ui-border-strong font-semibold cursor-pointer">تصدير</button>}
                 </td>
               </tr>
             ))}
-            {conversations.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-slate-500">لا توجد محادثات.</td></tr>}
+            {conversations.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-ui-muted">لا توجد محادثات.</td></tr>}
           </tbody>
         </table>
       </div>
 
       {open && (
-        <div className="fixed inset-0 z-[80] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 overflow-y-auto">
-          <div className="bg-white rounded-xl w-full max-w-2xl p-4 space-y-3 my-4">
+        <div className="fixed inset-0 z-[80] bg-ui-overlay flex items-start sm:items-center justify-center p-3 overflow-y-auto">
+          <div className="bg-ui-surface rounded-xl w-full max-w-2xl p-4 space-y-3 my-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0F2C59]">{open.conversation.title || 'محادثة فردية'} · {open.conversation.member_names}</h3>
+              <h3 className="text-sm font-bold text-ui-link">{open.conversation.title || 'محادثة فردية'} · {open.conversation.member_names}</h3>
               <button type="button" onClick={() => setOpen(null)} className="text-sm cursor-pointer">إغلاق</button>
             </div>
-            <div className="divide-y divide-slate-100 max-h-[70vh] overflow-y-auto">
+            <div className="divide-y divide-ui-border max-h-[70vh] overflow-y-auto">
               {open.messages.map((m) => {
                 const edits = open.edits.filter((e) => e.messageId === m.id);
                 return (
-                  <div key={m.id} className={`py-2 text-xs ${m.deletedAt ? 'bg-red-50/60' : ''}`}>
-                    <p className="text-slate-500">{m.senderName} · {formatDateTimeDMY(m.createdAt)}{m.deletedAt ? ' · حُذفت' : ''}</p>
-                    <p className="text-slate-900 whitespace-pre-wrap break-words">{m.body}</p>
-                    {m.attachments.length > 0 && <p className="text-slate-600">📎 {m.attachments.map((a) => a.fileName).join('، ')}</p>}
+                  <div key={m.id} className={`py-2 text-xs ${m.deletedAt ? 'bg-ui-danger-soft' : ''}`}>
+                    <p className="text-ui-muted">{m.senderName} · {formatDateTimeDMY(m.createdAt)}{m.deletedAt ? ' · حُذفت' : ''}</p>
+                    <p className="text-ui-text whitespace-pre-wrap break-words">{m.body}</p>
+                    {m.attachments.length > 0 && <p className="text-ui-muted">📎 {m.attachments.map((a) => a.fileName).join('، ')}</p>}
                     {edits.map((e) => (
-                      <p key={e.id} className="text-[11px] text-amber-800">{e.action === 'delete' ? 'حذف' : 'تعديل'} بواسطة {e.actorName} · {formatDateTimeDMY(e.createdAt)} — النص السابق: {e.previousBody}</p>
+                      <p key={e.id} className="text-[11px] text-ui-warn">{e.action === 'delete' ? 'حذف' : 'تعديل'} بواسطة {e.actorName} · {formatDateTimeDMY(e.createdAt)} — النص السابق: {e.previousBody}</p>
                     ))}
                   </div>
                 );
@@ -229,7 +229,7 @@ function ChatSettingsForm() {
   useEffect(() => {
     void apiRequest<{ settings: FullSettings }>('/api/chat/settings').then((r) => setS(r.settings));
   }, []);
-  if (!s) return <p className="text-sm text-slate-500">جارٍ التحميل...</p>;
+  if (!s) return <p className="text-sm text-ui-muted">جارٍ التحميل...</p>;
   const save = async () => {
     setSaving(true);
     try {
@@ -242,9 +242,9 @@ function ChatSettingsForm() {
       setSaving(false);
     }
   };
-  const input = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white';
+  const input = 'w-full border border-ui-border-strong rounded-lg px-3 py-2 text-sm bg-ui-surface';
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div className="bg-ui-surface border border-ui-border rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
       <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} /> تفعيل الدردشة الداخلية</label>
       <div><label className="block text-xs font-semibold mb-1">الحد الأقصى للمرفق (ميجابايت)</label><input type="number" min={1} max={25} value={s.maxAttachmentMb} onChange={(e) => setS({ ...s, maxAttachmentMb: Number(e.target.value) })} className={input} /></div>
       <div><label className="block text-xs font-semibold mb-1">مدة الاحتفاظ بالرسائل (يوم، 0 = دائماً)</label><input type="number" min={0} value={s.retentionDays} onChange={(e) => setS({ ...s, retentionDays: Number(e.target.value) })} className={input} /></div>
@@ -261,7 +261,7 @@ function ChatSettingsForm() {
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.allowVoice} onChange={(e) => setS({ ...s, allowVoice: e.target.checked })} /> السماح بالرسائل الصوتية</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.notifyAnnouncements} onChange={(e) => setS({ ...s, notifyAnnouncements: e.target.checked })} /> إشعار الموظفين بالإعلانات</label>
       <div className="sm:col-span-2"><label className="block text-xs font-semibold mb-1">تنبيه المراجعة الإدارية الظاهر للموظفين</label><textarea value={s.reviewNotice} onChange={(e) => setS({ ...s, reviewNotice: e.target.value })} rows={2} className={input} /></div>
-      <div className="sm:col-span-2"><button type="button" disabled={saving} onClick={() => void save()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-sm font-bold disabled:opacity-60 cursor-pointer"><Save className="w-4 h-4" />{saving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</button></div>
+      <div className="sm:col-span-2"><button type="button" disabled={saving} onClick={() => void save()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ui-brand text-ui-on-brand text-sm font-bold disabled:opacity-60 cursor-pointer"><Save className="w-4 h-4" />{saving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</button></div>
     </div>
   );
 }

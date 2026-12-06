@@ -99,14 +99,14 @@ function AttachmentView({ messageId, att }: { messageId: string; att: ChatMessag
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
   if (att.kind === 'image' && blob) {
-    return <img src={blob} alt={att.fileName} className="max-h-56 max-w-full rounded-lg border border-slate-200 cursor-pointer" onClick={() => void download()} />;
+    return <img src={blob} alt={att.fileName} className="max-h-56 max-w-full rounded-lg border border-ui-border cursor-pointer" onClick={() => void download()} />;
   }
   if (att.kind === 'audio' && blob) return <audio controls src={blob} className="max-w-full" />;
   return (
-    <button type="button" onClick={() => void download()} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white/70 px-2.5 py-1.5 text-xs cursor-pointer max-w-full">
-      <FileText className="w-4 h-4 shrink-0 text-slate-500" />
+    <button type="button" onClick={() => void download()} className="flex items-center gap-2 rounded-lg border border-ui-border bg-ui-surface-2 px-2.5 py-1.5 text-xs cursor-pointer max-w-full">
+      <FileText className="w-4 h-4 shrink-0 text-ui-muted" />
       <span className="truncate">{att.fileName}</span>
-      <Download className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+      <Download className="w-3.5 h-3.5 shrink-0 text-ui-muted" />
     </button>
   );
 }
@@ -120,10 +120,10 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
   const [searchResults, setSearchResults] = useState<ChatMessage[] | null>(null);
   const active = chat.conversations.find((c) => c.id === chat.activeConversationId) || null;
 
-  if (!chat.ready) return <div className="p-6 text-sm text-slate-500">جارٍ تحميل الدردشة...</div>;
+  if (!chat.ready) return <div className="p-6 text-sm text-ui-muted">جارٍ تحميل الدردشة...</div>;
   if (!chat.canUse) {
     return (
-      <div className="p-6 text-sm text-slate-600 text-center">
+      <div className="p-6 text-sm text-ui-muted text-center">
         {chat.enabled ? 'لا تملك صلاحية استخدام الدردشة الداخلية.' : 'الدردشة الداخلية معطلة حالياً من الإدارة.'}
       </div>
     );
@@ -141,42 +141,42 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
   };
 
   const sidebar = (
-    <div className={`flex flex-col border-slate-200 bg-white ${compact ? 'w-full' : 'w-full md:w-80 md:border-l'} min-h-0`}>
-      <div className="p-3 space-y-2 border-b border-slate-200">
+    <div className={`flex flex-col border-ui-border bg-ui-surface ${compact ? 'w-full' : 'w-full md:w-80 md:border-l'} min-h-0`}>
+      <div className="p-3 space-y-2 border-b border-ui-border">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-ui-muted absolute right-2.5 top-1/2 -translate-y-1/2" />
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void runSearch(filter)}
               placeholder="بحث في المحادثات (Enter للبحث في الرسائل)"
-              className="w-full border border-slate-300 rounded-lg pr-8 pl-2 py-1.5 text-xs"
+              className="w-full border border-ui-border-strong rounded-lg pr-8 pl-2 py-1.5 text-xs"
             />
           </div>
-          <button type="button" onClick={() => setShowNew(true)} className="p-2 rounded-lg bg-[#0F2C59] text-white cursor-pointer" title="محادثة جديدة" aria-label="محادثة جديدة">
+          <button type="button" onClick={() => setShowNew(true)} className="p-2 rounded-lg bg-ui-brand text-ui-on-brand cursor-pointer" title="محادثة جديدة" aria-label="محادثة جديدة">
             <Plus className="w-4 h-4" />
           </button>
         </div>
-        <p className={`text-[10px] ${chat.connected ? 'text-emerald-700' : 'text-amber-700'}`}>
+        <p className={`text-[10px] ${chat.connected ? 'text-ui-success' : 'text-ui-warn'}`}>
           {chat.connected ? '● متصل' : '● جارٍ إعادة الاتصال... الرسائل تُرسل وتُستكمل تلقائياً'}
         </p>
       </div>
       <div className="flex-1 overflow-y-auto min-h-0">
         {searchResults ? (
           <div>
-            <button type="button" onClick={() => setSearchResults(null)} className="w-full text-right px-3 py-2 text-xs text-[#0F2C59] font-bold border-b border-slate-100 cursor-pointer">
+            <button type="button" onClick={() => setSearchResults(null)} className="w-full text-right px-3 py-2 text-xs text-ui-link font-bold border-b border-ui-border cursor-pointer">
               ← العودة للمحادثات ({searchResults.length} نتيجة)
             </button>
             {searchResults.map((m) => (
-              <button key={m.id} type="button" onClick={() => { chat.openConversation(m.conversationId); setSearchResults(null); }} className="w-full text-right px-3 py-2 border-b border-slate-100 hover:bg-slate-50 cursor-pointer">
-                <p className="text-[11px] text-slate-500">{m.senderName} · {timeLabel(m.createdAt)}</p>
-                <p className="text-xs text-slate-800 line-clamp-2">{m.body}</p>
+              <button key={m.id} type="button" onClick={() => { chat.openConversation(m.conversationId); setSearchResults(null); }} className="w-full text-right px-3 py-2 border-b border-ui-border hover:bg-ui-surface-2 cursor-pointer">
+                <p className="text-[11px] text-ui-muted">{m.senderName} · {timeLabel(m.createdAt)}</p>
+                <p className="text-xs text-ui-text line-clamp-2">{m.body}</p>
               </button>
             ))}
           </div>
         ) : list.length === 0 ? (
-          <p className="p-6 text-xs text-slate-500 text-center">لا توجد محادثات بعد. ابدأ محادثة جديدة من زر +</p>
+          <p className="p-6 text-xs text-ui-muted text-center">لا توجد محادثات بعد. ابدأ محادثة جديدة من زر +</p>
         ) : (
           list.map((c) => {
             const other = c.type === 'direct' ? c.members.find((m) => m.uid !== chat.myUid) : null;
@@ -186,22 +186,22 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
                 key={c.id}
                 type="button"
                 onClick={() => chat.openConversation(c.id)}
-                className={`w-full text-right px-3 py-2.5 border-b border-slate-100 flex items-center gap-2.5 cursor-pointer ${c.id === chat.activeConversationId ? 'bg-[#0F2C59]/5' : 'hover:bg-slate-50'}`}
+                className={`w-full text-right px-3 py-2.5 border-b border-ui-border flex items-center gap-2.5 cursor-pointer ${c.id === chat.activeConversationId ? 'bg-ui-brand-soft' : 'hover:bg-ui-surface-2'}`}
               >
-                <span className="relative w-9 h-9 rounded-full bg-slate-100 text-[#0F2C59] flex items-center justify-center shrink-0 text-sm font-bold">
+                <span className="relative w-9 h-9 rounded-full bg-ui-surface-2 text-ui-link flex items-center justify-center shrink-0 text-sm font-bold">
                   {c.type === 'announcement' ? <Megaphone className="w-4 h-4" /> : c.type === 'direct' ? chat.conversationTitle(c).slice(0, 1) : <Users className="w-4 h-4" />}
-                  {other && <span className={`absolute bottom-0 left-0 w-2.5 h-2.5 rounded-full border-2 border-white ${isOnline ? 'bg-emerald-500' : 'bg-slate-300'}`} />}
+                  {other && <span className={`absolute bottom-0 left-0 w-2.5 h-2.5 rounded-full border-2 border-ui-surface ${isOnline ? 'bg-ui-success' : 'bg-ui-border-strong'}`} />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-slate-900 truncate">{chat.conversationTitle(c)}</span>
-                    <span className="text-[10px] text-slate-400 shrink-0">{c.lastMessage ? timeLabel(c.lastMessageAt) : ''}</span>
+                    <span className="text-sm font-bold text-ui-text truncate">{chat.conversationTitle(c)}</span>
+                    <span className="text-[10px] text-ui-muted shrink-0">{c.lastMessage ? timeLabel(c.lastMessageAt) : ''}</span>
                   </span>
                   <span className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-slate-500 truncate">
+                    <span className="text-[11px] text-ui-muted truncate">
                       {(chat.typing[c.id] || []).length ? 'يكتب الآن...' : c.lastMessage ? `${c.lastMessage.senderName}: ${c.lastMessage.preview}` : TYPE_LABEL[c.type]}
                     </span>
-                    {c.unread > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">{c.unread}</span>}
+                    {c.unread > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-ui-success text-ui-surface text-[10px] font-bold flex items-center justify-center shrink-0">{c.unread}</span>}
                   </span>
                 </span>
               </button>
@@ -213,7 +213,7 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
   );
 
   return (
-    <div className={`flex ${compact ? 'h-full' : 'h-[calc(100vh-11rem)] min-h-[480px]'} bg-white border border-slate-200 rounded-xl overflow-hidden`} dir="rtl">
+    <div className={`flex ${compact ? 'h-full' : 'h-[calc(100vh-11rem)] min-h-[480px]'} bg-ui-surface border border-ui-border rounded-xl overflow-hidden`} dir="rtl">
       {(!active || !compact) && <div className={`${active ? 'hidden md:flex' : 'flex'} ${compact ? 'w-full' : ''}`}>{sidebar}</div>}
       {active ? (
         <Thread
@@ -227,9 +227,9 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
         />
       ) : (
         !compact && (
-          <div className="hidden md:flex flex-1 items-center justify-center text-sm text-slate-500 p-6 text-center">
+          <div className="hidden md:flex flex-1 items-center justify-center text-sm text-ui-muted p-6 text-center">
             <div className="space-y-2 max-w-sm">
-              <ShieldAlert className="w-8 h-8 mx-auto text-amber-600" />
+              <ShieldAlert className="w-8 h-8 mx-auto text-ui-warn" />
               <p>{chat.settings?.reviewNotice}</p>
               <p className="text-xs">اختر محادثة من القائمة أو ابدأ محادثة جديدة.</p>
             </div>
@@ -288,10 +288,10 @@ function Thread({
   }, [conversation.id, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const status = (m: ChatMessage) => {
-    if (m.pending === 'sending') return <span className="text-[10px] text-slate-400">جارٍ الإرسال</span>;
+    if (m.pending === 'sending') return <span className="text-[10px] text-ui-muted">جارٍ الإرسال</span>;
     if (m.pending === 'failed') {
       return (
-        <button type="button" onClick={() => m.clientId && void chat.retry(conversation.id, m.clientId)} className="inline-flex items-center gap-0.5 text-[10px] text-red-600 font-bold cursor-pointer">
+        <button type="button" onClick={() => m.clientId && void chat.retry(conversation.id, m.clientId)} className="inline-flex items-center gap-0.5 text-[10px] text-ui-danger font-bold cursor-pointer">
           <RotateCcw className="w-3 h-3" /> إعادة الإرسال
         </button>
       );
@@ -300,11 +300,11 @@ function Thread({
     const allRead = others.every((o) => o.lastReadSeq >= m.seq);
     const allDelivered = others.every((o) => o.lastDeliveredSeq >= m.seq || o.lastReadSeq >= m.seq);
     return allRead ? (
-      <CheckCheck className="w-3.5 h-3.5 text-sky-500" aria-label="تمت القراءة" />
+      <CheckCheck className="w-3.5 h-3.5 text-ui-info" aria-label="تمت القراءة" />
     ) : allDelivered ? (
-      <CheckCheck className="w-3.5 h-3.5 text-slate-400" aria-label="تم الاستلام" />
+      <CheckCheck className="w-3.5 h-3.5 text-ui-muted" aria-label="تم الاستلام" />
     ) : (
-      <Check className="w-3.5 h-3.5 text-slate-400" aria-label="تم الإرسال" />
+      <Check className="w-3.5 h-3.5 text-ui-muted" aria-label="تم الإرسال" />
     );
   };
 
@@ -411,13 +411,13 @@ function Thread({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0">
-      <div className="px-3 py-2.5 border-b border-slate-200 flex items-center gap-2">
-        <button type="button" onClick={onBack} className={`${compact ? '' : 'md:hidden'} p-1.5 rounded hover:bg-slate-100 cursor-pointer`} aria-label="رجوع">
+      <div className="px-3 py-2.5 border-b border-ui-border flex items-center gap-2">
+        <button type="button" onClick={onBack} className={`${compact ? '' : 'md:hidden'} p-1.5 rounded hover:bg-ui-surface-2 cursor-pointer`} aria-label="رجوع">
           <ArrowRight className="w-4 h-4" />
         </button>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-slate-900 truncate">{chat.conversationTitle(conversation)}</p>
-          <p className="text-[11px] text-slate-500 truncate">
+          <p className="text-sm font-bold text-ui-text truncate">{chat.conversationTitle(conversation)}</p>
+          <p className="text-[11px] text-ui-muted truncate">
             {typingNames.length
               ? `${typingNames.join('، ')} يكتب الآن...`
               : conversation.type === 'direct'
@@ -431,14 +431,14 @@ function Thread({
       </div>
 
       {pinned.length > 0 && (
-        <div className="px-3 py-1.5 bg-amber-50 border-b border-amber-100 text-[11px] text-amber-900 flex items-center gap-1.5 truncate">
+        <div className="px-3 py-1.5 bg-ui-warn-soft border-b border-ui-warn text-[11px] text-ui-warn flex items-center gap-1.5 truncate">
           <Pin className="w-3 h-3 shrink-0" /> مثبتة: {pinned[pinned.length - 1].body.slice(0, 80) || 'مرفق'}
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-2 bg-slate-50/60">
+      <div className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-2 bg-ui-bg">
         {list.length >= 60 && (
-          <button type="button" onClick={() => void chat.loadMessages(conversation.id, { before: list.find((m) => m.seq)?.seq })} className="mx-auto block text-[11px] text-[#0F2C59] font-bold cursor-pointer">
+          <button type="button" onClick={() => void chat.loadMessages(conversation.id, { before: list.find((m) => m.seq)?.seq })} className="mx-auto block text-[11px] text-ui-link font-bold cursor-pointer">
             تحميل رسائل أقدم
           </button>
         )}
@@ -449,46 +449,46 @@ function Thread({
           const doc = m.archiveDocId ? archiveDocs.find((d) => d.id === m.archiveDocId) : null;
           if (m.kind === 'announcement') {
             return (
-              <div key={m.id} className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-1.5">
-                <p className="text-[11px] font-bold text-amber-900 flex items-center gap-1"><Megaphone className="w-3.5 h-3.5" /> إعلان إداري · {m.senderName} · {timeLabel(m.createdAt)}</p>
-                <p className="text-sm text-slate-900 whitespace-pre-wrap break-words">{m.body}</p>
+              <div key={m.id} className="rounded-xl border border-ui-warn bg-ui-warn-soft p-3 space-y-1.5">
+                <p className="text-[11px] font-bold text-ui-warn flex items-center gap-1"><Megaphone className="w-3.5 h-3.5" /> إعلان إداري · {m.senderName} · {timeLabel(m.createdAt)}</p>
+                <p className="text-sm text-ui-text whitespace-pre-wrap break-words">{m.body}</p>
                 <div className="flex items-center gap-2 text-[11px]">
                   {m.ackedByMe ? (
-                    <span className="text-emerald-700 font-bold">✓ تم تأكيد الاطلاع</span>
+                    <span className="text-ui-success font-bold">✓ تم تأكيد الاطلاع</span>
                   ) : (
-                    !mine && <button type="button" onClick={() => void act(m, 'ack')} className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold cursor-pointer">تأكيد الاطلاع</button>
+                    !mine && <button type="button" onClick={() => void act(m, 'ack')} className="px-2.5 py-1 rounded-lg bg-ui-warn text-ui-surface font-bold cursor-pointer">تأكيد الاطلاع</button>
                   )}
-                  {mine && <span className="text-slate-600">اطلع عليه {m.ackCount || 0} من {conversation.members.length - 1}</span>}
+                  {mine && <span className="text-ui-muted">اطلع عليه {m.ackCount || 0} من {conversation.members.length - 1}</span>}
                 </div>
               </div>
             );
           }
           return (
             <div key={m.id} className={`flex ${mine ? 'justify-start' : 'justify-end'}`}>
-              <div className={`group relative max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${mine ? 'bg-[#DCF8C6] rounded-tr-sm' : 'bg-white rounded-tl-sm'} ${m.isPinned ? 'ring-1 ring-amber-300' : ''}`}>
-                {!mine && conversation.type !== 'direct' && <p className="text-[11px] font-bold text-[#0F2C59]">{m.senderName}</p>}
-                {m.forwardedFromId && <p className="text-[10px] text-slate-500 italic flex items-center gap-1"><Forward className="w-3 h-3" /> رسالة معاد توجيهها</p>}
+              <div className={`group relative max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${mine ? 'bg-ui-success-soft rounded-tr-sm' : 'bg-ui-surface rounded-tl-sm'} ${m.isPinned ? 'ring-1 ring-ui-warn' : ''}`}>
+                {!mine && conversation.type !== 'direct' && <p className="text-[11px] font-bold text-ui-link">{m.senderName}</p>}
+                {m.forwardedFromId && <p className="text-[10px] text-ui-muted italic flex items-center gap-1"><Forward className="w-3 h-3" /> رسالة معاد توجيهها</p>}
                 {quoted && (
-                  <div className="mb-1 border-r-2 border-[#0F2C59] bg-black/5 rounded px-2 py-1 text-[11px] text-slate-600 truncate">
+                  <div className="mb-1 border-r-2 border-ui-brand bg-black/5 rounded px-2 py-1 text-[11px] text-ui-muted truncate">
                     {quoted.senderName}: {quoted.deletedAt ? 'رسالة محذوفة' : quoted.body.slice(0, 80) || 'مرفق'}
                   </div>
                 )}
                 {m.deletedAt ? (
-                  <p className="text-xs italic text-slate-400">تم حذف هذه الرسالة</p>
+                  <p className="text-xs italic text-ui-muted">تم حذف هذه الرسالة</p>
                 ) : (
                   <>
-                    {m.body && <p className="text-sm text-slate-900 whitespace-pre-wrap break-words">{m.body}</p>}
+                    {m.body && <p className="text-sm text-ui-text whitespace-pre-wrap break-words">{m.body}</p>}
                     {m.attachments.length > 0 && (
                       <div className="mt-1 space-y-1">{m.attachments.map((a) => <AttachmentView key={a.id} messageId={m.id} att={a} />)}</div>
                     )}
-                    {req && <p className="mt-1 text-[11px] text-[#0F2C59] flex items-center gap-1"><Link2 className="w-3 h-3" /> الطلب {req.requestNumber} · {req.title}</p>}
+                    {req && <p className="mt-1 text-[11px] text-ui-link flex items-center gap-1"><Link2 className="w-3 h-3" /> الطلب {req.requestNumber} · {req.title}</p>}
                     {m.archiveDocId && (
-                      <p className="mt-1 text-[11px] text-[#0F2C59] flex items-center gap-1"><FileText className="w-3 h-3" /> مستند من الأرشيف: {doc ? doc.fileName : 'غير متاح لك'}</p>
+                      <p className="mt-1 text-[11px] text-ui-link flex items-center gap-1"><FileText className="w-3 h-3" /> مستند من الأرشيف: {doc ? doc.fileName : 'غير متاح لك'}</p>
                     )}
                   </>
                 )}
-                <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[10px] text-slate-500">
-                  {m.isPinned && <Pin className="w-3 h-3 text-amber-600" />}
+                <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[10px] text-ui-muted">
+                  {m.isPinned && <Pin className="w-3 h-3 text-ui-warn" />}
                   {m.editedAt && !m.deletedAt && <span>معدلة</span>}
                   <span>{timeLabel(m.createdAt)}</span>
                   {status(m)}
@@ -499,7 +499,7 @@ function Thread({
                   </button>
                 )}
                 {menuFor === m.id && (
-                  <div className="absolute z-10 top-6 left-1 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-xs min-w-40">
+                  <div className="absolute z-10 top-6 left-1 bg-ui-surface border border-ui-border rounded-lg shadow-lg py-1 text-xs min-w-40">
                     {[
                       ['reply', 'رد', CornerUpLeft, true],
                       ['forward', 'إعادة توجيه', Forward, true],
@@ -513,7 +513,7 @@ function Thread({
                       .map(([key, label, Icon]) => {
                         const I = Icon as typeof Pin;
                         return (
-                          <button key={String(key)} type="button" onClick={() => void act(m, String(key))} className="w-full text-right px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
+                          <button key={String(key)} type="button" onClick={() => void act(m, String(key))} className="w-full text-right px-3 py-1.5 hover:bg-ui-surface-2 flex items-center gap-2 cursor-pointer">
                             <I className="w-3.5 h-3.5" /> {String(label)}
                           </button>
                         );
@@ -528,11 +528,11 @@ function Thread({
       </div>
 
       {readOnly ? (
-        <p className="p-3 text-center text-xs text-slate-500 border-t border-slate-200">قناة الإعلانات للقراءة فقط.</p>
+        <p className="p-3 text-center text-xs text-ui-muted border-t border-ui-border">قناة الإعلانات للقراءة فقط.</p>
       ) : (
-        <div className="border-t border-slate-200 p-2 space-y-1.5 bg-white">
+        <div className="border-t border-ui-border p-2 space-y-1.5 bg-ui-surface">
           {(replyTo || editing) && (
-            <div className="flex items-center justify-between gap-2 text-[11px] bg-slate-100 rounded-lg px-2 py-1">
+            <div className="flex items-center justify-between gap-2 text-[11px] bg-ui-surface-2 rounded-lg px-2 py-1">
               <span className="truncate">{editing ? 'تعديل الرسالة' : `رد على ${replyTo!.senderName}: ${replyTo!.body.slice(0, 60)}`}</span>
               <button type="button" onClick={() => { setReplyTo(null); setEditing(null); setText(''); }} className="cursor-pointer" aria-label="إلغاء"><X className="w-3.5 h-3.5" /></button>
             </div>
@@ -540,7 +540,7 @@ function Thread({
           {files.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {files.map((f, i) => (
-                <span key={i} className="inline-flex items-center gap-1 text-[11px] bg-slate-100 rounded px-2 py-0.5">
+                <span key={i} className="inline-flex items-center gap-1 text-[11px] bg-ui-surface-2 rounded px-2 py-0.5">
                   {f.name}
                   <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} className="cursor-pointer" aria-label="إزالة"><X className="w-3 h-3" /></button>
                 </span>
@@ -550,13 +550,13 @@ function Thread({
           {showExtras && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {hasPermission('requests.view') && (
-                <select value={linkRequestId} onChange={(e) => setLinkRequestId(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white">
+                <select value={linkRequestId} onChange={(e) => setLinkRequestId(e.target.value)} className="border border-ui-border-strong rounded-lg px-2 py-1 text-xs bg-ui-surface">
                   <option value="">ربط الرسالة بطلب...</option>
                   {requests.slice(0, 300).map((r) => <option key={r.id} value={r.id}>{r.requestNumber} · {r.title}</option>)}
                 </select>
               )}
               {hasPermission('archive.view') && (
-                <select value={shareDocId} onChange={(e) => setShareDocId(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white">
+                <select value={shareDocId} onChange={(e) => setShareDocId(e.target.value)} className="border border-ui-border-strong rounded-lg px-2 py-1 text-xs bg-ui-surface">
                   <option value="">مشاركة مستند من الأرشيف...</option>
                   {archiveDocs.slice(0, 300).map((d) => <option key={d.id} value={d.id}>{d.fileName}{d.citizenName ? ` · ${d.citizenName}` : ''}</option>)}
                 </select>
@@ -564,11 +564,11 @@ function Thread({
             </div>
           )}
           <div className="flex items-end gap-1.5">
-            <button type="button" onClick={() => fileInput.current?.click()} className="p-2 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer" title="إرفاق ملف" aria-label="إرفاق ملف"><Paperclip className="w-4 h-4" /></button>
+            <button type="button" onClick={() => fileInput.current?.click()} className="p-2 rounded-lg hover:bg-ui-surface-2 text-ui-muted cursor-pointer" title="إرفاق ملف" aria-label="إرفاق ملف"><Paperclip className="w-4 h-4" /></button>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { setFiles([...files, ...Array.from(e.target.files || [])].slice(0, 5)); e.target.value = ''; }} />
-            <button type="button" onClick={() => setShowExtras(!showExtras)} className="p-2 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer" title="ربط بطلب أو مستند" aria-label="ربط بطلب أو مستند"><Link2 className="w-4 h-4" /></button>
+            <button type="button" onClick={() => setShowExtras(!showExtras)} className="p-2 rounded-lg hover:bg-ui-surface-2 text-ui-muted cursor-pointer" title="ربط بطلب أو مستند" aria-label="ربط بطلب أو مستند"><Link2 className="w-4 h-4" /></button>
             {voiceSupported && (
-              <button type="button" onClick={() => void toggleRecord()} className={`p-2 rounded-lg cursor-pointer ${recording ? 'bg-red-600 text-white' : 'hover:bg-slate-100 text-slate-600'}`} title={recording ? 'إيقاف وإرسال' : 'رسالة صوتية'} aria-label="رسالة صوتية">
+              <button type="button" onClick={() => void toggleRecord()} className={`p-2 rounded-lg cursor-pointer ${recording ? 'bg-ui-danger text-ui-surface' : 'hover:bg-ui-surface-2 text-ui-muted'}`} title={recording ? 'إيقاف وإرسال' : 'رسالة صوتية'} aria-label="رسالة صوتية">
                 {recording ? <Square className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </button>
             )}
@@ -583,9 +583,9 @@ function Thread({
               }}
               rows={1}
               placeholder={recording ? 'جارٍ التسجيل...' : 'اكتب رسالة عمل...'}
-              className="flex-1 resize-none border border-slate-300 rounded-xl px-3 py-2 text-sm max-h-32"
+              className="flex-1 resize-none border border-ui-border-strong rounded-xl px-3 py-2 text-sm max-h-32"
             />
-            <button type="button" onClick={() => void submit()} className="p-2.5 rounded-full bg-[#0F2C59] text-white cursor-pointer" aria-label="إرسال"><Send className="w-4 h-4" /></button>
+            <button type="button" onClick={() => void submit()} className="p-2.5 rounded-full bg-ui-brand text-ui-on-brand cursor-pointer" aria-label="إرسال"><Send className="w-4 h-4" /></button>
           </div>
         </div>
       )}
@@ -609,12 +609,12 @@ function Thread({
 function ForwardModal({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
   const chat = useChat();
   return (
-    <div className="fixed inset-0 z-[80] bg-slate-900/50 flex items-center justify-center p-4" dir="rtl">
-      <div className="bg-white rounded-xl w-full max-w-sm p-4 space-y-3 max-h-[80vh] flex flex-col">
-        <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-[#0F2C59]">إعادة توجيه إلى</h3><button type="button" onClick={onClose} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button></div>
-        <div className="overflow-y-auto divide-y divide-slate-100">
+    <div className="fixed inset-0 z-[80] bg-ui-overlay flex items-center justify-center p-4" dir="rtl">
+      <div className="bg-ui-surface rounded-xl w-full max-w-sm p-4 space-y-3 max-h-[80vh] flex flex-col">
+        <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-ui-link">إعادة توجيه إلى</h3><button type="button" onClick={onClose} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button></div>
+        <div className="overflow-y-auto divide-y divide-ui-border">
           {chat.conversations.filter((c) => c.type !== 'announcement' || chat.canAnnounce).map((c) => (
-            <button key={c.id} type="button" onClick={() => { void chat.send(c.id, { body: message.body, forwardedFromId: message.id, requestId: message.requestId || undefined }); onClose(); }} className="w-full text-right px-2 py-2 text-sm hover:bg-slate-50 cursor-pointer">
+            <button key={c.id} type="button" onClick={() => { void chat.send(c.id, { body: message.body, forwardedFromId: message.id, requestId: message.requestId || undefined }); onClose(); }} className="w-full text-right px-2 py-2 text-sm hover:bg-ui-surface-2 cursor-pointer">
               {chat.conversationTitle(c)}
             </button>
           ))}
@@ -669,17 +669,17 @@ function NewConversationModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-[80] bg-slate-900/50 flex items-center justify-center p-4" dir="rtl">
-      <div className="bg-white rounded-xl w-full max-w-md p-4 space-y-3 max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-[#0F2C59]">محادثة جديدة</h3><button type="button" onClick={onClose} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button></div>
+    <div className="fixed inset-0 z-[80] bg-ui-overlay flex items-center justify-center p-4" dir="rtl">
+      <div className="bg-ui-surface rounded-xl w-full max-w-md p-4 space-y-3 max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-ui-link">محادثة جديدة</h3><button type="button" onClick={onClose} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button></div>
         <div className="flex flex-wrap gap-1">
           {tabs.filter((t) => t[2]).map(([key, label]) => (
-            <button key={key} type="button" onClick={() => setMode(key)} className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${mode === key ? 'bg-[#0F2C59] text-white' : 'bg-slate-100 text-slate-700'}`}>{label}</button>
+            <button key={key} type="button" onClick={() => setMode(key)} className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${mode === key ? 'bg-ui-brand text-ui-on-brand' : 'bg-ui-surface-2 text-ui-text'}`}>{label}</button>
           ))}
         </div>
-        {mode !== 'direct' && <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="اسم المحادثة" className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />}
+        {mode !== 'direct' && <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="اسم المحادثة" className="border border-ui-border-strong rounded-lg px-3 py-2 text-sm" />}
         {mode === 'department' && (
-          <select value={secretariatId} onChange={(e) => setSecretariatId(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+          <select value={secretariatId} onChange={(e) => setSecretariatId(e.target.value)} className="border border-ui-border-strong rounded-lg px-3 py-2 text-sm bg-ui-surface">
             <option value="">اختر القسم / الأمانة...</option>
             {secretariats.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
@@ -688,31 +688,31 @@ function NewConversationModal({
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} /> لأعضاء محددين فقط (بدون تحديد = كل الموظفين)</label>
         )}
         {mode !== 'direct' && hasRequests && (
-          <select value={requestId} onChange={(e) => setRequestId(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white">
+          <select value={requestId} onChange={(e) => setRequestId(e.target.value)} className="border border-ui-border-strong rounded-lg px-3 py-2 text-xs bg-ui-surface">
             <option value="">ربط بطلب (اختياري)</option>
             {requests.slice(0, 300).map((r) => <option key={r.id} value={r.id}>{r.requestNumber} · {r.title}</option>)}
           </select>
         )}
         {(mode === 'direct' || mode === 'group' || (mode === 'announcement' && isPrivate)) && (
           <>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث عن موظف" className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
-            <div className="overflow-y-auto divide-y divide-slate-100 min-h-0 flex-1">
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث عن موظف" className="border border-ui-border-strong rounded-lg px-3 py-1.5 text-sm" />
+            <div className="overflow-y-auto divide-y divide-ui-border min-h-0 flex-1">
               {people.map((p) => (
                 <button
                   key={p.uid}
                   type="button"
                   onClick={() => (mode === 'direct' ? void chat.openDirectWith(p.uid).then(onClose) : setSelected(selected.includes(p.uid) ? selected.filter((u) => u !== p.uid) : [...selected, p.uid]))}
-                  className={`w-full text-right px-2 py-2 flex items-center justify-between gap-2 text-sm cursor-pointer ${selected.includes(p.uid) ? 'bg-emerald-50' : 'hover:bg-slate-50'}`}
+                  className={`w-full text-right px-2 py-2 flex items-center justify-between gap-2 text-sm cursor-pointer ${selected.includes(p.uid) ? 'bg-ui-success-soft' : 'hover:bg-ui-surface-2'}`}
                 >
-                  <span><span className="font-semibold">{p.fullName}</span> <span className="text-[11px] text-slate-500">{p.jobTitle}</span></span>
-                  <span className={`w-2 h-2 rounded-full ${chat.online.has(p.uid) ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  <span><span className="font-semibold">{p.fullName}</span> <span className="text-[11px] text-ui-muted">{p.jobTitle}</span></span>
+                  <span className={`w-2 h-2 rounded-full ${chat.online.has(p.uid) ? 'bg-ui-success' : 'bg-ui-border-strong'}`} />
                 </button>
               ))}
             </div>
           </>
         )}
         {mode !== 'direct' && (
-          <button type="button" onClick={() => void create()} className="px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-sm font-bold cursor-pointer">إنشاء</button>
+          <button type="button" onClick={() => void create()} className="px-4 py-2 rounded-lg bg-ui-brand text-ui-on-brand text-sm font-bold cursor-pointer">إنشاء</button>
         )}
       </div>
     </div>
