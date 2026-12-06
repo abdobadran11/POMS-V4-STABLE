@@ -1,4 +1,4 @@
-// Phase 5: the admin screens that used to load whole tables (trash, reports, settings/audit log, employee performance) on synthetic databases.
+// Phase 5/5c: the admin screens that used to load whole tables (trash, reports, settings/audit log, employee performance) + directory, health and system center on synthetic databases.
 // Time until the screen shows data, bytes over the wire, JS heap, typing latency in the screen's search (CPU throttled, default 4x ≈ an office PC).
 // usage: node tools/ui/measure-admin.mjs <local-base-url> <out.json> [label] [cpu=4] [runs=3] [stepTimeoutSec=90]
 import fs from 'node:fs';
@@ -17,6 +17,9 @@ const SCREENS = [
   { name: 'trash', hash: '#trash', ready: () => document.querySelectorAll('main table tbody tr').length >= 5, search: 'محذوف اصطناعي 4321' },
   { name: 'reports', hash: '#reports', ready: () => document.querySelectorAll('main table tbody tr').length >= 5, search: null },
   { name: 'settings', hash: '#settings', ready: () => document.querySelectorAll('[data-testid=audit-card] tbody tr, main .divide-y > div').length >= 5, search: null },
+  { name: 'directory', hash: '#directory', ready: () => document.querySelectorAll('main table tbody tr').length >= 5, search: null },
+  { name: 'health', hash: '#health', ready: () => !!document.querySelector('[data-testid=health-disclaimer]') && !document.querySelector('[role=status][aria-label]'), search: null },
+  { name: 'system', hash: '#system', ready: () => document.querySelectorAll('[data-testid^=tile-]').length >= 3, search: null },
   { name: 'employees', hash: '#employees', prep: async (p) => { await p.getByRole('tab', { name: 'تقييم الأداء والنشاط' }).or(p.getByRole('button', { name: 'تقييم الأداء والنشاط' })).first().click(); }, ready: () => document.querySelectorAll('main table tbody tr').length >= 2 && /\d/.test(document.querySelector('main table tbody')?.innerText ?? ''), search: null },
 ];
 

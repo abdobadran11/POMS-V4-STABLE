@@ -140,9 +140,9 @@ try {
     const hid2 = (hreq.data.request ?? hreq.data).id ?? (await sql(`SELECT id FROM health_requests ORDER BY created_at DESC LIMIT 1`))[0].id;
     check('health: changing the status in the drawer is saved', await eventually(async () => ((await sql(`SELECT status FROM health_requests WHERE id = $1`, [hid2]))[0]?.status) === 'contacting')); await page.keyboard.press('Escape'); await page.getByTestId('drawer').waitFor({ state: 'detached', timeout: 10000 }).catch(() => undefined);
     await page.getByTestId('tab-av').click(); await page.getByTestId('av-form').waitFor({ timeout: 10000 }); const form = page.getByTestId('av-form');
-    await form.getByLabel('المؤسسة').selectOption({ label: 'مستشفى اختبار الدليل' }); await form.getByLabel('مصدر المعلومة').fill('اتصال هاتفي بمسؤول الحجز'); await form.getByRole('button', { name: 'تسجيل' }).click();
-    const avSaved = await eventually(async () => (await sql(`SELECT count(*)::int n FROM health_availability WHERE source = 'اتصال هاتفي بمسؤول الحجز'`))[0].n === 1 && (await page.getByTestId('av-table').innerText()).includes('مستشفى اختبار الدليل'));
-    check('health: a confirmed availability record is registered from the screen', avSaved, { rows: (await sql(`SELECT count(*)::int n FROM health_availability WHERE source = 'اتصال هاتفي بمسؤول الحجز'`))[0].n, table: (await page.getByTestId('av-table').innerText().catch(() => '')).slice(0, 200) });
+    await form.getByLabel('المؤسسة').selectOption({ label: 'مستشفى اختبار الدليل' }); await form.getByLabel('مصدر المعلومة').fill(`اتصال هاتفي بمسؤول الحجز ${SFX}`); await form.getByRole('button', { name: 'تسجيل' }).click();
+    const avSaved = await eventually(async () => (await sql(`SELECT count(*)::int n FROM health_availability WHERE source = 'اتصال هاتفي بمسؤول الحجز ${SFX}'`))[0].n === 1 && (await page.getByTestId('av-table').innerText()).includes('مستشفى اختبار الدليل'));
+    check('health: a confirmed availability record is registered from the screen', avSaved, { rows: (await sql(`SELECT count(*)::int n FROM health_availability WHERE source = 'اتصال هاتفي بمسؤول الحجز ${SFX}'`))[0].n, table: (await page.getByTestId('av-table').innerText().catch(() => '')).slice(0, 200) });
     await ctx.close(); void reg;
   }
   // system center: remote-access users, temporary support grant, ending remote sessions
