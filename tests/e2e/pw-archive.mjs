@@ -47,9 +47,9 @@ try {
   });
   await page.getByRole('button', { name: 'استيراد مجلد' }).first().click(); await page.getByRole('button', { name: 'اختيار مجلد' }).click();
   await page.getByRole('button', { name: 'بدء الاستيراد' }).waitFor({ timeout: 15000 });
-  const sum = await page.innerText('[role=dialog]'); check('import preview counts files and folders (system file ignored)', /3\s*ملف|٣\s*ملف/.test(sum) && /تم تجاهل 1 ملف/.test(sum) && /(6|٦)\s*مجلد/.test(sum) && /اختبار كروم/.test(sum), sum.slice(0, 160));
+  const sum = await page.innerText('dialog[open]'); check('import preview counts files and folders (system file ignored)', /3\s*ملف|٣\s*ملف/.test(sum) && /تم تجاهل 1 ملف/.test(sum) && /(6|٦)\s*مجلد/.test(sum) && /اختبار كروم/.test(sum), sum.slice(0, 160));
   await page.getByRole('button', { name: 'بدء الاستيراد' }).click(); await page.getByRole('button', { name: 'تم' }).waitFor({ timeout: 90000 });
-  const done = await page.innerText('[role=dialog]'); check('import finished with 100% and no failures', /100%/.test(done) || /١٠٠%/.test(done));
+  const done = await page.innerText('dialog[open]'); check('import finished with 100% and no failures', /100%/.test(done) || /١٠٠%/.test(done));
   await page.getByRole('button', { name: 'تم' }).click();
   const tree = (await api('GET', '/api/dms/tree', undefined, token)).data.folders; const names = tree.map((f) => f.name);
   check('nested + empty folders created in Chrome import', ['اختبار كروم', 'مستوى أول', 'مستوى ثان', 'مستوى ثالث', 'مجلد فارغ', 'فارغ داخل فارغ'].every((n) => names.includes(n)), names);
@@ -66,7 +66,7 @@ try {
   check('content search in Chrome finds the scanned PDF by its OCR text', (await items()).includes('ملف مختلط.pdf'), await items());
   await page.locator('[data-testid=dms-item][data-name="ملف مختلط.pdf"]').dblclick(); await page.locator('aside[aria-label="معاينة المستند"] iframe').waitFor({ timeout: 15000 });
   check('PDF preview opens inside the app (iframe)', true); await page.waitForTimeout(1200); await shot('pw-pdf-preview.png');
-  check('sensitive document shows a watermark in the viewer', await page.locator('.dms-wm').count() > 0);
+  check('sensitive document shows a watermark in the viewer', await page.locator('[data-testid=dms-watermark]').count() > 0);
   const pane = page.locator('aside[aria-label="معاينة المستند"]');
   await pane.getByRole('button', { name: 'البيانات' }).click(); check('searchable-PDF download offered for the OCR-ed scan', await pane.getByRole('button', { name: /قابلة للبحث|قابل للبحث/ }).count() > 0);
   await pane.getByRole('button', { name: 'معاينة', exact: true }).click();
