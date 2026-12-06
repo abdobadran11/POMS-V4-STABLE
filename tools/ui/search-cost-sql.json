@@ -1,0 +1,15 @@
+{
+ "fuzzy_citizens": {
+  "sql": "WITH f AS MATERIALIZED (SELECT id AS id, full_name AS title, registration_number || ' · ' || governorate || ' · ' || phone AS sub, created_at::text AS date, NULL AS txt, NULL AS extra, public.poms_key(full_name || ' ' || national_id) AS tn FROM citizens WHERE true AND ((SELECT bool_and(EXISTS (SELECT 1 FROM unnest(string_to_array(public.poms_key(coalesce(full_name, '') || ' ' || coalesce(registration_number, '') || ' ' || coalesce(governorate, '')), ' ')) w WHERE abs(length(w) - length(t)) <= 2 AND levenshtein_less_equal(w, t, CASE WHEN length(t) >= 6 THEN 2 ELSE 1 END) <= CASE WHEN length(t) >= 6 THEN 2 ELSE 1 END)) FROM unnest($1::text[]) t WHERE length(t) >= 4)) ORDER BY created_at DESC NULLS LAST LIMIT 1001) SELECT *, (CASE WHEN tn ILIKE ALL($2) THEN 2 ELSE 1 END) AS score, (SELECT count(*)::int FROM f) AS cnt_all FROM (SELECT * FROM f ORDER BY date DESC NULLS LAST LIMIT 158) m ORDER BY score DESC, date DESC NULLS LAST LIMIT $3 OFFSET $4",
+  "params_example": "$1 = '{atuoakac}', $2 = '{%atuoakac%}', $3 = '8', $4 = '0'"
+ },
+ "rows_requests": {
+  "sql": "SELECT *, (CASE WHEN tn ILIKE ALL($2) THEN 2 ELSE 1 END) AS score FROM (SELECT id AS id, title AS title, request_number AS sub, created_at::text AS date, left(description || ' ' || coalesce(official_response, ''), 3000) AS txt, status || ' · ' || request_type || ' · ' || ministry_name AS extra, public.poms_key(request_number || ' ' || title || ' ' || citizen_name) AS tn FROM requests WHERE true AND public.poms_key(coalesce(request_number, '') || ' ' || coalesce(title, '') || ' ' || coalesce(citizen_name, '') || ' ' || coalesce(citizen_national_id, '') || ' ' || coalesce(ministry_name, '') || ' ' || coalesce(sader_number, '') || ' ' || coalesce(wared_number, '') || ' ' || coalesce(request_type, '') || ' ' || coalesce(status, '') || ' ' || coalesce(description, '')) ILIKE $1 ORDER BY created_at DESC NULLS LAST LIMIT 158) m ORDER BY score DESC, date DESC NULLS LAST LIMIT $3 OFFSET $4",
+  "params_example": "$1 = '%atuoakac%', $2 = '{%atuoakac%}', $3 = '8', $4 = '0'"
+ },
+ "count_requests": {
+  "sql": "SELECT count(*)::int AS n FROM (SELECT 1 FROM requests WHERE true AND public.poms_key(coalesce(request_number, '') || ' ' || coalesce(title, '') || ' ' || coalesce(citizen_name, '') || ' ' || coalesce(citizen_national_id, '') || ' ' || coalesce(ministry_name, '') || ' ' || coalesce(sader_number, '') || ' ' || coalesce(wared_number, '') || ' ' || coalesce(request_type, '') || ' ' || coalesce(status, '') || ' ' || coalesce(description, '')) ILIKE $1 LIMIT 1001) x",
+  "params_example": "$1 = '%atuoakac%'"
+ },
+ "_note": "Exact statements the search engine (server/search/engine.ts) sent to PostgreSQL for the Requests section, captured from the gate's auto_explain log (docs/ui/23). \\$1 = '%<term key>%'; ROWS also takes \\$2 = text[] of the same pattern, \\$3 = limit (8), \\$4 = offset (0). Used only by tools/ui/search-cost-experiment.*"
+}
