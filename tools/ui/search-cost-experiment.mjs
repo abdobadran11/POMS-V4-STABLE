@@ -1,4 +1,4 @@
-// Driver of tools/ui/search-cost-experiment.sh (do not run alone). Stages: intro (function facts + inlining proof), sweep (plan choice vs COST on the inlined functions), variants (non-inlinable + COST), timing, regression.
+// Driver of tools/ui/search-cost-experiment.sh (do not run alone). Stages: stats + persist (SET STATISTICS experiment, docs/ui/25), intro (function facts + inlining proof), sweep (plan choice vs COST on the inlined functions), variants (non-inlinable + COST), timing, regression.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { Client } = require('pg');
 const { SU_URL, APP_URL, OUTDIR, STAGES } = process.env; const want = (s) => STAGES === 'all' || STAGES.split(',').includes(s);
@@ -6,13 +6,13 @@ const SQL = JSON.parse(fs.readFileSync(new URL('./search-cost-sql.json', import.
 const out = []; const log = (s = '') => { out.push(s); console.log(s); };
 const q1 = async (c, t, p) => (await c.query(t, p)).rows;
 // ---------------------------------------------------------------- seed (same data as tests/e2e/test-search.mjs, plus a directory table for the other poms_key users)
-const seed = async (full = true) => {
+const seed = async (full = true, n = 30150) => {
   await su.query('TRUNCATE requests, citizens CASCADE'); await su.query('TRUNCATE dir_orgs CASCADE').catch(() => undefined);
   const mid = (await q1(su, `INSERT INTO ministries (id, name, code, sector) VALUES ('m-h' || floor(random()*1e9)::text, 'وزارة الصحة والسكان - بحث', 'S-H' || floor(random()*1e9)::text, 'ق') ON CONFLICT DO NOTHING RETURNING id`))[0]?.id ?? (await q1(su, 'SELECT id FROM ministries LIMIT 1'))[0].id;
   await su.query(`INSERT INTO citizens (id, seq_number, registration_number, full_name, age, national_id, phone, whatsapp, governorate, center, village, detailed_address, review_status, registration_source, registered_by_uid, registered_by_name, version, created_at, updated_at)
     SELECT 'pc-' || g, 100000 + g, 'PC-' || g, (ARRAY['محمد','أحمد','محمود','علي','حسن'])[1 + g % 5] || ' ' || (ARRAY['سيد','إبراهيم','عبد الله','فتحي'])[1 + g % 4] || ' ' || g, 30, lpad((9000000 + g)::text, 14, '2'), '011' || lpad(g::text, 8, '0'), '', 'الجيزة', 'الهرم', '', 'عنوان', 'معتمد', 'staff', 'perf', 'perf', 1, now(), now() FROM generate_series(0, 20000) g`);
   await su.query(`INSERT INTO requests (id, request_number, direction, request_type, title, description, citizen_id, citizen_name, citizen_national_id, citizen_phone, ministry_id, ministry_name, status, priority, created_by_uid, created_by_name, submission_date, created_at, updated_at, version)
-    SELECT 'perf-' || g, 'PERF-' || g, 'وارد', 'طلب', 'طلب رقم ' || g || ' بخصوص ' || (ARRAY['الصرف الصحي','الكهرباء','المياه','المعاشات','التعليم','الصحة'])[1 + g % 6], 'وصف طويل للطلب رقم ' || g || ' ' || md5(g::text), 'pc-0', 'مواطن ' || g, lpad(g::text, 14, '1'), '010' || lpad(g::text, 8, '0'), $1, 'وزارة الصحة والسكان', 'جديد', 'عادي', 'perf', 'perf', '2026-01-01', now() - (g || ' minutes')::interval, now(), 1 FROM generate_series(1, 30150) g`, [mid]);   // 30,150 rows: above the 30,000-row ANALYZE sample (300 x statistics target 100), so statistics are a random sample as in the gate (where the table also holds the suites' own rows)
+    SELECT 'perf-' || g, 'PERF-' || g, 'وارد', 'طلب', 'طلب رقم ' || g || ' بخصوص ' || (ARRAY['الصرف الصحي','الكهرباء','المياه','المعاشات','التعليم','الصحة'])[1 + g % 6], 'وصف طويل للطلب رقم ' || g || ' ' || md5(g::text), 'pc-0', 'مواطن ' || g, lpad(g::text, 14, '1'), '010' || lpad(g::text, 8, '0'), $1, 'وزارة الصحة والسكان', 'جديد', 'عادي', 'perf', 'perf', '2026-01-01', now() - (g || ' minutes')::interval, now(), 1 FROM generate_series(1, ${n}) g`, [mid]);   // 30,150 rows: above the 30,000-row ANALYZE sample (300 x statistics target 100), so statistics are a random sample as in the gate (where the table also holds the suites' own rows)
   if (full) await su.query(`INSERT INTO dir_orgs (id, uid, name, name_key, org_kind, scope, address, channels, verification, version, created_at, updated_at) SELECT 'do-' || g, 'DO-' || g, 'مؤسسة ' || (ARRAY['الصحة','التعليم','المياه','الكهرباء'])[1 + g % 4] || ' ' || g, 'k' || g, 'institution', 'local', 'عنوان ' || g, '[]'::jsonb, 'verified', 1, now(), now() FROM generate_series(1, 10000) g`).catch((e) => log(`(dir_orgs seed skipped: ${e.message.slice(0, 80)})`));
 };
 const analyze = async () => { await su.query('ANALYZE requests'); await su.query('ANALYZE citizens'); };
@@ -127,4 +127,102 @@ if (want('regress')) {
   log('| الاستخدام | ' + vs.join(' | ') + ' | فرق ' + vs[1] + ' | فرق ' + vs[2] + ' |\n|---|---|---|---|---|---|'); const labels = [...new Set(rows.map((r) => r.label))]; for (const l of labels) { const g = (v) => rows.find((r) => r.label === l && r.v === v).ms; const a = g(vs[0]); const d = (b) => (b > a * 1.15 + 5 ? `**+${Math.round(((b - a) / a) * 100)}%**` : Math.abs(b - a) <= a * 0.15 + 5 ? '≈ نفسه' : `${Math.round(((b - a) / a) * 100)}%`); log(`| ${l} | ${ceil1(a)} | ${ceil1(g(vs[1]))} | ${ceil1(g(vs[2]))} | ${d(g(vs[1]))} | ${d(g(vs[2]))} |`); }
   await setVariant('base');
 }
+// ---------------------------------------------------------------- STAGE stats: SET STATISTICS on the indexed expression of requests_search_trgm_idx (docs/ui/25). Function and COST untouched (100).
+import { execFileSync } from 'node:child_process';
+const sdev = (a) => { const m = a.reduce((s, x) => s + x, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / a.length); };
+const bump = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
+const attTarget = async () => { const t = (await q1(su, `SELECT attstattarget AS t FROM pg_attribute WHERE attrelid = 'requests_search_trgm_idx'::regclass AND attnum = 1`))[0].t; return t === null ? 'NULL (الافتراضي 100)' : String(t); };
+const histSize = async () => (await q1(su, `SELECT array_length(histogram_bounds::text::text[], 1) AS n FROM pg_stats WHERE tablename = 'requests_search_trgm_idx'`))[0]?.n ?? 0;
+const nodeStr = (o) => Object.entries(o).map(([k, n]) => `${n}×${k.replace(' Heap', '').replace(' Scan', '')}`).join(' + ');
+if (want('stats')) {
+  const N = Number(process.env.STATS_ROUNDS ?? 20); const VARS = ['base', 'st:1000'];
+  const S_TERMS = [['HIGH معاشات (5025 مطابقة)', 'atuoakac'], ['MID ab (3344)', 'ab'], ['MANY perf-1 (11111)', 'perf-1'], ['FEW 7f3 (212)', '7f3'], ['ZERO', 'zzzzqqxx']];
+  const STRESS_TERMS = ['atuoakac', '7f3', 'perf-29999'];
+  const explainTxt = []; const stab = []; const times = []; const stress = []; const ana = [];
+  await su.query('ALTER TABLE requests SET (autovacuum_enabled = false)');   // keep the "before VACUUM" state (unmerged GIN lists) until we vacuum it ourselves
+  for (const state of ['قبل VACUUM', 'بعد VACUUM']) {
+    await seed(false); if (state === 'بعد VACUUM') await vacuum(); else await analyze();
+    for (const v of VARS) {
+      await setVariant(v); const am = []; const est = {}; const cn = {}; const rn = {}; let maxEst = -1; let captured = 0;
+      for (let i = 0; i < N; i++) {
+        const t0 = Date.now(); await su.query('ANALYZE requests'); am.push(Date.now() - t0);
+        await db.end(); db = new Client({ connectionString: APP_URL }); await db.connect();
+        for (const [, k] of S_TERMS) {
+          const c = await plan(db, countSql(k), false); (est[k] ??= []).push(c.estRows); bump((cn[k] ??= {}), c.node);
+          const r = await plan(db, rowsSql(k), false); bump((rn[k] ??= {}), r.node);
+          if (k === 'atuoakac' && captured < 6 && (c.estRows > maxEst || c.node.startsWith('Seq') || r.node.startsWith('Seq'))) {
+            maxEst = Math.max(maxEst, c.estRows); captured++;
+            const txt = async (sql) => (await q1(db, `EXPLAIN (ANALYZE, BUFFERS) ${sql}`)).map((x) => x['QUERY PLAN']).join('\n');
+            explainTxt.push(`===== ${state} | ${v} | ANALYZE #${i + 1} | HIGH count (تقدير ${c.estRows}, ${c.node}) =====\n${await txt(countSql(k))}\n\n===== ${state} | ${v} | ANALYZE #${i + 1} | HIGH rows (تقدير ${r.estRows}, ${r.node}) =====\n${await txt(rowsSql(k))}\n`);
+          }
+        }
+      }
+      for (const [label, k] of S_TERMS) stab.push({ state, v, label, min: Math.min(...est[k]), max: Math.max(...est[k]), sd: Math.round(sdev(est[k])), cnt: nodeStr(cn[k]), rows: nodeStr(rn[k]) });
+      ana.push({ state, v, med: median(am), min: Math.min(...am), max: Math.max(...am), hist: await histSize(), target: await attTarget() });
+      // timings after the last ANALYZE (fresh connection), then 10 concurrent users x 2 passes of 3 terms (rows + capped count each, sequentially like the engine)
+      await db.end(); db = new Client({ connectionString: APP_URL }); await db.connect();
+      for (const [label, key] of T_TERMS) { const runs = []; for (let i = 0; i < 3; i++) runs.push(await section(db, key)); times.push({ state, v, label, rows: ceil1(median(runs.map((r) => r.rows))), count: ceil1(median(runs.map((r) => r.count))), total: ceil1(median(runs.map((r) => r.total))) }); }
+      const users = await Promise.all(Array.from({ length: 10 }, async () => { const c = new Client({ connectionString: APP_URL }); await c.connect(); const t0 = Date.now(); const per = []; try { for (let p = 0; p < 2; p++) for (const key of STRESS_TERMS) per.push(await section(c, key)); } finally { await c.end(); } return { wall: Date.now() - t0, worst: Math.max(...per.map((x) => x.total)) }; }));
+      stress.push({ state, v, maxWall: Math.max(...users.map((x) => x.wall)), medWall: median(users.map((x) => x.wall)), worst: Math.round(Math.max(...users.map((x) => x.worst))) });
+    }
+  }
+  log(`\n## A) ثبات تقدير الصفوف وخطة كل استعلام (${N} عملية ANALYZE لكل شرط × متغيّر؛ الخلية: أدنى–أعلى تقدير (انحراف معياري) · اختيار خطة العدّ · اختيار خطة الصفوف)`);
+  log('| الحالة | الإعداد | المصطلح | تقدير الصفوف | العدّ | الصفوف |\n|---|---|---|---|---|---|');
+  for (const s of stab) log(`| ${s.state} | ${s.v === 'base' ? 'الافتراضي' : s.v} | ${s.label} | ${s.min}–${s.max} (±${s.sd}) | ${s.cnt} | ${s.rows} |`);
+  log('\n## B) كلفة ANALYZE لجدول requests (30,150 صفًا) وحجم هستوغرام التعبير\n\n| الحالة | الإعداد | `attstattarget` | حدود الهستوغرام في pg_stats | ANALYZE وسيط ms | أدنى–أعلى |\n|---|---|---|---|---|---|');
+  for (const a of ana) log(`| ${a.state} | ${a.v === 'base' ? 'الافتراضي' : a.v} | ${a.target} | ${a.hist} | ${a.med} | ${a.min}–${a.max} |`);
+  log('\n## C) الأزمنة (ms): الصفوف + العدّ، بعد آخر ANALYZE\n\n| الحالة | الإعداد | المصطلح | الصفوف | العدّ | المجموع |\n|---|---|---|---|---|---|');
+  for (const t of times) log(`| ${t.state} | ${t.v === 'base' ? 'الافتراضي' : t.v} | ${t.label} | ${t.rows} | ${t.count} | **${t.total}** |`);
+  log('\n**تحت الضغط (10 مستخدمين متزامنين، كلٌّ يمرّ مرتين على HIGH ثم FEW ثم LOW بصفوف+عدّ):**\n\n| الحالة | الإعداد | أطول مستخدم ms | وسيط المستخدمين ms | أبطأ قسم ms |\n|---|---|---|---|---|');
+  for (const x of stress) log(`| ${x.state} | ${x.v === 'base' ? 'الافتراضي' : x.v} | ${x.maxWall} | ${x.medWall} | ${x.worst} |`);
+  fs.writeFileSync(path.join(OUTDIR, 'explain-stats.txt'), explainTxt.join('\n'));
+  // ---- ANALYZE cost / estimate noise at 5x the size (150,000 requests)
+  await seed(false, 150000); await vacuum(); const big = [];
+  for (const v of VARS) { await setVariant(v); const am = []; const e = []; const nodes = {};
+    for (let i = 0; i < 5; i++) { const t0 = Date.now(); await su.query('ANALYZE requests'); am.push(Date.now() - t0); await db.end(); db = new Client({ connectionString: APP_URL }); await db.connect(); const c = await plan(db, countSql('atuoakac'), false); e.push(c.estRows); bump(nodes, c.node); }
+    big.push({ v, med: median(am), min: Math.min(...am), max: Math.max(...am), est: `${Math.min(...e)}–${Math.max(...e)}`, nodes: nodeStr(nodes), hist: await histSize() }); }
+  log('\n## D) كلفة ANALYZE عند حجم أكبر 5× (150,000 طلب، 5 تحليلات لكل إعداد؛ الحقيقي لـ«المعاشات» ≈ 25,000)\n\n| الإعداد | ANALYZE وسيط ms | أدنى–أعلى | تقدير «المعاشات» | خطة العدّ | حدود الهستوغرام |\n|---|---|---|---|---|---|');
+  for (const b of big) log(`| ${b.v === 'base' ? 'الافتراضي' : b.v} | ${b.med} | ${b.min}–${b.max} | ${b.est} | ${b.nodes} | ${b.hist} |`);
+  await su.query('ALTER TABLE requests RESET (autovacuum_enabled)'); await setVariant('base');
+}
+// ---------------------------------------------------------------- STAGE persist: does the setting survive rebuilding the index?
+if (want('persist')) {
+  await seed(false); await su.query('VACUUM ANALYZE requests'); const rows = []; const chk = async (label) => rows.push([label, await attTarget()]);
+  const pg = (bin, args, input) => execFileSync(path.join(process.env.PGBIN, bin), ['-h', '127.0.0.1', '-p', process.env.PGPORT, '-U', 'postgres', ...args], { input, env: process.env, maxBuffer: 1 << 26 }).toString();
+  await chk('بدء (الافتراضي)'); await setVariant('st:1000'); await chk('بعد `ALTER INDEX … SET STATISTICS 1000`');
+  await su.query('REINDEX INDEX requests_search_trgm_idx'); await chk('بعد `REINDEX INDEX`');
+  await su.query('REINDEX INDEX CONCURRENTLY requests_search_trgm_idx'); await chk('بعد `REINDEX INDEX CONCURRENTLY`');
+  await su.query('VACUUM FULL requests'); await chk('بعد `VACUUM FULL requests` (يعيد بناء الفهارس)');
+  await su.query('ANALYZE requests'); await chk('بعد `ANALYZE`');
+  const dump = pg('pg_dump', ['-s', '-d', 'poms_cost']); const inDump = /ALTER INDEX public\.requests_search_trgm_idx ALTER COLUMN 1 SET STATISTICS 1000/.test(dump); rows.push(['`pg_dump -s` يتضمّن أمر SET STATISTICS', inDump ? 'نعم' : 'لا']);
+  await su.query('CREATE DATABASE poms_restore'); try { pg('psql', ['-qw', '-d', 'poms_restore', '-v', 'ON_ERROR_STOP=0'], dump); } catch { /* owner/extension notices */ }
+  const rc = new Client({ connectionString: SU_URL.replace('/poms_cost', '/poms_restore') }); await rc.connect(); const rt = (await q1(rc, `SELECT attstattarget AS t FROM pg_attribute WHERE attrelid = 'requests_search_trgm_idx'::regclass AND attnum = 1`))[0]?.t; await rc.end(); await su.query('DROP DATABASE poms_restore'); rows.push(['بعد استعادة المخطط من `pg_dump` في قاعدة جديدة', rt === null ? 'NULL (الافتراضي 100)' : String(rt)]);
+  const def = (await q1(su, `SELECT pg_get_indexdef('requests_search_trgm_idx'::regclass) AS d`))[0].d; await su.query('DROP INDEX requests_search_trgm_idx'); await su.query(def); await chk('بعد `DROP INDEX` + `CREATE INDEX` بنفس التعريف');
+  await setVariant('base');
+  log('\n## E) بقاء الإعداد بعد إعادة بناء الفهرس (`attstattarget` للعمود 1 في `requests_search_trgm_idx`)\n\n| الخطوة | القيمة |\n|---|---|'); for (const [l, v] of rows) log(`| ${l} | ${v} |`);
+}
+
+// ---------------------------------------------------------------- STAGE oracle: at 150,000 requests, which plan is really better for the capped count, and what do the default / st:1000 planners pick?
+if (want('oracle')) {
+  const VARS2 = ['base', 'st:1000']; const O_TERMS = [['HIGH معاشات (≈16.7%)', 'atuoakac'], ['MID ab', 'ab'], ['MANY perf-1', 'perf-1'], ['FEW 7f3', '7f3']];
+  await su.query('ALTER TABLE requests SET (autovacuum_enabled = false)'); await seed(false, 150000); await vacuum(); const best = {}; const rowsT = [];
+  for (const [label, key] of O_TERMS) { const m = (await q1(su, `SELECT count(*)::int AS n FROM requests WHERE ${exprOf} ILIKE '%${key}%'`))[0].n; const s = await forced(countSql(key), 'seq'); const b = await forced(countSql(key), 'bitmap'); best[key] = { s, b }; rowsT.push(`| ${label} | ${m} | ${ceil1(s)} | ${ceil1(b)} | **${s < b ? 'Seq' : 'Bitmap'}** |`); }
+  log('\n## F) 150,000 طلب: الخطة الأفضل فعليًا لاستعلام العدّ المحدود (بعد VACUUM)\n\n| المصطلح | المطابقات الفعلية | Seq إجباريًا ms | Bitmap إجباريًا ms | الأفضل |\n|---|---|---|---|---|'); for (const r of rowsT) log(r);
+  log('\n| الإعداد | المصطلح | خطة العدّ (5 تحليلات) | تقدير الصفوف | الندم المتوقع ms (بالتحليلات الخاطئة) |\n|---|---|---|---|---|');
+  for (const v of VARS2) { await setVariant(v); const acc = Object.fromEntries(O_TERMS.map(([, k]) => [k, { nodes: {}, est: [], regret: 0 }]));
+    for (let i = 0; i < 5; i++) { await su.query('ANALYZE requests'); await db.end(); db = new Client({ connectionString: APP_URL }); await db.connect(); for (const [, k] of O_TERMS) { const c = await plan(db, countSql(k), false); const a = acc[k]; bump(a.nodes, c.node); a.est.push(c.estRows); const picked = c.node.startsWith('Seq') ? best[k].s : best[k].b; a.regret += Math.max(0, picked - Math.min(best[k].s, best[k].b)); } }
+    for (const [label, k] of O_TERMS) log(`| ${v === 'base' ? 'الافتراضي' : v} | ${label} | ${nodeStr(acc[k].nodes)} | ${Math.min(...acc[k].est)}–${Math.max(...acc[k].est)} | ${Math.round(acc[k].regret)} |`); }
+  await su.query('ALTER TABLE requests RESET (autovacuum_enabled)'); await setVariant('base');
+}
+// ---------------------------------------------------------------- STAGE noise: identical plans, repeated stress runs, to see how much a single stress number moves
+if (want('noise')) {
+  await su.query('ALTER TABLE requests SET (autovacuum_enabled = false)'); const rowsN = [];
+  for (const state of ['قبل VACUUM', 'بعد VACUUM']) { await seed(false); if (state === 'بعد VACUUM') await vacuum(); else await analyze();
+    for (let rep = 1; rep <= 3; rep++) for (const v of ['base', 'st:1000']) { await setVariant(v); await su.query('ANALYZE requests'); await db.end(); db = new Client({ connectionString: APP_URL }); await db.connect();
+      const users = await Promise.all(Array.from({ length: 10 }, async () => { const c = new Client({ connectionString: APP_URL }); await c.connect(); const t0 = Date.now(); const per = []; try { for (let p = 0; p < 2; p++) for (const key of ['atuoakac', '7f3', 'perf-29999']) per.push(await section(c, key)); } finally { await c.end(); } return { wall: Date.now() - t0, worst: Math.max(...per.map((x) => x.total)) }; }));
+      rowsN.push(`| ${state} | ${rep} | ${v === 'base' ? 'الافتراضي' : v} | ${Math.max(...users.map((x) => x.wall))} | ${median(users.map((x) => x.wall))} | ${Math.round(Math.max(...users.map((x) => x.worst)))} |`); } }
+  log('\n## G) ضجيج قياس الضغط: ثلاث جولات متكررة لكل إعداد (الخطط متطابقة بين الإعدادين عند هذا الحجم)\n\n| الحالة | الجولة | الإعداد | أطول مستخدم ms | وسيط المستخدمين ms | أبطأ قسم ms |\n|---|---|---|---|---|---|'); for (const r of rowsN) log(r);
+  await su.query('ALTER TABLE requests RESET (autovacuum_enabled)'); await setVariant('base');
+}
+
 fs.writeFileSync(path.join(OUTDIR, 'summary.md'), out.join('\n') + '\n'); await su.end(); await db.end();

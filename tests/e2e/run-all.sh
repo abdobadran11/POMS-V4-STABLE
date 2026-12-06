@@ -43,6 +43,8 @@ start_server() { # port db host extra-env...
   if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/"; then echo "port $port is already in use (stale test server?): refusing to run"; exit 2; fi
   psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE DATABASE $db OWNER poms_app" >/dev/null 2>&1
   (cd "$APP" && SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$db npx tsx scripts/migrate.ts >/dev/null 2>&1)
+  # opt-in experiment (default OFF, test cluster only; docs/ui/25): POMS_TEST_STATS_TARGET=<n> raises the statistics target of the requests search index expression after the migrations
+  if [[ "${POMS_TEST_STATS_TARGET:-}" =~ ^[0-9]+$ ]]; then psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -d $db -c "ALTER INDEX requests_search_trgm_idx ALTER COLUMN 1 SET STATISTICS $POMS_TEST_STATS_TARGET" >/dev/null || echo "STATS_TARGET hook failed on $db"; fi
   (cd "$APP" && exec env PORT=$port HOST=$host NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT \
     SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$db OFFICE_STORAGE_DIR="$WORK/office-$db" POMS_DISABLE_AUTOMATED_BACKUP=true \
     APP_URL=http://localhost:$port "$@" npx tsx server.ts >"$WORK/server-$port.log" 2>&1) &
