@@ -20,6 +20,9 @@ const SCREENS = [
   { name: 'directory', hash: '#directory', ready: () => document.querySelectorAll('main table tbody tr').length >= 5, search: null },
   { name: 'health', hash: '#health', ready: () => !!document.querySelector('[data-testid=health-disclaimer]') && !document.querySelector('[role=status][aria-label]'), search: null },
   { name: 'system', hash: '#system', ready: () => document.querySelectorAll('[data-testid^=tile-]').length >= 3, search: null },
+  { name: 'messenger', hash: '#messenger', ready: () => !!document.querySelector('input[placeholder*="بحث في المحادثات"]'), search: null },
+  { name: 'chat_review', hash: '#chat_review', ready: () => !!document.querySelector('input[placeholder="كلمة مفتاحية"]') && (document.querySelectorAll('main table tbody tr').length >= 1 || /لا توجد محادثات/.test(document.body.innerText)), search: null },
+  { name: 'letters', hash: '#letters', ready: () => !!document.querySelector('.print-sheet') && !!document.querySelector('textarea'), search: null },
   { name: 'employees', hash: '#employees', prep: async (p) => { await p.getByRole('tab', { name: 'تقييم الأداء والنشاط' }).or(p.getByRole('button', { name: 'تقييم الأداء والنشاط' })).first().click(); }, ready: () => document.querySelectorAll('main table tbody tr').length >= 2 && /\d/.test(document.querySelector('main table tbody')?.innerText ?? ''), search: null },
 ];
 
@@ -48,7 +51,8 @@ async function once(s) {
   await ctx.close(); return out;
 }
 const result = { label: LABEL, base: BASE, at: new Date().toISOString(), cpu: Number(CPU), screens: {} };
-for (const s of SCREENS) {
+const ONLY = process.env.MEASURE_ONLY ? new RegExp(process.env.MEASURE_ONLY) : null;   // e.g. MEASURE_ONLY='^(messenger|letters)$'
+for (const s of SCREENS.filter((x) => !ONLY || ONLY.test(x.name))) {
   const rows = []; for (let i = 0; i < Number(RUNS); i++) rows.push(await once(s));
   const agg = {}; for (const k of new Set(rows.flatMap((r) => Object.keys(r)))) { const v = rows.map((r) => r[k]); agg[k] = typeof v.find((x) => x != null) === 'string' ? v.find((x) => x != null) : med(v); }
   result.screens[s.name] = agg; console.log(LABEL, s.name.padEnd(10), JSON.stringify(agg));

@@ -129,7 +129,7 @@ export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 
           <span className="ms-auto flex flex-wrap items-center gap-2">{bulkActions}</span>
         </div>
       )}
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">{/* relative: sr-only cells (absolute) must be contained and clipped by this scroller, not placed beyond the page edge */}
         <table className="w-full border-collapse text-start" aria-rowcount={totalRows + 1} aria-busy={remote?.busy || undefined}>
           <caption className="sr-only">{caption} — {nf(totalRows)} سجل، الصفحة {nf(cur)} من {nf(pageCount)}</caption>
           <thead>

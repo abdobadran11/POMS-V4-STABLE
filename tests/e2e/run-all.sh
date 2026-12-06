@@ -103,6 +103,9 @@ for _ in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3227/api/health 
 node "$E2E/test-chat.mjs" http://127.0.0.1:3227 "$WORK/chat-state.json" after-restart > "$OUT/chat-restart.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null; then
   node "$E2E/ui-test.mjs" http://localhost:3227 "$OUT/screenshots" "$WORK/chat-state.json" > "$OUT/ui.txt" 2>&1 || rc=1
+  # phase 6: chat (quick panel + messenger), chat review, letters/printing in real Chrome on the same throw-away database (nothing leaves the machine)
+  node -e 'const fs=require("fs");const s=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));fs.writeFileSync(process.argv[2],JSON.stringify({user:"boss",pass:s.admin}))' "$WORK/chat-state.json" "$WORK/comms-state.json"
+  node "$E2E/pw-comms.mjs" http://127.0.0.1:3227 "$OUT/screenshots" "$WORK/comms-state.json" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_chat" "$OUT/print" > "$OUT/pw-comms.txt" 2>&1 || rc=1
 fi
 
 npx tsx "$E2E/test-post.mts" > "$OUT/post.txt" 2>&1 || rc=1                      # voice text clean-up (numbers, ministries, names untouched)
@@ -115,7 +118,7 @@ cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
-for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 pw-c360 pw-register pw-theme pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
+for f in whatsapp auth chat chat-restart ui pw-comms archive ui-archive completion pw-archive nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 pw-c360 pw-register pw-theme pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "-- search timings (limit 1500 ms) --"
