@@ -2,6 +2,7 @@
 // voice (Chrome's fake microphone fed with a real recording), secure-context rules (HTTP vs HTTPS on the LAN), dark mode, phone/tablet, offline.
 // node pw-search.mjs <base-url> <screenshots-dir> <state.json> <samples-dir>      optional env: HTTPS_BASE, HTTP_LAN_BASE, TLS_SPKI
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core');
 const [BASE, OUT, STATE, SAMPLES] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 const results = []; const check = (name, cond, detail = '') => { results.push([name, !!cond]); console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${!cond && detail !== '' ? `  -> ${JSON.stringify(detail).slice(0, 300)}` : ''}`); };
@@ -31,20 +32,20 @@ try {
   check('unified search bar is in the header (dashboard)', true); check('no microphone access before the user presses the button (no background recording)', (await page.evaluate(() => window.__gum)) === 0);
   for (const s of ['citizens', 'requests', 'archive', 'settings']) { await page.goto(BASE + '/#' + s); await page.reload(); await bar(page).waitFor({ timeout: 15000 }); }
   check('search bar available on every page (citizens, requests, archive, settings)', true);
-  await page.goto(BASE + '/#dashboard'); await page.reload(); await page.waitForTimeout(1500); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Control+K');
+  await page.goto(BASE + '/#dashboard'); await page.reload(); await settle(page); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Control+K');
   check('Ctrl+K focuses the search bar', await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'بحث شامل', null, { timeout: 3000 }).then(() => true, () => false));
   await page.keyboard.type('أحمد'); await page.waitForSelector('.gs-sec[data-section=citizens]', { timeout: 8000 });
   const sections = await page.$$eval('.gs-sec', (e) => e.map((x) => ({ n: x.getAttribute('data-section'), c: x.querySelector('.gs-count')?.textContent })));
   check('suggestions appear while typing, grouped by section with result counts', sections.length >= 1 && sections.every((s) => /^\d+\+?$/.test(s.c ?? '')), sections); await shot(page, 'gs-suggestions.png');
   await page.getByLabel('بحث شامل', { exact: true }).first().fill('القصر العيني'); await page.waitForSelector('.gs-sec[data-section=requests] .gs-snip mark', { timeout: 10000 });
   check('hits show a content snippet with the matched words highlighted', await page.$eval('.gs-sec[data-section=requests] .gs-snip mark', (m) => /القصر|العيني/.test(m.textContent)));
-  await page.locator('.gs-sec[data-section=requests] [data-testid=gs-hit]').first().click(); await page.waitForTimeout(1200);
+  await page.locator('.gs-sec[data-section=requests] [data-testid=gs-hit]').first().click(); await settle(page);
   check('a request hit opens the request itself, in place (details dialog)', await page.evaluate(() => /علاج على نفقة الدولة/.test(document.body.innerText) && !!document.querySelector('.fixed')) && page.url().includes('#requests'));
   await shot(page, 'gs-open-request.png'); await page.keyboard.press('Escape'); await page.goto(BASE + '/#dashboard'); await page.reload();
   await bar(page).fill('معاش'); await page.waitForSelector('.gs-sec[data-section=documents] [data-testid=gs-hit]', { timeout: 8000 }); await page.locator('.gs-sec[data-section=documents] [data-testid=gs-hit]').first().click();
   check('an archive document hit opens its preview inside the archive', await page.locator('aside[aria-label="معاينة المستند"]').waitFor({ timeout: 10000 }).then(() => true, () => false));
   // commands
-  await page.goto(BASE + '/#dashboard'); await page.reload(); await bar(page).fill('افتح الأرشيف'); await bar(page).press('Enter'); await page.waitForTimeout(1200);
+  await page.goto(BASE + '/#dashboard'); await page.reload(); await bar(page).fill('افتح الأرشيف'); await bar(page).press('Enter'); await settle(page);
   check('command «افتح الأرشيف» navigates to the archive', page.url().includes('#archive'));
   await bar(page).fill('امسح كل الطلبات'); await bar(page).press('Enter'); await page.waitForSelector('.gs-err', { timeout: 6000 });
   check('a delete command is refused with a clear message and nothing happens', /الحذف|التعديل/.test(await page.innerText('.gs-err')) && page.url().includes('#archive'));
@@ -65,7 +66,7 @@ try {
   const startAt = Date.now(); const posts = []; page.on('request', (r) => { if (r.url().includes('/api/voice/transcribe')) posts.push(r.url()); });
   await page.getByTestId('gs-mic').first().click(); await page.waitForSelector('.gs-pulse', { timeout: 6000 });
   check('recording shows a visible indicator with a timer and stop/cancel buttons', /جارٍ التسجيل/.test(await page.innerText('.gs-voice')) && await page.getByRole('button', { name: /إيقاف/ }).count() === 1 && await page.getByRole('button', { name: 'إلغاء' }).count() === 1); await shot(page, 'gs-recording.png');
-  await page.getByRole('button', { name: 'إلغاء' }).click(); await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'إلغاء' }).click(); await settle(page);
   check('cancel: no audio is sent and every microphone track is stopped', posts.length === 0 && await page.evaluate(() => window.__streams.every((s) => s.getTracks().every((t) => t.readyState === 'ended'))));
   await page.getByTestId('gs-mic').first().click(); await page.waitForSelector('.gs-pulse'); await page.waitForTimeout(8500); await page.getByRole('button', { name: /إيقاف/ }).click();
   await page.waitForFunction(() => document.querySelector('.gs-voice')?.innerText.includes('راجع النص') || document.querySelector('.gs-err'), null, { timeout: 120000 });
@@ -83,7 +84,7 @@ try {
 
   // phone + tablet
   for (const [label, w, h] of [['phone', 375, 812], ['tablet', 820, 1180]]) {
-    const M = await mkCtx(browser, { viewport: { width: w, height: h }, isMobile: label === 'phone', hasTouch: label === 'phone' }); await login(M.page); await M.page.goto(BASE + '/#dashboard'); await M.page.reload(); await M.page.waitForTimeout(1500);
+    const M = await mkCtx(browser, { viewport: { width: w, height: h }, isMobile: label === 'phone', hasTouch: label === 'phone' }); await login(M.page); await M.page.goto(BASE + '/#dashboard'); await M.page.reload(); await settle(M.page);
     if (label === 'phone') { await M.page.getByRole('button', { name: 'فتح البحث الشامل', exact: true }).first().click(); await M.page.locator('.gs-overlay input').fill('أحمد'); await M.page.waitForSelector('.gs-overlay .gs-sec', { timeout: 8000 }); check('phone: search opens as a full-screen overlay with results', await M.page.locator('.gs-overlay [data-testid=gs-hit]').count() >= 1); await shot(M.page, 'gs-phone.png'); }
     else { await bar(M.page).fill('أحمد'); await M.page.waitForSelector('.gs-sec', { timeout: 8000 }); await shot(M.page, 'gs-tablet.png'); check('tablet: suggestions render', await M.page.locator('[data-testid=gs-hit]').count() >= 1); }
     check(`${label}: no horizontal scroll, no blank screen, no JS errors`, await M.page.evaluate(() => { window.scrollTo(-9999, 0); const a = Math.abs(scrollX); window.scrollTo(9999, 0); return Math.max(a, Math.abs(scrollX)) === 0 && document.body.innerText.length > 100; }) && M.errors.length === 0, M.errors); await M.ctx.close();

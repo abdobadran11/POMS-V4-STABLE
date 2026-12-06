@@ -3,6 +3,7 @@
 // add / edit / delete / restore round trips, Excel export, print layout, and a typing-latency guard on a CPU-throttled page.
 // node pw-lists.mjs <base> <screenshots-dir> <state.json {user,pass}> <postgres-url of the SAME throw-away database>
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto'; import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const { Client } = require('pg'); const XLSX = require('xlsx');
 const { insertArchive, insertCitizens, insertRequests } = await import(new URL('../../tools/ui/synth-sql.mjs', import.meta.url));
 const [BASE, OUT, STATE, PGURL] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
@@ -12,7 +13,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ar-EG', reducedMotion: 'reduce', acceptDownloads: true }); const external = []; const errors = [];
 await ctx.route('**/*', (r) => { const u = r.request().url(); if (/^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u) || /^(data|blob|about):/.test(u)) return r.continue(); external.push(u); return r.abort(); });
 const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'poms-lists-')); const nap = (ms) => page.waitForTimeout(ms);
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'poms-lists-')); const nap = () => settle(page);
 const open = async (hash) => { await page.goto('about:blank'); await page.goto(`${BASE}/#${hash}`); await page.locator('#main-content').waitFor({ timeout: 30000 }); await nap(1000); };
 const toast = (re) => page.waitForFunction((s) => [...document.querySelectorAll('[aria-live=polite]')].some((e) => new RegExp(s).test(e.textContent ?? '')), re.source, { timeout: 20000 }).then(() => true, () => false);
 const download = async (click) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), click()]); const f = path.join(tmp, d.suggestedFilename()); await d.saveAs(f); return { name: d.suggestedFilename(), buf: fs.readFileSync(f) }; };

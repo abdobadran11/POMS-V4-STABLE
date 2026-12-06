@@ -2,6 +2,7 @@
 // the accessibility retrofit of the EXISTING hand-built modals (role/aria-modal/name, focus in, Tab trap, Esc through their own close button, focus back), no horizontal scroll on phones, no external requests.
 // node pw-ui.mjs <base> <screenshots-dir> <state.json {user,pass}>   (the design-system page #ui-kit exists on development servers only)
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 fs.mkdirSync(OUT, { recursive: true });
@@ -10,7 +11,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ar-EG', reducedMotion: 'reduce' }); const external = []; const errors = [];
 await ctx.route('**/*', (r) => { const u = r.request().url(); if (/^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u) || /^(data|blob|about):/.test(u)) return r.continue(); external.push(u); return r.abort(); });
 const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
-const nap = (ms) => page.waitForTimeout(ms); let a;
+const nap = () => settle(page); let a;
 const go = async (hash) => { await page.goto(`${BASE}/#${hash}`); await page.reload(); await nap(1500); };
 const active = () => page.evaluate(() => { const a = document.activeElement; return { tag: a?.tagName, text: (a?.textContent ?? '').trim().slice(0, 40), inDialog: !!a?.closest('dialog,[role=dialog]'), ph: a?.getAttribute?.('placeholder') ?? '', auto: a?.hasAttribute?.('data-autofocus') ?? false }; });
 const setTheme = async (t) => { await page.evaluate((t) => localStorage.setItem('poms_theme', t), t); await page.reload(); await page.locator('[data-testid=ui-kit]').waitFor({ timeout: 20000 }).catch(() => {}); await nap(500); };

@@ -301,11 +301,11 @@ function Thread({
     const allRead = others.every((o) => o.lastReadSeq >= m.seq);
     const allDelivered = others.every((o) => o.lastDeliveredSeq >= m.seq || o.lastReadSeq >= m.seq);
     return allRead ? (
-      <CheckCheck className="w-3.5 h-3.5 text-ui-info" aria-label="تمت القراءة" />
+      <CheckCheck role="img" className="w-3.5 h-3.5 text-ui-info" aria-label="تمت القراءة" />
     ) : allDelivered ? (
-      <CheckCheck className="w-3.5 h-3.5 text-ui-muted" aria-label="تم الاستلام" />
+      <CheckCheck role="img" className="w-3.5 h-3.5 text-ui-muted" aria-label="تم الاستلام" />
     ) : (
-      <Check className="w-3.5 h-3.5 text-ui-muted" aria-label="تم الإرسال" />
+      <Check role="img" className="w-3.5 h-3.5 text-ui-muted" aria-label="تم الإرسال" />
     );
   };
 
@@ -437,7 +437,7 @@ function Thread({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-2 bg-ui-bg">
+      <div role="log" aria-live="polite" aria-relevant="additions" aria-label="رسائل المحادثة" className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-2 bg-ui-bg">
         {list.length >= 60 && (
           <button type="button" onClick={() => void chat.loadMessages(conversation.id, { before: list.find((m) => m.seq)?.seq })} className="mx-auto block text-[11px] text-ui-link font-bold cursor-pointer">
             تحميل رسائل أقدم
@@ -495,12 +495,12 @@ function Thread({
                   {status(m)}
                 </div>
                 {!m.deletedAt && !m.pending && (
-                  <button type="button" onClick={() => setMenuFor(menuFor === m.id ? null : m.id)} className="absolute top-1 left-1 p-0.5 rounded opacity-60 hover:opacity-100 cursor-pointer" aria-label="خيارات الرسالة">
+                  <button type="button" onClick={() => setMenuFor(menuFor === m.id ? null : m.id)} className="ui-focus absolute top-1 left-1 p-0.5 rounded opacity-60 hover:opacity-100 cursor-pointer" aria-label="خيارات الرسالة" aria-haspopup="menu" aria-expanded={menuFor === m.id}>
                     <MoreVertical className="w-3.5 h-3.5" />
                   </button>
                 )}
                 {menuFor === m.id && (
-                  <div className="absolute z-10 top-6 left-1 bg-ui-surface border border-ui-border rounded-lg shadow-lg py-1 text-xs min-w-40">
+                  <div role="menu" aria-label="خيارات الرسالة" onKeyDown={(e) => { if (e.key === 'Escape') setMenuFor(null); }} className="absolute z-10 top-6 left-1 bg-ui-surface border border-ui-border rounded-lg shadow-lg py-1 text-xs min-w-40">
                     {[
                       ['reply', 'رد', CornerUpLeft, true],
                       ['forward', 'إعادة توجيه', Forward, true],
@@ -514,7 +514,7 @@ function Thread({
                       .map(([key, label, Icon]) => {
                         const I = Icon as typeof Pin;
                         return (
-                          <button key={String(key)} type="button" onClick={() => void act(m, String(key))} className="w-full text-right px-3 py-1.5 hover:bg-ui-surface-2 flex items-center gap-2 cursor-pointer">
+                          <button key={String(key)} type="button" role="menuitem" onClick={() => void act(m, String(key))} className="ui-focus w-full text-right px-3 py-1.5 hover:bg-ui-surface-2 flex items-center gap-2 cursor-pointer">
                             <I className="w-3.5 h-3.5" /> {String(label)}
                           </button>
                         );

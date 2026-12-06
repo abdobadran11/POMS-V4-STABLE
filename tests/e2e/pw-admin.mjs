@@ -3,6 +3,7 @@
 // the office-settings form, and the people who must be refused. Nothing here sends a WhatsApp message: the group link is only opened (popup) and every external request is aborted.
 // node pw-admin.mjs <base> <screenshots-dir> <state.json {user,pass}> <postgres-url of the SAME throw-away database>
 import fs from 'node:fs'; import crypto from 'node:crypto'; import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const { Client } = require('pg');
 const [BASE, OUT, STATE, PGURL] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 fs.mkdirSync(OUT, { recursive: true });
@@ -154,6 +155,24 @@ try {
     await page.getByRole('button', { name: 'إلغاء الآن' }).first().waitFor({ timeout: 10000 }); await page.getByRole('button', { name: 'إلغاء الآن' }).first().click(); let gone = false; for (let i = 0; i < 20 && !gone; i++) { gone = !(await call('GET', '/api/system/support-grants', undefined, T)).data.grants.some((g) => g.employeeId === tgt); if (!gone) await idle(page); } check('system: it can be cancelled immediately', gone);
     await page.getByTestId('tab-devices').click(); await page.getByTestId('sys-devices').waitFor(); await page.getByRole('button', { name: 'إنهاء كل الجلسات البعيدة' }).click(); check('system: "end all remote sessions" confirms with a message', await toast(page, /أُنهيت كل الجلسات البعيدة/));
     for (const t of ['overview', 'updates', 'diagnostics', 'support', 'security']) { await page.getByTestId(`tab-${t}`).click(); await idle(page); } check('system: every tab opens without page errors', errors.length === 0, errors); await ctx.close();
+  }
+  // send-task dialog (shared by the shell, the employees screen and the chat): validation, send, the recipient receives the notification
+  { const { ctx, page } = await pageFor(boss); await open(page, 'employees');
+    await page.getByRole('button', { name: 'تكليف موظف', exact: true }).click();
+    const heading = page.getByRole('heading', { name: 'إرسال تكليف وإشعار عمل لموظف' }); await heading.waitFor({ timeout: 8000 });
+    check('send-task: the dialog opens with the recipient, priority, section, reference, title and details fields', await page.getByPlaceholder('مثال: REQ-2026-00001').count() === 1 && await page.getByPlaceholder('مثال: متابعة شكوى عاجلة لوزارة الصحة').count() === 1 && await page.getByPlaceholder('اشرح للموظف الإجراء المطلوب بالضبط وما يجب متابعته...').count() === 1);
+    const submit = page.getByRole('button', { name: 'إرسال الإشعار للموظف' });
+    await submit.click(); await settle(page);
+    check('send-task: an empty form is not sent (the dialog stays open, nothing is created)', await heading.count() === 1 && (await sql(`SELECT count(*)::int n FROM notifications WHERE title LIKE 'تكليف اختبار ${SFX}%'`))[0].n === 0);
+    const recipient = page.locator('select').filter({ has: page.locator('option', { hasText: '— اختر الموظف —' }) }).first(); await recipient.selectOption({ label: 'موظف أساسي (موظف)' });
+    await page.getByPlaceholder('مثال: REQ-2026-00001').fill(`REQ-TASK-${SFX}`);
+    await page.getByPlaceholder('مثال: متابعة شكوى عاجلة لوزارة الصحة').fill(`تكليف اختبار ${SFX}`);
+    await page.getByPlaceholder('اشرح للموظف الإجراء المطلوب بالضبط وما يجب متابعته...').fill('تفاصيل التكليف للاختبار');
+    await submit.click();
+    check('send-task: sending closes the dialog and the recipient gets the notification (target reference kept)', await eventually(async () => await heading.count() === 0 && (await sql(`SELECT count(*)::int n FROM notifications WHERE title = 'تكليف اختبار ${SFX}' AND target_ref = 'REQ-TASK-${SFX}'`))[0].n === 1));
+    await page.getByRole('button', { name: 'تكليف موظف', exact: true }).click(); await heading.waitFor({ timeout: 8000 }); await page.keyboard.press('Escape');
+    check('send-task: Esc closes the dialog without sending', await eventually(async () => await heading.count() === 0));
+    await ctx.close();
   }
   // employees: password reset from the screen, date-range performance, account deletion (administrator)
   { const { ctx, page } = await pageFor(boss); await open(page, 'employees'); const rowOf = (name) => page.locator('tr[data-row]').filter({ hasText: name }).first();

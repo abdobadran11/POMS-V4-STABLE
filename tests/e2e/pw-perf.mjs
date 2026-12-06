@@ -1,6 +1,7 @@
 // Premium UI phase 2 in REAL Google Chrome: everything that now loads on demand still works — Excel export/import, Word export, QR codes, dashboard charts, lazy screens, idle prefetch.
 // node pw-perf.mjs <base> <screenshots-dir> <state.json {user,pass}>   (admin of the test database; runs against a development server, where lazy imports are separate module requests)
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const XLSX = require('xlsx');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 fs.mkdirSync(OUT, { recursive: true });
@@ -10,7 +11,7 @@ const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, l
 await ctx.route('**/*', (r) => { const u = r.request().url(); if (/^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u) || /^(data|blob|about):/.test(u)) return r.continue(); external.push(u); return r.abort(); });
 const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'poms-perf-'));
-const open = async (hash) => { await page.goto('about:blank'); await page.goto(`${BASE}/#${hash}`); await page.locator('#main-content').waitFor({ timeout: 25000 }); await page.waitForTimeout(1200); };
+const open = async (hash) => { await page.goto('about:blank'); await page.goto(`${BASE}/#${hash}`); await page.locator('#main-content').waitFor({ timeout: 25000 }); await settle(page); };
 const toast = (re) => page.waitForFunction((s) => [...document.querySelectorAll('[aria-live=polite]')].some((e) => new RegExp(s).test(e.textContent ?? '')), re.source, { timeout: 20000 }).then(() => true, () => false);
 const download = async (click) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), click()]); const f = path.join(tmp, d.suggestedFilename()); await d.saveAs(f); return { name: d.suggestedFilename(), buf: fs.readFileSync(f) }; };
 const resources = () => page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name));
@@ -48,7 +49,7 @@ try {
   const mins = await api('GET', '/api/data'); check('Excel import (ministries): the row reached the database', (mins.data?.ministries ?? []).some((m) => m.name === mname));
 
   // ---- Excel import (citizens, legacy tab)
-  await open('citizens'); await page.getByTestId('tab-legacy').click(); await page.waitForTimeout(800);
+  await open('citizens'); await page.getByTestId('tab-legacy').click(); await settle(page);
   const nid = '2' + String(Math.floor(Math.random() * 1e13)).padStart(13, '0'); const cname = 'مواطن اختبار الأداء الرباعي';
   const f2 = mkXlsx([{ 'الاسم': cname, 'الرقم القومي': nid, 'الهاتف': '010' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'), 'السن': 33, 'المحافظة': 'الجيزة', 'القسم': 'الهرم' }], path.join(tmp, 'citizens.xlsx'));
   await page.locator('input[type=file][accept*=xlsx]').first().setInputFiles(f2);

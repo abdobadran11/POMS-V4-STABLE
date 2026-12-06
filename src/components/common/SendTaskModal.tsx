@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Send, X } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { AppSection, Employee, RequestPriority, REQUEST_PRIORITIES } from '../../types/poms';
+import { Button, Field, Input, Modal, Select, Textarea } from '../../ui';
 
 interface SendTaskModalProps {
   isOpen: boolean;
@@ -58,8 +59,6 @@ export function SendTaskModal({
     setPriority('عادي');
   }, [isOpen, defaultRecipientUid, defaultTitle, defaultMessage, defaultSection, defaultRef]);
 
-  if (!isOpen) return null;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!recipientUid || !title.trim() || !message.trim()) {
@@ -91,124 +90,40 @@ export function SendTaskModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg overflow-hidden">
-        <div className="px-6 py-4 bg-[#0F2C59] text-white flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-bold">إرسال تكليف وإشعار عمل لموظف</h3>
-            <p className="text-[11px] text-[#C5A253] mt-0.5">
-              يصل الإشعار فوراً للموظف مع تفاصيل المهمة والقسم المطلوب العمل فيه
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-white cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">الموظف المستلم *</label>
-              <select
-                required
-                value={recipientUid}
-                onChange={(e) => setRecipientUid(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white focus:border-[#0F2C59] focus:outline-none"
-              >
+    <Modal open={isOpen} onClose={onClose} title="إرسال تكليف وإشعار عمل لموظف" description="يصل الإشعار فوراً للموظف مع تفاصيل المهمة والقسم المطلوب العمل فيه" className="w-[min(100%-2rem,34rem)]" testId="send-task-dialog"
+      footer={<>
+        <Button variant="secondary" onClick={onClose}>إلغاء</Button>
+        <Button type="submit" form="send-task-form" disabled={sending} icon={<Send className="size-3.5" />}>{sending ? 'جارٍ الإرسال...' : 'إرسال الإشعار للموظف'}</Button>
+      </>}>
+      <form id="send-task-form" onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="الموظف المستلم" required>
+            {(p) => (
+              <Select {...p} required value={recipientUid} onChange={(e) => setRecipientUid(e.target.value)}>
                 <option value="">— اختر الموظف —</option>
-                {activeEmployees.map((emp) => (
-                  <option key={emp.uid} value={emp.uid}>
-                    {emp.fullName} ({emp.jobTitle})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">الأولوية *</label>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as RequestPriority)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white focus:border-[#0F2C59] focus:outline-none"
-              >
-                {REQUEST_PRIORITIES.map((p) => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">القسم المرتبط بالعمل</label>
-              <select
-                value={targetSection}
-                onChange={(e) => setTargetSection(e.target.value as AppSection)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white focus:border-[#0F2C59] focus:outline-none"
-              >
-                {SECTION_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">رقم المرجع / الطلب (اختياري)</label>
-              <input
-                type="text"
-                value={targetRef}
-                onChange={(e) => setTargetRef(e.target.value)}
-                placeholder="مثال: REQ-2026-00001"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num focus:border-[#0F2C59] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">عنوان التكليف *</label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="مثال: متابعة شكوى عاجلة لوزارة الصحة"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">تفاصيل العمل المطلوب من الموظف *</label>
-            <textarea
-              required
-              rows={4}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="اشرح للموظف الإجراء المطلوب بالضبط وما يجب متابعته..."
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
-            >
-              إلغاء
-            </button>
-            <button
-              type="submit"
-              disabled={sending}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold hover:bg-[#0A1E3D] disabled:opacity-60 cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{sending ? 'جارٍ الإرسال...' : 'إرسال الإشعار للموظف'}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+                {activeEmployees.map((emp) => <option key={emp.uid} value={emp.uid}>{emp.fullName} ({emp.jobTitle})</option>)}
+              </Select>
+            )}
+          </Field>
+          <Field label="الأولوية" required>
+            {(p) => <Select {...p} value={priority} onChange={(e) => setPriority(e.target.value as RequestPriority)}>{REQUEST_PRIORITIES.map((pr) => <option key={pr} value={pr}>{pr}</option>)}</Select>}
+          </Field>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="القسم المرتبط بالعمل">
+            {(p) => <Select {...p} value={targetSection} onChange={(e) => setTargetSection(e.target.value as AppSection)}>{SECTION_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</Select>}
+          </Field>
+          <Field label="رقم المرجع / الطلب (اختياري)">
+            {(p) => <Input {...p} type="text" value={targetRef} onChange={(e) => setTargetRef(e.target.value)} placeholder="مثال: REQ-2026-00001" className="font-mono-num" />}
+          </Field>
+        </div>
+        <Field label="عنوان التكليف" required>
+          {(p) => <Input {...p} type="text" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: متابعة شكوى عاجلة لوزارة الصحة" />}
+        </Field>
+        <Field label="تفاصيل العمل المطلوب من الموظف" required>
+          {(p) => <Textarea {...p} required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="اشرح للموظف الإجراء المطلوب بالضبط وما يجب متابعته..." />}
+        </Field>
+      </form>
+    </Modal>
   );
 }
