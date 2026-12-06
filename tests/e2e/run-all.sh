@@ -23,6 +23,7 @@ cleanup() {
   kill_ports
   for p in "${PIDS[@]}"; do killtree "$p"; done
   "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1
+  [[ -n "${PG_EXTRA:-}" ]] && cp -f "$WORK/pg.log" "$OUT/pg-auto-explain.log" 2>/dev/null
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -31,7 +32,9 @@ kill_ports
 openssl rand -hex 16 > "$WORK/su"
 APPPW="$(openssl rand -hex 12)"
 "$PGBIN/initdb" -D "$WORK/pgdata" -U postgres --pwfile="$WORK/su" -E UTF8 --locale=C -A scram-sha-256 >/dev/null
-"$PGBIN/pg_ctl" -D "$WORK/pgdata" -o "-p $PGPORT -k $WORK -c listen_addresses=127.0.0.1" -l "$WORK/pg.log" -w start >/dev/null
+# opt-in diagnosis (default OFF, changes nothing): POMS_TEST_AUTO_EXPLAIN=1 makes PostgreSQL log EXPLAIN (ANALYZE, BUFFERS) of every statement slower than 250 ms to $OUT/pg-auto-explain.log (see docs/ui/20)
+PG_EXTRA=""; [[ "${POMS_TEST_AUTO_EXPLAIN:-}" == 1 ]] && PG_EXTRA="-c session_preload_libraries=auto_explain -c auto_explain.log_min_duration=250 -c auto_explain.log_analyze=on -c auto_explain.log_buffers=on"
+"$PGBIN/pg_ctl" -D "$WORK/pgdata" -o "-p $PGPORT -k $WORK -c listen_addresses=127.0.0.1 $PG_EXTRA" -l "$WORK/pg.log" -w start >/dev/null
 export PGPASSWORD="$(cat "$WORK/su")"
 psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE ROLE poms_app LOGIN PASSWORD '$APPPW'" >/dev/null
 
