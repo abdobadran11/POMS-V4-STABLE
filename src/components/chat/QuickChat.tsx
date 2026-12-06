@@ -1,3 +1,4 @@
+import { Button, IconButton } from '../../ui';
 import React, { lazy, Suspense } from 'react';
 import { MessageSquare, X } from 'lucide-react';
 import { ArchiveDocument, Employee, RequestRecord, Secretariat } from '../../types/poms';
@@ -9,10 +10,10 @@ export function ChatTopbarButton() {
   const chat = useChat();
   if (!chat.canUse) return null;
   return (
-    <button
-      type="button"
+    <Button
+     
       onClick={() => chat.setQuickOpen(!chat.quickOpen)}
-      className="relative p-2 rounded-lg border border-ui-border text-ui-muted hover:bg-ui-surface-2 cursor-pointer"
+      variant="secondary" size="md" className="relative"
       title="الدردشة الداخلية"
       aria-label="الدردشة الداخلية"
     >
@@ -22,7 +23,7 @@ export function ChatTopbarButton() {
           {chat.totalUnread > 99 ? '99+' : chat.totalUnread}
         </span>
       )}
-    </button>
+    </Button>
   );
 }
 
@@ -39,9 +40,9 @@ export function QuickChatPanel(props: {
     <div className="fixed z-[55] inset-0 sm:inset-auto sm:bottom-4 sm:left-4 sm:w-[400px] sm:h-[600px] sm:max-h-[85vh] bg-ui-surface sm:rounded-xl shadow-2xl border border-ui-border flex flex-col" dir="rtl">
       <div className="flex items-center justify-between px-3 py-2 bg-ui-brand text-ui-on-brand sm:rounded-t-xl">
         <span className="text-sm font-bold flex items-center gap-1.5"><MessageSquare className="w-4 h-4" /> الدردشة الداخلية</span>
-        <button type="button" onClick={() => chat.setQuickOpen(false)} className="p-1 rounded hover:bg-ui-surface/10 cursor-pointer" aria-label="إغلاق">
+        <IconButton onClick={() => chat.setQuickOpen(false)} label="إغلاق" size="sm">
           <X className="w-4 h-4" />
-        </button>
+        </IconButton>
       </div>
       <div className="flex-1 min-h-0">
         <Suspense fallback={<div role="status" aria-live="polite" className="p-6 text-center text-xs text-ui-muted">جارٍ تحميل الدردشة…</div>}><ChatWindow compact {...props} /></Suspense>

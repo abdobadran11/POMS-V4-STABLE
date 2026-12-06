@@ -1,3 +1,4 @@
+import { Button, IconButton, Input, Modal, Select, Tabs, Textarea } from '../../ui';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -103,11 +104,11 @@ function AttachmentView({ messageId, att }: { messageId: string; att: ChatMessag
   }
   if (att.kind === 'audio' && blob) return <audio controls src={blob} className="max-w-full" />;
   return (
-    <button type="button" onClick={() => void download()} className="flex items-center gap-2 rounded-lg border border-ui-border bg-ui-surface-2 px-2.5 py-1.5 text-xs cursor-pointer max-w-full">
+    <Button onClick={() => void download()} variant="secondary" size="sm" className="flex max-w-full">
       <FileText className="w-4 h-4 shrink-0 text-ui-muted" />
       <span className="truncate">{att.fileName}</span>
       <Download className="w-3.5 h-3.5 shrink-0 text-ui-muted" />
-    </button>
+    </Button>
   );
 }
 
@@ -146,17 +147,17 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-ui-muted absolute right-2.5 top-1/2 -translate-y-1/2" />
-            <input
+            <Input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void runSearch(filter)}
               placeholder="بحث في المحادثات (Enter للبحث في الرسائل)"
-              className="w-full border border-ui-border-strong rounded-lg pr-8 pl-2 py-1.5 text-xs"
+              className="w-full pr-8 pl-2"
             />
           </div>
-          <button type="button" onClick={() => setShowNew(true)} className="p-2 rounded-lg bg-ui-brand text-ui-on-brand cursor-pointer" title="محادثة جديدة" aria-label="محادثة جديدة">
+          <IconButton onClick={() => setShowNew(true)} label="محادثة جديدة" variant="primary" size="sm">
             <Plus className="w-4 h-4" />
-          </button>
+          </IconButton>
         </div>
         <p className={`text-[10px] ${chat.connected ? 'text-ui-success' : 'text-ui-warn'}`}>
           {chat.connected ? '● متصل' : '● جارٍ إعادة الاتصال... الرسائل تُرسل وتُستكمل تلقائياً'}
@@ -550,29 +551,29 @@ function Thread({
           {showExtras && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {hasPermission('requests.view') && (
-                <select value={linkRequestId} onChange={(e) => setLinkRequestId(e.target.value)} className="border border-ui-border-strong rounded-lg px-2 py-1 text-xs bg-ui-surface">
+                <Select value={linkRequestId} onChange={(e) => setLinkRequestId(e.target.value)}>
                   <option value="">ربط الرسالة بطلب...</option>
                   {requests.slice(0, 300).map((r) => <option key={r.id} value={r.id}>{r.requestNumber} · {r.title}</option>)}
-                </select>
+                </Select>
               )}
               {hasPermission('archive.view') && (
-                <select value={shareDocId} onChange={(e) => setShareDocId(e.target.value)} className="border border-ui-border-strong rounded-lg px-2 py-1 text-xs bg-ui-surface">
+                <Select value={shareDocId} onChange={(e) => setShareDocId(e.target.value)}>
                   <option value="">مشاركة مستند من الأرشيف...</option>
                   {archiveDocs.slice(0, 300).map((d) => <option key={d.id} value={d.id}>{d.fileName}{d.citizenName ? ` · ${d.citizenName}` : ''}</option>)}
-                </select>
+                </Select>
               )}
             </div>
           )}
           <div className="flex items-end gap-1.5">
-            <button type="button" onClick={() => fileInput.current?.click()} className="p-2 rounded-lg hover:bg-ui-surface-2 text-ui-muted cursor-pointer" title="إرفاق ملف" aria-label="إرفاق ملف"><Paperclip className="w-4 h-4" /></button>
+            <IconButton onClick={() => fileInput.current?.click()} label="إرفاق ملف" size="sm"><Paperclip className="w-4 h-4" /></IconButton>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { setFiles([...files, ...Array.from(e.target.files || [])].slice(0, 5)); e.target.value = ''; }} />
-            <button type="button" onClick={() => setShowExtras(!showExtras)} className="p-2 rounded-lg hover:bg-ui-surface-2 text-ui-muted cursor-pointer" title="ربط بطلب أو مستند" aria-label="ربط بطلب أو مستند"><Link2 className="w-4 h-4" /></button>
+            <IconButton onClick={() => setShowExtras(!showExtras)} label="ربط بطلب أو مستند" size="sm"><Link2 className="w-4 h-4" /></IconButton>
             {voiceSupported && (
               <button type="button" onClick={() => void toggleRecord()} className={`p-2 rounded-lg cursor-pointer ${recording ? 'bg-ui-danger text-ui-surface' : 'hover:bg-ui-surface-2 text-ui-muted'}`} title={recording ? 'إيقاف وإرسال' : 'رسالة صوتية'} aria-label="رسالة صوتية">
                 {recording ? <Square className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </button>
             )}
-            <textarea
+            <Textarea
               value={text}
               onChange={(e) => { setText(e.target.value); chat.notifyTyping(conversation.id); }}
               onKeyDown={(e) => {
@@ -583,9 +584,9 @@ function Thread({
               }}
               rows={1}
               placeholder={recording ? 'جارٍ التسجيل...' : 'اكتب رسالة عمل...'}
-              className="flex-1 resize-none border border-ui-border-strong rounded-xl px-3 py-2 text-sm max-h-32"
+              className="flex-1"
             />
-            <button type="button" onClick={() => void submit()} className="p-2.5 rounded-full bg-ui-brand text-ui-on-brand cursor-pointer" aria-label="إرسال"><Send className="w-4 h-4" /></button>
+            <IconButton onClick={() => void submit()} label="إرسال" variant="primary" size="md"><Send className="w-4 h-4" /></IconButton>
           </div>
         </div>
       )}
@@ -609,18 +610,15 @@ function Thread({
 function ForwardModal({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
   const chat = useChat();
   return (
-    <div className="fixed inset-0 z-[80] bg-ui-overlay flex items-center justify-center p-4" dir="rtl">
-      <div className="bg-ui-surface rounded-xl w-full max-w-sm p-4 space-y-3 max-h-[80vh] flex flex-col">
-        <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-ui-link">إعادة توجيه إلى</h3><button type="button" onClick={onClose} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button></div>
-        <div className="overflow-y-auto divide-y divide-ui-border">
+    <Modal open onClose={onClose} title="إعادة توجيه إلى" className="max-w-sm" testId="forward-dialog">
+      <div className="max-h-[60vh] overflow-y-auto divide-y divide-ui-border">
           {chat.conversations.filter((c) => c.type !== 'announcement' || chat.canAnnounce).map((c) => (
             <button key={c.id} type="button" onClick={() => { void chat.send(c.id, { body: message.body, forwardedFromId: message.id, requestId: message.requestId || undefined }); onClose(); }} className="w-full text-right px-2 py-2 text-sm hover:bg-ui-surface-2 cursor-pointer">
               {chat.conversationTitle(c)}
             </button>
           ))}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -669,34 +667,29 @@ function NewConversationModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-[80] bg-ui-overlay flex items-center justify-center p-4" dir="rtl">
-      <div className="bg-ui-surface rounded-xl w-full max-w-md p-4 space-y-3 max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-ui-link">محادثة جديدة</h3><button type="button" onClick={onClose} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button></div>
-        <div className="flex flex-wrap gap-1">
-          {tabs.filter((t) => t[2]).map(([key, label]) => (
-            <button key={key} type="button" onClick={() => setMode(key)} className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${mode === key ? 'bg-ui-brand text-ui-on-brand' : 'bg-ui-surface-2 text-ui-text'}`}>{label}</button>
-          ))}
-        </div>
-        {mode !== 'direct' && <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="اسم المحادثة" className="border border-ui-border-strong rounded-lg px-3 py-2 text-sm" />}
+    <Modal open onClose={onClose} title="محادثة جديدة" className="max-w-md" testId="new-conversation-dialog">
+      <div className="space-y-3 flex flex-col">
+        <Tabs<typeof mode> label="نوع المحادثة" value={mode} onChange={setMode} items={tabs.filter((t) => t[2]).map(([key, label]) => ({ id: key, label }))} />
+        {mode !== 'direct' && <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="اسم المحادثة" />}
         {mode === 'department' && (
-          <select value={secretariatId} onChange={(e) => setSecretariatId(e.target.value)} className="border border-ui-border-strong rounded-lg px-3 py-2 text-sm bg-ui-surface">
+          <Select value={secretariatId} onChange={(e) => setSecretariatId(e.target.value)}>
             <option value="">اختر القسم / الأمانة...</option>
             {secretariats.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          </Select>
         )}
         {mode === 'announcement' && (
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} /> لأعضاء محددين فقط (بدون تحديد = كل الموظفين)</label>
         )}
         {mode !== 'direct' && hasRequests && (
-          <select value={requestId} onChange={(e) => setRequestId(e.target.value)} className="border border-ui-border-strong rounded-lg px-3 py-2 text-xs bg-ui-surface">
+          <Select value={requestId} onChange={(e) => setRequestId(e.target.value)}>
             <option value="">ربط بطلب (اختياري)</option>
             {requests.slice(0, 300).map((r) => <option key={r.id} value={r.id}>{r.requestNumber} · {r.title}</option>)}
-          </select>
+          </Select>
         )}
         {(mode === 'direct' || mode === 'group' || (mode === 'announcement' && isPrivate)) && (
           <>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث عن موظف" className="border border-ui-border-strong rounded-lg px-3 py-1.5 text-sm" />
-            <div className="overflow-y-auto divide-y divide-ui-border min-h-0 flex-1">
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث عن موظف" />
+            <div className="max-h-72 overflow-y-auto divide-y divide-ui-border min-h-0 flex-1">
               {people.map((p) => (
                 <button
                   key={p.uid}
@@ -712,9 +705,9 @@ function NewConversationModal({
           </>
         )}
         {mode !== 'direct' && (
-          <button type="button" onClick={() => void create()} className="px-4 py-2 rounded-lg bg-ui-brand text-ui-on-brand text-sm font-bold cursor-pointer">إنشاء</button>
+          <Button onClick={() => void create()} variant="primary" size="md">إنشاء</Button>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }

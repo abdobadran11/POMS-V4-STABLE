@@ -49,7 +49,7 @@ try {
   await open(pa, 'dashboard'); await open(pb, 'messenger');
   await pa.locator('button[aria-label="الدردشة الداخلية"]').click(); await pa.getByRole('button', { name: 'محادثة جديدة' }).waitFor({ timeout: 15000 });
   check('chat (quick panel): opens over the page and states that it is for work and reviewable', /للعمل|مراجع/.test(await pa.locator('body').innerText()) || (await pa.getByText('جارٍ تحميل الدردشة').count()) === 0);
-  await pa.getByRole('button', { name: 'محادثة جديدة' }).click(); const dlg = pa.locator('div.fixed.inset-0').filter({ hasText: 'محادثة جديدة' }).last(); await dlg.getByPlaceholder('بحث عن موظف').fill(NAME.b); await dlg.getByRole('button', { name: new RegExp(NAME.b) }).click();
+  await pa.getByRole('button', { name: 'محادثة جديدة' }).click(); const dlg = pa.getByRole('dialog'); await dlg.getByPlaceholder('بحث عن موظف').fill(NAME.b); await dlg.getByRole('button', { name: new RegExp(NAME.b) }).click();
   const msg1 = `رسالة اختبار الدردشة ${SFX} <img src=x onerror="window.__xss=1">`; await composer(pa).waitFor({ timeout: 15000 }); await composer(pa).fill(msg1); await composer(pa).press('Enter');
   check('chat: a message is stored for the conversation (and not as markup)', await eventually(async () => (await sql(`SELECT count(*)::int n FROM chat_messages WHERE body = $1`, [msg1]))[0].n === 1));
   check('chat: HTML in a message is shown as text (no XSS)', (await bubble(pa, `رسالة اختبار الدردشة ${SFX}`).innerText()).includes('<img') && (await pa.evaluate(() => !window.__xss)));
@@ -93,10 +93,16 @@ try {
   { const { ctx, page } = await pageFor(sRev); await open(page, 'chat_review'); await page.getByRole('button', { name: 'عرض' }).first().waitFor({ timeout: 15000 });
     const before = (await sql(`SELECT count(*)::int n FROM audit_logs WHERE action = 'اطلاع إداري على محادثة'`))[0].n; await page.getByRole('button', { name: 'عرض' }).first().click();
     check('chat review: opening a conversation is written to the audit log', await eventually(async () => (await sql(`SELECT count(*)::int n FROM audit_logs WHERE action = 'اطلاع إداري على محادثة'`))[0].n > before));
-    check('chat review: the opened conversation is read-only (no composer anywhere)', (await page.getByPlaceholder('اكتب رسالة عمل...').count()) === 0); await page.getByRole('button', { name: 'إغلاق', exact: true }).click();
+    check('chat review: the opened conversation is read-only (no composer anywhere)', (await page.getByPlaceholder('اكتب رسالة عمل...').count()) === 0); await page.getByRole('dialog').getByRole('button', { name: 'إغلاق' }).first().click();
     await page.getByPlaceholder('كلمة مفتاحية').fill(SFX); const b2 = (await sql(`SELECT count(*)::int n FROM audit_logs WHERE action = 'بحث إداري في سجل المراسلات'`))[0].n; await page.locator('main button').filter({ hasText: /^\s*بحث\s*$/ }).first().click();
     check('chat review: a keyword search lists messages and is audited', await eventually(async () => (await page.getByText(/\d+ رسالة/).count()) >= 1) && await eventually(async () => (await sql(`SELECT count(*)::int n FROM audit_logs WHERE action = 'بحث إداري في سجل المراسلات'`))[0].n > b2));
     await page.screenshot({ path: `${OUT}/comms-review.png` }); await ctx.close(); }
+  { const { ctx, page } = await pageFor(boss); await open(page, 'chat_review'); await page.getByRole('tab', { name: 'إعدادات الدردشة' }).or(page.getByRole('button', { name: 'إعدادات الدردشة' })).first().click(); const f = page.getByTestId('chat-settings-form').or(page.locator('div').filter({ hasText: 'تفعيل الدردشة الداخلية' }).last()); await page.getByText('مدة الاحتفاظ بالرسائل').waitFor({ timeout: 15000 });
+    const ret = page.getByText('مدة الاحتفاظ بالرسائل (يوم، 0 = دائماً)').locator('..').locator('input').first(); const keep = await ret.inputValue(); await ret.fill('123'); void f;
+    const a0 = (await sql(`SELECT count(*)::int n FROM audit_logs WHERE action = 'تعديل إعدادات الدردشة'`))[0].n; await page.getByRole('button', { name: 'حفظ الإعدادات' }).click();
+    check('chat settings: the administrator saves the retention period, it is stored and audited', await toast(page, /تم حفظ إعدادات الدردشة/) && (await call('GET', '/api/chat/settings', undefined, T)).data?.settings?.retentionDays === 123 && await eventually(async () => (await sql(`SELECT count(*)::int n FROM audit_logs WHERE action = 'تعديل إعدادات الدردشة'`))[0].n > a0), keep);
+    await ctx.close(); }
+  { const r = await call('PUT', '/api/chat/settings', { enabled: true }, sA.token); check('chat settings: an ordinary user cannot change them (403)', r.status === 403); }
   { const r1 = await call('GET', '/api/chat/review/conversations', undefined, sA.token); const r2 = await call('GET', '/api/chat/review/search?q=x', undefined, sA.token);
     check('chat review: an ordinary chat user is refused by the server (403)', r1.status === 403 && r2.status === 403);
     const { ctx, page } = await pageFor(sA); await open(page, 'chat_review'); check('chat review: the screen shows the restriction to an ordinary user', /لا تملك صلاحية/.test(await page.locator('#main-content').innerText()) || (await page.getByPlaceholder('كلمة مفتاحية').count()) === 0); await ctx.close(); }
@@ -107,12 +113,13 @@ try {
     const title = `خطاب اختبار الواجهة ${SFX}`; const ref = `PW-${SFX}`; await letter(page, { ref, title });
     check('letters: the live sheet follows the form (reference and title)', await eventually(async () => { const t = await page.locator('.print-sheet').first().innerText(); return t.includes(ref) && t.includes(title); }));
     // print-media snapshot of the sheet (compared before/after the conversion)
+    await letter(page, { ref: 'PW-SNAPSHOT', title: 'خطاب اختبار الواجهة (لقطة الطباعة)' });   // fixed text so the print snapshot can be compared before/after the conversion
     await page.emulateMedia({ media: 'print' }); const sheet = page.locator('.print-sheet').first(); const shot = await sheet.screenshot().catch(() => null); const pdf = await page.pdf({ format: 'A4', printBackground: true }).catch(() => null);
     if (PRINT_DIR && shot) fs.writeFileSync(path.join(PRINT_DIR, 'letter-sheet-light__desktop__light.png'), shot);
     if (PRINT_DIR && pdf) fs.writeFileSync(path.join(PRINT_DIR, 'letter.pdf'), pdf);
     const pages = pdf ? (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length : 0; check('letters: the print view produces a PDF of the sheet (1-2 A4 pages)', !!pdf && pages >= 1 && pages <= 2, { pages, bytes: pdf?.length });
     check('letters: in print the form and tabs are hidden (only the sheet is printed)', await page.evaluate(() => { const hidden = [...document.querySelectorAll('.no-print')].every((e) => getComputedStyle(e).display === 'none'); return hidden; }));
-    await page.emulateMedia({ media: 'screen' });
+    await page.emulateMedia({ media: 'screen' }); await letter(page, { ref, title });
     const frameText = eventually(async () => { const t = await page.evaluate(() => document.querySelector('#poms-pdf-print-frame')?.contentDocument?.body?.innerText || ''); return t.includes(title) && t.includes(ref) ? t : false; }, 8000); await page.getByRole('button', { name: /تصدير PDF \/ طباعة/ }).click();
     check('letters: "Export PDF / print" renders the letter (reference and title) in the print frame and confirms', !!(await frameText) && await toast(page, /نافذة حفظ وطباعة/));
     const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null); await page.getByRole('button', { name: 'تصدير DOCX' }).click(); const d = await dl; check('letters: DOCX export downloads a .docx named after the reference', !!d && /\.docx$/.test(d.suggestedFilename()) && d.suggestedFilename().includes(ref));

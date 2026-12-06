@@ -1,3 +1,4 @@
+import { Button, Input, Select, Textarea } from '../../ui';
 import { ThemeToggle } from '../../context/ThemeContext';
 import React, { useEffect, useState } from 'react';
 import {
@@ -251,20 +252,20 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
+              <Button
+               
                 onClick={resetForm}
-                className="px-5 py-2.5 rounded-lg bg-ui-brand text-ui-on-brand text-sm font-semibold hover:bg-ui-brand-hover transition-colors cursor-pointer"
+                variant="primary" size="md"
               >
                 تسجيل مواطن آخر
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+               
                 onClick={onBackToLogin}
-                className="px-5 py-2.5 rounded-lg border border-ui-border-strong bg-ui-surface text-ui-text text-sm font-semibold hover:bg-ui-surface-2 transition-colors cursor-pointer"
+                variant="secondary" size="md"
               >
                 العودة إلى صفحة الدخول
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
@@ -287,12 +288,12 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     الاسم الرباعي كاملاً <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="مثال: محمد أحمد محمود عبد الله"
-                    className="w-full rounded-lg border border-ui-border-strong px-3.5 py-2.5 text-sm focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   />
                   {errors.fullName && <p className="text-xs text-ui-danger mt-1">{errors.fullName}</p>}
                 </div>
@@ -301,7 +302,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     الرقم القومي (14 رقماً) <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="text"
                     inputMode="numeric"
                     maxLength={14}
@@ -316,7 +317,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                       }
                     }}
                     placeholder="29001010101234"
-                    className="w-full rounded-lg border border-ui-border-strong px-3.5 py-2.5 text-sm font-mono-num focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   />
                   {checkingNid && (
                     <p className="text-xs text-ui-muted mt-1">جارٍ التحقق من عدم تكرار الرقم القومي...</p>
@@ -336,14 +337,14 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     السن <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="number"
                     min={16}
                     max={110}
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
                     placeholder="35"
-                    className="w-full rounded-lg border border-ui-border-strong px-3.5 py-2.5 text-sm font-mono-num focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   />
                   {errors.age && <p className="text-xs text-ui-danger mt-1">{errors.age}</p>}
                 </div>
@@ -352,14 +353,14 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     رقم الهاتف (11 رقماً) <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="tel"
                     inputMode="numeric"
                     maxLength={11}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
                     placeholder="01012345678"
-                    className="w-full rounded-lg border border-ui-border-strong px-3.5 py-2.5 text-sm font-mono-num focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   />
                   {errors.phone && <p className="text-xs text-ui-danger mt-1">{errors.phone}</p>}
                 </div>
@@ -368,14 +369,14 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     رقم الواتساب (اختياري)
                   </label>
-                  <input
+                  <Input
                     type="tel"
                     inputMode="numeric"
                     maxLength={15}
                     value={whatsapp}
                     onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ''))}
                     placeholder="يترك فارغاً إذا كان مطابقاً للهاتف"
-                    className="w-full rounded-lg border border-ui-border-strong px-3.5 py-2.5 text-sm font-mono-num focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   />
                   {errors.whatsapp && <p className="text-xs text-ui-danger mt-1">{errors.whatsapp}</p>}
                 </div>
@@ -390,20 +391,20 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     المحافظة <span className="text-ui-danger">*</span>
                   </label>
-                  <select
+                  <Select
                     value={governorate}
                     onChange={(e) => {
                       setGovernorate(e.target.value);
                       setCenter('');
                     }}
-                    className="w-full rounded-lg border border-ui-border-strong bg-ui-surface px-3.5 py-2 text-xs focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   >
                     {EGYPT_GOVERNORATES.map((gov) => (
                       <option key={gov} value={gov}>
                         {gov}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {errors.governorate && <p className="text-xs text-ui-danger mt-1">{errors.governorate}</p>}
                 </div>
 
@@ -425,12 +426,12 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     القرية / الشياخة
                   </label>
-                  <input
+                  <Input
                     type="text"
                     value={village}
                     onChange={(e) => setVillage(e.target.value)}
                     placeholder="اختياري"
-                    className="w-full rounded-lg border border-ui-border-strong px-3.5 py-2 text-xs focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   />
                 </div>
 
@@ -438,12 +439,12 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     العنوان التفصيلي <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="text"
                     value={detailedAddress}
                     onChange={(e) => setDetailedAddress(e.target.value)}
                     placeholder="الشارع، رقم المنزل، معلم مميز"
-                    className="w-full rounded-lg border border-ui-border-strong px-3.5 py-2 text-xs focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   />
                   {errors.detailedAddress && (
                     <p className="text-xs text-ui-danger mt-1">{errors.detailedAddress}</p>
@@ -509,12 +510,12 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     وصف الطلب بالتفصيل <span className="text-ui-danger">*</span>
                   </label>
-                  <textarea
+                  <Textarea
                     rows={4}
                     value={requestDescription}
                     onChange={(e) => setRequestDescription(e.target.value)}
                     placeholder="اكتب تفاصيل الشكوى أو الطلب والجهة المعنية إن وجدت..."
-                    className="w-full rounded-lg border border-ui-border-strong px-3.5 py-2.5 text-sm focus:border-ui-brand focus:outline-none"
+                    className="w-full"
                   />
                   {errors.requestDescription && (
                     <p className="text-xs text-ui-danger mt-1">{errors.requestDescription}</p>
@@ -528,13 +529,13 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                 <ShieldCheck className="w-4 h-4 text-ui-link" />
                 <span>تُحفظ البيانات تلقائياً في المجلد المحلي للمكتب وسجل المراجعة</span>
               </div>
-              <button
+              <Button
                 type="submit"
                 disabled={submitting || nidDuplicate}
-                className="px-6 py-3 rounded-lg bg-ui-brand text-ui-on-brand text-sm font-bold hover:bg-ui-brand-hover transition-colors disabled:opacity-50 cursor-pointer"
+                variant="primary" size="md"
               >
                 {submitting ? 'جارٍ حفظ وإرسال الطلب...' : 'إرسال طلب التسجيل'}
-              </button>
+              </Button>
             </div>
           </form>
         )}
