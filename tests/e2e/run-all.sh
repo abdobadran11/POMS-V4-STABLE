@@ -71,6 +71,7 @@ python3 -I "$E2E/test-auth.py" http://127.0.0.1:3229 "${LAN_IP:+http://$LAN_IP:3
 node "$E2E/test-chat.mjs" http://127.0.0.1:3227 "$WORK/chat-state.json" main "$WORK/office-poms_chat" > "$OUT/chat.txt" 2>&1 || rc=1
 node "$E2E/test-completion.mjs" http://127.0.0.1:3231 "$WORK/completion" "$WORK/completion-state.json" > "$OUT/completion.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null; then node "$E2E/pw-archive.mjs" http://127.0.0.1:3231 "$OUT/screenshots" "$WORK/completion-state.json" "$WORK/completion" > "$OUT/pw-archive.txt" 2>&1 || rc=1; fi
+if command -v google-chrome >/dev/null; then node "$E2E/pw-classic.mjs" http://127.0.0.1:3231 "$OUT/screenshots" "$WORK/completion-state.json" > "$OUT/pw-classic.txt" 2>&1 || rc=1; fi
 npx tsx "$E2E/test-nlu.mts" > "$OUT/nlu.txt" 2>&1 || rc=1
 npx tsx "$E2E/test-static-compress.mts" > "$OUT/static-compress.txt" 2>&1 || rc=1
 node "$E2E/test-bundle-budget.mjs" > "$OUT/bundle-budget.txt" 2>&1 || rc=1                # production bundle: heavy libraries stay out of the start-up chunk
@@ -123,7 +124,7 @@ cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
-for f in whatsapp auth chat chat-restart ui pw-comms archive ui-archive completion pw-archive nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 pw-c360 pw-register pw-theme pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
+for f in whatsapp auth chat chat-restart ui pw-comms archive ui-archive completion pw-archive pw-classic nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 pw-c360 pw-register pw-theme pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "-- search timings (limit 1500 ms) --"

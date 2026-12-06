@@ -53,6 +53,10 @@ start_server 3231 poms_pw 127.0.0.1
 node "$E2E/test-completion.mjs" http://127.0.0.1:3231 "$WORK/completion" "$WORK/completion-state.json" > "$OUT/completion.txt" 2>&1 || rc=1
 node "$E2E/test-archive.mjs" http://127.0.0.1:3230 "$WORK/office-poms_dms" "$WORK/archive-fixtures" "$WORK/archive-state.json" > "$OUT/archive.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null && [[ -f "$WORK/archive-state.json" ]]; then node "$E2E/ui-archive.mjs" http://localhost:3230 "$OUT/screenshots" "$WORK/archive-state.json" > "$OUT/ui-archive.txt" 2>&1 || rc=1; fi
-grep -E "^FAIL|passed" "$OUT/completion.txt" "$OUT/archive.txt"; [[ -f "$OUT/ui-archive.txt" ]] && grep -E "^FAIL|passed" "$OUT/ui-archive.txt"
+if command -v google-chrome >/dev/null; then
+  node "$E2E/pw-archive.mjs" http://127.0.0.1:3231 "$OUT/screenshots" "$WORK/completion-state.json" "$WORK/completion" > "$OUT/pw-archive.txt" 2>&1 || rc=1
+  node "$E2E/pw-classic.mjs" http://127.0.0.1:3231 "$OUT/screenshots" "$WORK/completion-state.json" > "$OUT/pw-classic.txt" 2>&1 || rc=1
+fi
+grep -E "^FAIL|passed" "$OUT/completion.txt" "$OUT/archive.txt"; for f in ui-archive pw-archive pw-classic; do [[ -f "$OUT/$f.txt" ]] && grep -E "^FAIL|passed" "$OUT/$f.txt"; done
 echo "results: $OUT"
 exit $rc
