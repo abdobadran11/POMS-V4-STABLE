@@ -1,3 +1,4 @@
+import { Button, Input, Select } from '../../ui';
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
@@ -23,13 +24,13 @@ export function SearchSettings() {
       <div className="grid gap-4 md:grid-cols-2 text-xs">
         <div className="space-y-3">
           <label className="flex items-center gap-2"><input type="checkbox" checked={s.voice_enabled} disabled={busy} onChange={(e) => void save({ voiceEnabled: e.target.checked })} /><b>تشغيل البحث الصوتي</b> <span className="text-ui-muted">(يعمل محلياً على الخادم، دون إنترنت، ولا يُحتفظ بالتسجيلات)</span></label>
-          <label className="block">لغة التعرف على الصوت<select className="w-full border rounded-ui-sm p-2 mt-1" value={s.language} onChange={(e) => void save({ language: e.target.value })}><option value="ar">العربية (تشمل اللهجة المصرية)</option><option value="en">English</option><option value="auto">تلقائي</option></select></label>
-          <label className="block">النموذج المحلي<select className="w-full border rounded-ui-sm p-2 mt-1" value={s.model || a.selected} onChange={(e) => void save({ model: e.target.value })}>{a.models.map((m) => <option key={m.file} value={m.file}>{m.label} — {m.sizeMb} MB</option>)}{!a.models.length && <option>لا توجد نماذج</option>}</select></label>
+          <label className="block">لغة التعرف على الصوت<Select className="w-full mt-1" value={s.language} onChange={(e) => void save({ language: e.target.value })}><option value="ar">العربية (تشمل اللهجة المصرية)</option><option value="en">English</option><option value="auto">تلقائي</option></Select></label>
+          <label className="block">النموذج المحلي<Select className="w-full mt-1" value={s.model || a.selected} onChange={(e) => void save({ model: e.target.value })}>{a.models.map((m) => <option key={m.file} value={m.file}>{m.label} — {m.sizeMb} MB</option>)}{!a.models.length && <option>لا توجد نماذج</option>}</Select></label>
           <div className="text-ui-muted">{a.engine ? 'محرك whisper.cpp: مثبت' : 'محرك whisper.cpp: غير مثبت'} · {a.models.length ? a.models.map((m) => `${m.label}: ${m.note}`).join(' · ') : 'ثبّت نموذجاً بـ tools/voice/install.sh'}<br />{a.recommend}</div>
           <div className="grid grid-cols-3 gap-2">
-            <label>أقصى مدة تسجيل (ث)<input type="number" min={3} max={60} className="w-full border rounded-ui-sm p-2 mt-1" defaultValue={s.max_seconds} onBlur={(e) => void save({ maxSeconds: Number(e.target.value) })} /></label>
-            <label>طلبات صوت متزامنة<input type="number" min={1} max={8} className="w-full border rounded-ui-sm p-2 mt-1" defaultValue={s.max_concurrent} onBlur={(e) => void save({ maxConcurrent: Number(e.target.value) })} /></label>
-            <label>حد الطلبات/دقيقة<input type="number" min={1} max={300} className="w-full border rounded-ui-sm p-2 mt-1" defaultValue={s.rate_per_min} onBlur={(e) => void save({ ratePerMin: Number(e.target.value) })} /></label>
+            <label>أقصى مدة تسجيل (ث)<Input type="number" min={3} max={60} className="w-full mt-1" defaultValue={s.max_seconds} onBlur={(e) => void save({ maxSeconds: Number(e.target.value) })} /></label>
+            <label>طلبات صوت متزامنة<Input type="number" min={1} max={8} className="w-full mt-1" defaultValue={s.max_concurrent} onBlur={(e) => void save({ maxConcurrent: Number(e.target.value) })} /></label>
+            <label>حد الطلبات/دقيقة<Input type="number" min={1} max={300} className="w-full mt-1" defaultValue={s.rate_per_min} onBlur={(e) => void save({ ratePerMin: Number(e.target.value) })} /></label>
           </div>
         </div>
         <div className="space-y-3">
@@ -40,7 +41,7 @@ export function SearchSettings() {
           <div className="rounded-ui-sm bg-ui-surface-2 p-3 space-y-1"><b>الفهرسة</b>
             <div>{idx ? `مستندات قيد الفهرسة: ${idx.docsPending} · فاشلة: ${idx.docsFailed}` : 'حالة الفهرسة غير متاحة (تحتاج صلاحية الأرشيف)'}</div>
             <div className="text-ui-muted">بقية الأقسام تُبحث مباشرة من قاعدة البيانات بفهارس pg_trgm، ومستندات الأرشيف بفهرسها الحالي دون تكرار.</div>
-            <button type="button" disabled={busy} onClick={() => void reindex()} className="px-3 py-1.5 rounded-ui-sm bg-ui-brand text-ui-on-brand font-semibold">إعادة بناء فهرس الأرشيف</button></div>
+            <Button disabled={busy} onClick={() => void reindex()} variant="primary" size="sm">إعادة بناء فهرس الأرشيف</Button></div>
         </div>
       </div>
     </div>

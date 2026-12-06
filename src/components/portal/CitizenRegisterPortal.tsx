@@ -212,7 +212,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
           <button
             type="button"
             onClick={onBackToLogin}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-surface/10 hover:bg-ui-surface/20 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowRight className="w-4 h-4" />
             <span>دخول الموظفين</span>
