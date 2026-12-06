@@ -1,4 +1,4 @@
-import { Button, Input, Select, Textarea } from '../../ui';
+import { Button, DataTable, Input, Select, Tabs, Textarea } from '../../ui';
 import React, { useMemo, useState } from 'react';
 import {
   Printer,
@@ -236,39 +236,11 @@ export function LetterBuilderView({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-ui-surface-2 rounded-lg">
-          {canDesign && (
-            <button
-              type="button"
-              onClick={() => setTab('builder')}
-              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-                tab === 'builder' ? 'bg-ui-surface text-ui-link shadow-sm' : 'text-ui-muted'
-              }`}
-            >
-              مصمم الخطابات
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setTab('queue')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-              tab === 'queue' ? 'bg-ui-surface text-ui-link shadow-sm' : 'text-ui-muted'
-            }`}
-          >
-            قائمة الطباعة ({printedDocs.filter((p) => p.status === 'pending_print').length})
-          </button>
-          {canManageTemplates && (
-            <button
-              type="button"
-              onClick={() => setTab('templates')}
-              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-                tab === 'templates' ? 'bg-ui-surface text-ui-link shadow-sm' : 'text-ui-muted'
-              }`}
-            >
-              إدارة القوالب ({templates.length})
-            </button>
-          )}
-        </div>
+        <Tabs<'builder' | 'queue' | 'templates'> label="أقسام الخطابات والطباعة" className="border-b-0" value={tab} onChange={setTab} items={[
+          ...(canDesign ? [{ id: 'builder' as const, label: 'مصمم الخطابات', testId: 'tab-builder' }] : []),
+          { id: 'queue' as const, label: `قائمة الطباعة (${printedDocs.filter((p) => p.status === 'pending_print').length})`, testId: 'tab-queue' },
+          ...(canManageTemplates ? [{ id: 'templates' as const, label: `إدارة القوالب (${templates.length})`, testId: 'tab-templates' }] : []),
+        ]} />
       </div>
 
       {/* Builder Tab */}
@@ -545,73 +517,31 @@ export function LetterBuilderView({
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse">
-                  <thead>
-                    <tr className="bg-ui-surface-2 border-b border-ui-border text-xs font-bold text-ui-muted">
-                      <th className="py-3 px-4">الرقم المرجعي</th>
-                      <th className="py-3 px-4">عنوان الخطاب</th>
-                      <th className="py-3 px-4">المواطن / الوزارة</th>
-                      <th className="py-3 px-4">الحالة</th>
-                      <th className="py-3 px-4">مرات الطباعة</th>
-                      <th className="py-3 px-4">الإجراء</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ui-border text-xs">
-                    {printedDocs.map((p) => (
-                      <tr key={p.id} className="hover:bg-ui-surface-2">
-                        <td className="py-3 px-4 font-mono-num font-bold text-ui-link">{p.referenceNumber}</td>
-                        <td className="py-3 px-4 font-semibold text-ui-text">{p.title}</td>
-                        <td className="py-3 px-4 text-ui-muted">
-                          {p.citizenName || '—'} · {p.ministryName || '—'}
-                        </td>
-                        <td className="py-3 px-4">
-                          <StatusTag status={p.status === 'printed' ? 'تمت الطباعة' : 'جاهز للطباعة'} />
-                        </td>
-                        <td className="py-3 px-4 font-mono-num">{p.printCount}</td>
-                        <td className="py-3 px-4 flex items-center gap-2">
-                          <Button
-                           
-                            onClick={() => setActivePrintDoc(p)}
-                            variant="secondary" size="sm"
-                          >
-                            معاينة
-                          </Button>
-                          <Button
-                           
-                            onClick={() =>
-                              exportDocumentToArabicPdf({
-                                officeTitle: p.officeTitle || officeTitle,
-                                deputyName: p.deputyName || deputyName,
-                                referenceNumber: p.referenceNumber,
-                                dateLabel: formatDateDMY(p.createdAt),
-                                title: p.title,
-                                bodyText: p.renderedContent,
-                                signatureTitle: p.signatureTitle || signatureTitle,
-                                footerText: p.footerText || footerText,
-                              })
-                            }
-                            variant="secondary" size="sm"
-                          >
-                            <FileDown className="w-3.5 h-3.5" />
-                            <span>PDF</span>
-                          </Button>
-                          {canPrint && (
-                            <Button
-                             
-                              onClick={() => void handleExecutePrint(p)}
-                              variant="primary" size="sm"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>طباعة</span>
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable<PrintedDocument> testId="print-queue-table" caption="قائمة الطباعة والخطابات المعتمدة" rows={printedDocs} rowKey={(p) => p.id} pageSizes={[25, 50, 100]} defaultPageSize={25} columns={[
+                { id: 'ref', header: 'الرقم المرجعي', cell: (p) => <span className="font-mono-num font-bold text-ui-link">{p.referenceNumber}</span> },
+                { id: 'title', header: 'عنوان الخطاب', cell: (p) => <span className="font-semibold text-ui-text">{p.title}</span> },
+                { id: 'who', header: 'المواطن / الوزارة', cell: (p) => <span className="text-ui-muted">{p.citizenName || '—'} · {p.ministryName || '—'}</span> },
+                { id: 'status', header: 'الحالة', cell: (p) => <StatusTag status={p.status === 'printed' ? 'تمت الطباعة' : 'جاهز للطباعة'} /> },
+                { id: 'count', header: 'مرات الطباعة', cell: (p) => <span className="font-mono-num">{p.printCount}</span> },
+                { id: 'act', header: 'الإجراء', cell: (p) => (
+                  <span className="flex items-center gap-2">
+                    <Button onClick={() => setActivePrintDoc(p)} variant="secondary" size="sm">معاينة</Button>
+                    <Button
+                      onClick={() => exportDocumentToArabicPdf({ officeTitle: p.officeTitle || officeTitle, deputyName: p.deputyName || deputyName, referenceNumber: p.referenceNumber, dateLabel: formatDateDMY(p.createdAt), title: p.title, bodyText: p.renderedContent, signatureTitle: p.signatureTitle || signatureTitle, footerText: p.footerText || footerText })}
+                      variant="secondary" size="sm"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>PDF</span>
+                    </Button>
+                    {canPrint && (
+                      <Button onClick={() => void handleExecutePrint(p)} variant="primary" size="sm">
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>طباعة</span>
+                      </Button>
+                    )}
+                  </span>
+                ) },
+              ]} />
             )}
           </div>
 

@@ -125,19 +125,19 @@ try {
     const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null); await page.getByRole('button', { name: 'تصدير DOCX' }).click(); const d = await dl; check('letters: DOCX export downloads a .docx named after the reference', !!d && /\.docx$/.test(d.suggestedFilename()) && d.suggestedFilename().includes(ref));
     await page.getByRole('button', { name: /اعتماد وإرسال للطباعة/ }).click();
     check('letters: approving sends the letter to the print queue and records it', await toast(page, /قائمة انتظار الطباعة/) && await eventually(async () => (await sql(`SELECT count(*)::int n FROM printed_docs WHERE title = $1`, [title]))[0].n === 1));
-    await page.getByRole('button', { name: /قائمة الطباعة/ }).click(); await page.getByText(ref).first().waitFor({ timeout: 15000 });
+    await page.getByRole('tab', { name: /قائمة الطباعة/ }).click(); await page.getByText(ref).first().waitFor({ timeout: 15000 });
     const row = page.locator('tr').filter({ hasText: ref }).first(); check('letters: the queue lists the letter as ready to print', (await row.innerText()).includes('جاهز للطباعة'));
     await row.getByRole('button', { name: /طباعة/ }).click();
     check('letters: printing is recorded (print count) and the browser print dialog is requested once', await eventually(async () => (await sql(`SELECT print_count FROM printed_docs WHERE title = $1`, [title]))[0]?.print_count >= 1) && await eventually(async () => (await page.evaluate(() => window.__prints)) === 1));
     check('letters: a printed letter shows as printed', await eventually(async () => (await page.locator('tr').filter({ hasText: ref }).first().innerText()).includes('تمت الطباعة')));
     await page.screenshot({ path: `${OUT}/comms-letters-queue.png` });
     // templates
-    await page.getByRole('button', { name: 'مصمم الخطابات' }).click(); await page.getByRole('tab', { name: /القوالب/ }).or(page.getByRole('button', { name: /القوالب/ })).first().click(); await page.getByPlaceholder('مثال: خطاب تزكية لوزارة الصحة').fill(`قالب اختبار الواجهة ${SFX}`); await page.getByRole('button', { name: 'حفظ كقالب جديد' }).click();
+    await page.getByRole('tab', { name: 'مصمم الخطابات' }).click(); await page.getByRole('tab', { name: /القوالب/ }).click(); await page.getByPlaceholder('مثال: خطاب تزكية لوزارة الصحة').fill(`قالب اختبار الواجهة ${SFX}`); await page.getByRole('button', { name: 'حفظ كقالب جديد' }).click();
     check('letters: saving the current letter as a template stores it', await toast(page, /تم حفظ القالب/) && (await sql(`SELECT count(*)::int n FROM letter_templates WHERE name = $1`, [`قالب اختبار الواجهة ${SFX}`]))[0].n === 1);
     await ctx.close(); }
   { const { ctx, page } = await pageFor(sDes); await open(page, 'letters'); await page.getByText('منظومة الخطابات الرسمية والطباعة').waitFor({ timeout: 15000 });
-    check('letters (no printing / templates permission): the designer sees the builder and queue but no templates tab', (await page.getByRole('button', { name: /القوالب/ }).count()) === 0);
-    await page.getByRole('button', { name: /قائمة الطباعة/ }).click(); const some = page.locator('tr').filter({ hasText: `PW-${SFX}` }).first(); await some.waitFor({ timeout: 15000 });
+    check('letters (no printing / templates permission): the designer sees the builder and queue but no templates tab', (await page.getByRole('tab', { name: /القوالب/ }).count()) === 0);
+    await page.getByRole('tab', { name: /قائمة الطباعة/ }).click(); const some = page.locator('tr').filter({ hasText: `PW-${SFX}` }).first(); await some.waitFor({ timeout: 15000 });
     check('letters (no printing.execute): the queue offers no print button', (await some.getByRole('button', { name: /طباعة/ }).count()) === 0);
     const refused = await call('POST', `/api/printed-documents/${(await sql(`SELECT id FROM printed_docs WHERE title = $1`, [`خطاب اختبار الواجهة ${SFX}`]))[0].id}/print`, {}, sDes.token); check('letters (no printing.execute): the server refuses the print record (403)', refused.status === 403);
     await ctx.close(); }
