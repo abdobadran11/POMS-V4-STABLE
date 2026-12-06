@@ -60,18 +60,18 @@ try {
   await composer(pb).fill(`رد الاختبار ${SFX}`); await composer(pb).press('Enter'); await bubble(pa, `رد الاختبار ${SFX}`).waitFor({ timeout: 15000 });
   check('chat: a reply typed by the other user arrives live', true);
   // reply-to with a quote
-  const mineMsg = pb.locator('div.group').filter({ hasText: `رسالة اختبار الدردشة ${SFX}` }).last(); await mineMsg.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true }); await pb.getByRole('button', { name: 'رد', exact: true }).click();
+  const mineMsg = pb.locator('div.group').filter({ hasText: `رسالة اختبار الدردشة ${SFX}` }).last(); await mineMsg.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true }); await pb.getByRole('menuitem', { name: 'رد', exact: true }).click();
   await composer(pb).fill(`اقتباس ${SFX}`); await composer(pb).press('Enter');
   check('chat: replying keeps the quoted message', await eventually(async () => (await sql(`SELECT count(*)::int n FROM chat_messages WHERE body = $1 AND reply_to_id IS NOT NULL`, [`اقتباس ${SFX}`]))[0].n === 1));
   // edit / pin / delete by the author
   const ownMsg = pa.locator('div.group').filter({ hasText: `رد الاختبار ${SFX}` }).last(); await ownMsg.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true });
-  check('chat: a message of ANOTHER user offers no edit / delete', (await pa.getByRole('button', { name: 'تعديل', exact: true }).count()) === 0 && (await pa.getByRole('button', { name: 'حذف', exact: true }).count()) === 0);
-  const own = pa.locator('div.group').filter({ hasText: 'رسالة اختبار الدردشة' }).filter({ hasNotText: 'اقتباس' }).last(); await own.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true }); await pa.getByRole('button', { name: 'تعديل', exact: true }).click();
+  check('chat: a message of ANOTHER user offers no edit / delete', (await pa.getByRole('menuitem', { name: 'تعديل', exact: true }).count()) === 0 && (await pa.getByRole('menuitem', { name: 'حذف', exact: true }).count()) === 0);
+  const own = pa.locator('div.group').filter({ hasText: 'رسالة اختبار الدردشة' }).filter({ hasNotText: 'اقتباس' }).last(); await own.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true }); await pa.getByRole('menuitem', { name: 'تعديل', exact: true }).click();
   await composer(pa).fill(`معدلة ${SFX}`); await composer(pa).press('Enter');
   check('chat: the author edits his own message (policy: own within window); the old text is kept for the reviewer', await eventually(async () => (await sql(`SELECT count(*)::int n FROM chat_messages WHERE body = $1 AND edited_at IS NOT NULL`, [`معدلة ${SFX}`]))[0].n === 1));
-  const own2 = pa.locator('div.group').filter({ hasText: `معدلة ${SFX}` }).filter({ hasNotText: 'اقتباس' }).last(); await own2.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true }); await pa.getByRole('button', { name: 'تثبيت', exact: true }).click();
+  const own2 = pa.locator('div.group').filter({ hasText: `معدلة ${SFX}` }).filter({ hasNotText: 'اقتباس' }).last(); await own2.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true }); await pa.getByRole('menuitem', { name: 'تثبيت', exact: true }).click();
   check('chat: pinning shows the pinned bar to the other user', await eventually(async () => (await pb.getByText(/مثبتة:/).count()) >= 1));
-  const own3 = pa.locator('div.group').filter({ hasText: `معدلة ${SFX}` }).filter({ hasNotText: 'اقتباس' }).last(); await own3.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true }); await pa.getByRole('button', { name: 'حذف', exact: true }).click();
+  const own3 = pa.locator('div.group').filter({ hasText: `معدلة ${SFX}` }).filter({ hasNotText: 'اقتباس' }).last(); await own3.getByRole('button', { name: 'خيارات الرسالة' }).click({ force: true }); await pa.getByRole('menuitem', { name: 'حذف', exact: true }).click();
   check('chat: deleting leaves a tombstone for both users', await eventually(async () => (await pb.getByText('تم حذف هذه الرسالة').count()) >= 1) && (await sql(`SELECT count(*)::int n FROM chat_messages WHERE deleted_at IS NOT NULL AND conversation_id IN (SELECT conversation_id FROM chat_messages WHERE body = $1)`, [`رد الاختبار ${SFX}`]))[0].n >= 1);
   // message search + conversation filter
   await open(pa, 'messenger'); const fil = pa.getByPlaceholder(/بحث في المحادثات/); await fil.fill(`اقتباس ${SFX}`); await fil.press('Enter');

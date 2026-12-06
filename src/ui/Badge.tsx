@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Clock, FileSearch, PauseCircle, Send, ShieldAlert, XCircle } from 'lucide-react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType, HTMLAttributes, ReactNode } from 'react';
 import { cn } from './cn';
 
 export type Tone = 'neutral' | 'brand' | 'success' | 'warn' | 'danger' | 'info';
@@ -18,9 +18,9 @@ export const chipTone = (s: string | undefined): Tone => (s === 'ok' ? 'success'
 /** The pill look of a Badge for elements that cannot be one (selectable <label> pills). */
 export const pillClass = (tone: Tone = 'neutral', className?: string) => cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold', tones[tone], className);
 
-export function Badge({ tone = 'neutral', icon: Icon, className, dir, children }: { tone?: Tone; icon?: ComponentType<{ className?: string }>; className?: string; dir?: 'ltr' | 'rtl' | 'auto'; children: ReactNode }) {
+export function Badge({ tone = 'neutral', icon: Icon, className, children, ...rest }: { tone?: Tone; icon?: ComponentType<{ className?: string }>; className?: string; children: ReactNode } & Omit<HTMLAttributes<HTMLSpanElement>, 'className' | 'children'>) {
   return (
-    <span dir={dir} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold', tones[tone], className)}>
+    <span {...rest} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold', tones[tone], className)}>
       {Icon && <Icon className="size-3.5 shrink-0" />}
       {children}
     </span>
