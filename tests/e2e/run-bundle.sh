@@ -4,6 +4,7 @@
 # Usage: tests/e2e/run-bundle.sh [results-dir]      (needs network once for `npm install` of the runtime packages)
 set -uo pipefail
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; E2E="$APP/tests/e2e"; OUT="${1:-$(mktemp -d)}"; WORK="$(mktemp -d)"
+export POMS_KEY_DIR="${POMS_KEY_DIR:-$WORK/poms-keys}"   # test servers never write backup keys into the real home folder (~/.local/share/poms/keys)
 PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"; PGPORT=55498; PID=""
 cleanup() { [[ -n "$PID" ]] && { pkill -P "$PID" 2>/dev/null; kill "$PID" 2>/dev/null; }; "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT

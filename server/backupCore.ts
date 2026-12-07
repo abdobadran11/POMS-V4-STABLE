@@ -42,7 +42,7 @@ export const BACKUP_POLICY: Record<string, TablePolicy> = {
 };
 const isDmsTable = (t: string) => t.startsWith('dms_');   // handled by server/dms/backup.ts (files are mirrored separately)
 /** Column names that look like secrets or machine identity: such a table must declare its policy before it can enter a backup. */
-export const SENSITIVE_COLUMN = /(^|_)(password|passwd|secret|token|private_?key|credentials?|api_?key|key_hash|key_enc|secret_enc|encrypted_?key|totp|recovery_hashes?|seed|cert(ificate)?_?(pem|key)|device_id|machine_id|hostname)(_|$)/i;
+export const SENSITIVE_COLUMN = /(^|_)(password|passwd|secret|token|private_?key|credentials?_(secret|key|json|hash|enc)|api_?key|key_hash|key_enc|secret_enc|encrypted_?key|totp|recovery_hashes?|seed|cert(ificate)?_?(pem|key)|device_id|machine_id|hostname)(_|$)/i;
 const COMMENT_POLICY = /poms:backup=(replace|never|insertMissing)\b/;
 
 export interface ColumnInfo { name: string; generated: boolean; type: string; udt: string }
@@ -266,8 +266,12 @@ export async function executeRestore(c: PoolClient, snap: Record<string, Record<
     const parts = selfRef ? [rows] : Array.from({ length: Math.ceil(rows.length / CHUNK) }, (_, i) => rows.slice(i * CHUNK, (i + 1) * CHUNK));   // a self-referencing table goes in ONE statement (FK checked at the end of it)
     let done = 0;
     if (policy.kind === 'replace') {
+      // rows the referential filter legitimately leaves out (their parent no longer exists) are counted BEFORE inserting; any other shortfall is an unexplained loss and aborts everything
+      let eligible = 0; const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : '';
+      for (const part of parts) eligible += Number((await c.query(`SELECT count(*)::bigint AS n FROM jsonb_populate_recordset(null::${qid(t)}, $1::jsonb) AS r${where}`, [JSON.stringify(part)])).rows[0].n);
       for (const part of parts) done += (await c.query(`INSERT INTO ${qid(t)} (${keys.map(qid).join(', ')}) ${selectSql}`, [JSON.stringify(part)])).rowCount ?? 0;
-      report.replaced[t] = done; if (done < rows.length) report.skippedRows[t] = rows.length - done;
+      if (done !== eligible) throw new AppError(`فشل التحقق بعد إدراج الجدول ${t} (المتوقع ${eligible} والمُدرَج ${done}). أُلغيت الاستعادة بالكامل ولم يُغيَّر شيء.`, 500);
+      report.replaced[t] = done; if (eligible < rows.length) report.skippedRows[t] = rows.length - eligible;
     } else {
       // merge / insertMissing never delete. Existing rows (same primary key) are updated in the allowed columns only (merge); every other row is inserted, and a row that would break ANOTHER unique rule
       // (e.g. a different local account already uses that username) is skipped instead of aborting the whole restore.

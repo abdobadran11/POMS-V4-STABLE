@@ -152,14 +152,16 @@ export async function filesExposure(inline: InlineFile[], manifest: FileManifest
 /** Puts the files back: inline ones from the payload, mirrored ones streamed from the mirror (hash re-checked, written atomically). A file that cannot be returned is reported, never faked. */
 export async function restoreFiles(inline: InlineFile[], manifest: FileManifest | undefined): Promise<{ written: number; missing: string[]; failed: string[] }> {
   let written = 0; const missing: string[] = []; const failed: string[] = [];
-  for (const file of inline) {
-    const abs = resolveInsideOffice(file.relPath); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, Buffer.from(file.base64, 'base64')); written++;
+  for (const file of inline) {   // one file that cannot be written (a folder in its place, no permission…) never stops the others: it is reported
+    try { const abs = resolveInsideOffice(file.relPath); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, Buffer.from(file.base64, 'base64')); written++; } catch { failed.push(file.relPath); }
   }
   for (const m of manifest?.mirrored ?? []) {
-    const src = mirrorPath(m.sha256, m.keyId); const abs = resolveInsideOffice(m.relPath);
-    if (!fs.existsSync(src)) { missing.push(m.relPath); continue; }
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    if (await decryptMirrorBlob(src, abs, m)) written++; else failed.push(m.relPath);
+    try {
+      const src = mirrorPath(m.sha256, m.keyId); const abs = resolveInsideOffice(m.relPath);
+      if (!fs.existsSync(src)) { missing.push(m.relPath); continue; }
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      if (await decryptMirrorBlob(src, abs, m)) written++; else failed.push(m.relPath);
+    } catch { failed.push(m.relPath); }
   }
   return { written, missing, failed };
 }

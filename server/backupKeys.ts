@@ -3,13 +3,15 @@
 // Before: the key lived in `<office>/.system_db/.backup_key`, next to `.system_db/encrypted_backups/` — whoever copies the backup folder (USB, cloud sync, a technician's laptop) takes the key with it.
 // Now the key is resolved from a key ring:
 //   1. BACKUP_ENCRYPTION_KEY (environment; the Windows installer already puts it in the service configuration, outside the data folder) — highest priority, never written anywhere by POMS;
-//   2. a key directory OUTSIDE the office folder: POMS_KEY_DIR, or by default `<parent of the office folder>/.poms-keys/` (mode 0700, key files 0600). New keys are created there;
+//   2. a per-USER key directory OUTSIDE the office data folder: POMS_KEY_DIR, or by default `$XDG_DATA_HOME/poms/keys` = `~/.local/share/poms/keys` of the account that runs POMS (mode 0700, key files 0600).
+//      New keys are created there. (Production settings are not changed by this default: the Windows installer keeps using BACKUP_ENCRYPTION_KEY from its service configuration.)
 //   3. the LEGACY file `<office>/.system_db/.backup_key`: read only, so every backup made before this change still opens. It is never created, moved, rewritten or deleted by this code.
 // New backups are written with envelope `POMSV4K2 + keyId + iv + tag + ciphertext` (keyId = first 8 hex of sha256 of the AES key: it names the key, it does not reveal it). The older envelope
 // `POMSV4BK + iv + tag + ciphertext` (no key id) is opened by trying every key of the ring until GCM authentication succeeds.
 // If creating the key directory fails (read-only parent, …) the backup must not be lost: the legacy location is used, a warning is logged and the result says the key is NOT separated.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { AppError } from './pgStore.ts';
 import { OFFICE_BASE_DIR } from './storage.ts';
@@ -21,10 +23,11 @@ const legacyFile = () => path.join(OFFICE_BASE_DIR, '.system_db', '.backup_key')
 const aesKeyOf = (raw: string) => crypto.createHash('sha256').update(raw, 'utf-8').digest();   // same derivation as the legacy code, so legacy envelopes still open
 const idOf = (aes: Buffer) => crypto.createHash('sha256').update(aes).digest('hex').slice(0, 8);
 
-export const keyDir = () => path.resolve(process.env.POMS_KEY_DIR?.trim() || path.join(path.dirname(OFFICE_BASE_DIR), '.poms-keys'));
+export const keyDir = () => path.resolve(process.env.POMS_KEY_DIR?.trim() || path.join(process.env.XDG_DATA_HOME?.trim() || path.join(os.homedir(), '.local', 'share'), 'poms', 'keys'));
 const envSecret = () => { const v = (process.env.BACKUP_ENCRYPTION_KEY || '').trim(); return v.length >= 16 ? v : ''; };
 /** True when the key file is not under the office data folder's `.system_db` (where the backups are). */
-export const isSeparated = (k: BackupKey) => k.source === 'env' || (k.source === 'key-dir' && !path.resolve(k.file!).startsWith(path.resolve(OFFICE_BASE_DIR, '.system_db') + path.sep));
+/** Separated = the key is not stored anywhere under the office data folder (where the backups, their mirrors and the legacy key file are). */
+export const isSeparated = (k: BackupKey) => k.source === 'env' || (k.source === 'key-dir' && !path.resolve(k.file!).startsWith(path.resolve(OFFICE_BASE_DIR) + path.sep));
 
 function readKeyDir(): BackupKey[] {
   const dir = keyDir(); if (!fs.existsSync(dir)) return [];
@@ -49,7 +52,7 @@ export function activeKey(): ActiveKey {
   const existing = readKeyDir()[0]; if (existing) return { ...existing, separated: isSeparated(existing) };
   const dir = keyDir();
   try {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); try { fs.chmodSync(dir, 0o700); } catch { /* not supported on this file system */ }
     const raw = crypto.randomBytes(32).toString('hex'); const aes = aesKeyOf(raw); const id = idOf(aes); const file = path.join(dir, `backup-${id}.key`);
     fs.writeFileSync(file, raw, { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
     const k: BackupKey = { id, key: aes, source: 'key-dir', file }; return { ...k, separated: isSeparated(k) };

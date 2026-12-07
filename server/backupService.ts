@@ -95,10 +95,11 @@ export async function createEncryptedBackup(params: {
   fs.mkdirSync(absBackupDir, { recursive: true });
 
   const stamp = nowIso.replace(/[:.]/g, '-').slice(0, 19);
-  const fileName = `poms_v4_${params.backupType}_${stamp}.pomsbak`;
+  // two backups can start within the same second (a restore takes its safety backup right after the one being used…): a random suffix and an exclusive write mean one can NEVER overwrite another
+  const fileName = `poms_v4_${params.backupType}_${stamp}_${crypto.randomBytes(3).toString('hex')}.pomsbak`;
   const relFilePath = path.join(BACKUP_DIR_REL, fileName).replace(/\\/g, '/');
   const absFilePath = resolveInsideOffice(relFilePath);
-  fs.writeFileSync(absFilePath, cipherBuffer, { mode: 0o600 });
+  fs.writeFileSync(absFilePath, cipherBuffer, { mode: 0o600, flag: 'wx' });
 
   const id = crypto.randomUUID();
   const [record] = await db
@@ -208,7 +209,11 @@ export async function verifyBackupIntegrity(backupId: string) {
   };
 }
 
-export type RestoreOutcome = Awaited<ReturnType<typeof verifyBackupIntegrity>> & { dms: Awaited<ReturnType<typeof restoreDms>> | null; plan: RestorePlan; report: RestoreReport; preRestoreBackupId: string; filesReport: Awaited<ReturnType<typeof restoreFiles>> };
+/** What did NOT come back clean after the database was restored. Empty = everything verified. */
+export interface RestoreProblems { missingFiles: string[]; failedFiles: string[]; dmsUnrecoverable: number; stageErrors: ('files' | 'smart-archive')[]; /** rows of the backup that could NOT be restored (their parent record no longer exists), per table */ skippedRows: Record<string, number> }
+export type RestoreOutcome = Awaited<ReturnType<typeof verifyBackupIntegrity>> & { dms: Awaited<ReturnType<typeof restoreDms>> | null; plan: RestorePlan; report: RestoreReport; preRestoreBackupId: string; filesReport: Awaited<ReturnType<typeof restoreFiles>>;
+  /** `restored` only when every file and verification is clean; otherwise `restored_with_problems` (the database part IS restored — see problems). */
+  outcome: 'restored' | 'restored_with_problems'; restoreComplete: boolean; problems: RestoreProblems };
 export interface RestorePreview { dryRun: true; verification: Awaited<ReturnType<typeof verifyBackupIntegrity>>; plan: RestorePlan }
 
 /** The plan for a backup against the CURRENT database (no changes): tables, data at risk, collateral, files, and the token that an acceptance must quote. */
@@ -269,24 +274,32 @@ export async function restoreFromEncryptedBackup(params: {
     throw new AppError('فشلت الاستعادة وأُلغيت بالكامل؛ بيانات النظام كما كانت قبل المحاولة.', 500);
   } finally { client.release(); }
 
-  // Office files: small ones from the payload, large ones streamed back from the mirror with their hash re-checked
-  const filesReport = await restoreFiles(snapshot.files, snapshot.fileManifest);
-
-  // Smart Archive: metadata back in one transaction, original files verified and returned from the mirror, indexes rebuilt in the background.
-  const dmsReport = snapshot.tables.dms ? await restoreDms(snapshot.tables.dms) : null;
+  // The database transaction above is ATOMIC and already COMMITTED. Everything below is NOT part of it (files and the Smart Archive have their own steps), so each step is isolated and any problem is
+  // reported instead of being hidden behind a success message: «restored» only when every file and every verification came back clean (see docs/BACKUP-RESTORE.md, «حدود الذرّية»).
+  const problems: RestoreProblems = { missingFiles: [], failedFiles: [], dmsUnrecoverable: 0, stageErrors: [], skippedRows: Object.fromEntries(Object.entries(outcome.report.skippedRows).filter(([t]) => outcome.plan.replace.some((x) => x.table === t))) };
+  let filesReport: Awaited<ReturnType<typeof restoreFiles>> = { written: 0, missing: [], failed: [] };
+  try { filesReport = await restoreFiles(snapshot.files, snapshot.fileManifest); problems.missingFiles = filesReport.missing; problems.failedFiles = filesReport.failed; }
+  catch (err) { problems.stageErrors.push('files'); console.error('[POMS-Backup] restoring office files failed after the database was restored:', String((err as Error)?.message ?? err).slice(0, 200)); }
+  let dmsReport: Awaited<ReturnType<typeof restoreDms>> | null = null;
+  if (snapshot.tables.dms) {
+    try { dmsReport = await restoreDms(snapshot.tables.dms); problems.dmsUnrecoverable = dmsReport.unrecoverable.length; }
+    catch (err) { problems.stageErrors.push('smart-archive'); console.error('[POMS-Backup] restoring the Smart Archive failed after the database was restored:', String((err as Error)?.message ?? err).slice(0, 200)); }
+  }
+  const clean = !problems.missingFiles.length && !problems.failedFiles.length && !problems.dmsUnrecoverable && !problems.stageErrors.length && !Object.keys(problems.skippedRows).length;
+  const verdict: RestoreOutcome['outcome'] = clean ? 'restored' : 'restored_with_problems';
 
   await appendAuditPg({
     actorUid: params.actorUid,
     actorName: params.actorName,
-    action: 'استعادة النظام من نسخة احتياطية مشفرة',
+    action: clean ? 'استعادة النظام من نسخة احتياطية مشفرة' : 'استعادة النظام من نسخة احتياطية مشفرة — مع مشاكل',
     module: 'backup',
     targetType: 'backup',
     targetId: record.id,
-    details: `${record.fileName} · ${outcome.plan.replace.length} جدولًا مستعادًا${Object.keys(outcome.report.cleared).length ? ` · مسح ${Object.keys(outcome.report.cleared).length} جدولًا تابعًا بموافقة صريحة` : ''} · ${filesReport.written} ملفًا${filesReport.missing.length + filesReport.failed.length ? ` (تعذّر ${filesReport.missing.length + filesReport.failed.length})` : ''} · نسخة الأمان ${pre.fileName}${dmsReport ? ` · ${dmsReport.documents} مستند أرشيف` : ''}`,
+    details: `${record.fileName} · ${outcome.plan.replace.length} جدولًا مستعادًا${Object.keys(outcome.report.cleared).length ? ` · مسح ${Object.keys(outcome.report.cleared).length} جدولًا تابعًا بموافقة صريحة` : ''} · ${filesReport.written} ملفًا${clean ? '' : ` · مشاكل: ${problems.missingFiles.length} ملف مفقود، ${problems.failedFiles.length} ملف تالف/فشل، ${problems.dmsUnrecoverable} ملف أرشيف غير قابل للاسترجاع${Object.keys(problems.skippedRows).length ? `، ${Object.values(problems.skippedRows).reduce((a, b) => a + b, 0)} سجلًا لم يُستعد` : ''}${problems.stageErrors.length ? `، فشل مرحلة: ${problems.stageErrors.join('+')}` : ''}`} · نسخة الأمان ${pre.fileName}${dmsReport ? ` · ${dmsReport.documents} مستند أرشيف` : ''}`,
   });
 
   await syncLocalOfficeMirrorFromPg();
-  return { ...verification, dms: dmsReport, plan: outcome.plan, report: outcome.report, preRestoreBackupId: pre.id, filesReport };
+  return { ...verification, dms: dmsReport, plan: outcome.plan, report: outcome.report, preRestoreBackupId: pre.id, filesReport, outcome: verdict, restoreComplete: clean, problems };
 }
 
 export function getBackupAbsolutePath(relFilePath: string): string {

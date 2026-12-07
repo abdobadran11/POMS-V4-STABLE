@@ -23,6 +23,12 @@ const restoreAccepted = async (id) => restore(id, { acceptPlan: (await dry(id)).
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const mkBig = (file, mb) => { fs.mkdirSync(path.dirname(file), { recursive: true }); const fd = fs.openSync(file, 'w'); for (let i = 0; i < mb; i++) fs.writeSync(fd, crypto.randomBytes(1024 * 1024)); fs.closeSync(fd); };
 
+// ============================================================== S) two backups at the same moment
+console.log('--- S) simultaneous backups');
+const burst = await Promise.all([1, 2, 3].map((i) => backup(`burst ${i}`)));
+const burstVerify = await Promise.all(burst.map((b) => verify(b.id)));
+check('backups created in the same second get DIFFERENT files (none overwrites another) and every one verifies — a same-second name collision used to break the earlier record\'s checksum', new Set(burst.map((b) => b.fileName)).size === 3 && burstVerify.every((v) => v.status === 200 && v.data.verified), [burst.map((b) => b.fileName), burstVerify.map((v) => v.status)]);
+
 // ============================================================== P) precision
 console.log('--- P) precision');
 await pg.query(`CREATE TABLE hr_synth_precision (id text PRIMARY KEY, big bigint, num numeric, js jsonb, js2 jsonb, bigs bigint[], nums numeric[], jj json);
@@ -63,12 +69,15 @@ check('the mirrored files are ENCRYPTED, not copies: the blob is plaintext size 
 const walkAll = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkAll(path.join(d, e.name)) : [path.join(d, e.name)]));
 check('attachment NAMES never appear in the mirror folder (neither in file names nor in its index)', walkAll(mirrorDir).every((f) => !/كبير|متوسط|مرفقات/.test(f) && (path.basename(f) !== 'index.json' || !/كبير|متوسط|مرفقات/.test(fs.readFileSync(f, 'utf8')))), walkAll(mirrorDir).map((f) => path.basename(f)));
 const pl1 = await dry(b1.id); check('the dry run of a partial backup tells how many files could never be returned (notRecoverable = 1)', pl1.files.notRecoverable === 1 && pl1.files.inBackup >= 4, pl1.files);
+const dash = (await api('GET', '/api/dashboard/executive', undefined, T)).data; const sysOv = (await api('GET', '/api/system/overview', undefined, T)).data;
+check('the dashboard and the system center show that the newest backup is INCOMPLETE: lastBackupStatus «partial», and «last backup» is the last COMPLETE one (older than this partial one)', dash.system.lastBackupStatus === 'partial' && new Date(dash.system.lastBackup) < new Date(b1.createdAt) && sysOv.backup.status === 'partial', [dash.system, sysOv.backup]);
 const b2 = await backup('without the 70MB file'); fs.rmSync(D('ضخم.bin')); const b3 = await backup('complete'); const v3 = (await verify(b3.id)).data;
 check('once nothing necessary is left out the new backup is complete (status verified)', v3.complete === true && v3.files.mirrored === 2 && (await q('SELECT status FROM backup_records WHERE id = $1', [b3.id]))[0].status === 'verified', v3.completeness);
 // restore the files
 fs.rmSync(D('متوسط.bin')); fs.rmSync(D('كبير.bin')); fs.writeFileSync(D('صغير.txt'), 'CHANGED AFTER BACKUP'); fs.rmSync(path.join(OFFICE, 'الأرشيف', 'جدول.xlsx'));
 const pl3 = await dry(b3.id); check('dry run lists the file exposure: files in the backup, and how many existing files will be overwritten', pl3.files.inBackup >= 4 && pl3.files.willOverwrite >= 1 && pl3.files.missingFromMirror === 0, pl3.files);
 const r3 = await restoreAccepted(b3.id);
+check('a clean restore is reported as complete (outcome «restored», no problems)', r3.data.complete === true && r3.data.outcome === 'restored' && !r3.data.problems.missingFiles.length && !r3.data.problems.failedFiles.length, r3.data?.problems);
 check('restore returns the large files STREAMED from the mirror with the same SHA-256 (30 MB and 12 MB), the small ones from the backup, and replaces the changed one', r3.status === 200 && sha(D('كبير.bin')) === orig.large && sha(D('متوسط.bin')) === orig.medium && sha(D('صغير.txt')) === orig.small && fs.existsSync(path.join(OFFICE, 'الأرشيف', 'جدول.xlsx')), r3.data?.error);
 check('the restore report counts the files written and none missing', r3.data.verification.filesReport.written >= 4 && r3.data.verification.filesReport.missing.length === 0 && r3.data.verification.filesReport.failed.length === 0, r3.data.verification?.filesReport);
 // a large file missing from the mirror
@@ -77,11 +86,18 @@ const v4 = (await verify(b3.id)).data;
 check('a large file missing from the mirror makes the backup report «not complete» with the file named', v4.complete === false && v4.files.missingFromMirrorCount === 1 && v4.files.missingFromMirror[0].endsWith('كبير.bin'), v4.files);
 const noAccept = await restore(b3.id); const accepted = await restore(b3.id, { acceptPlan: noAccept.data.planToken });
 check('restoring without acknowledging the missing file is refused (409 restore_missing_files) and nothing is written', noAccept.status === 409 && noAccept.data.code === 'restore_missing_files' && noAccept.data.files.missingFromMirror === 1 && !fs.existsSync(D('كبير.bin')), noAccept.data);
+check('…and the result is NEVER plain success: complete=false, outcome «restored_with_problems», the missing file is named in problems', accepted.data.complete === false && accepted.data.outcome === 'restored_with_problems' && accepted.data.problems.missingFiles.some((f) => f.endsWith('كبير.bin')), accepted.data?.problems);
 check('with the plan accepted, the rest is restored and the missing file is REPORTED, never faked', accepted.status === 200 && accepted.data.verification.filesReport.missing.length === 1 && !fs.existsSync(D('كبير.bin')) && sha(D('متوسط.bin')) === orig.medium, accepted.data?.verification?.filesReport);
 // a corrupted mirror file (same size, one flipped byte)
 fs.rmSync(D('متوسط.bin')); const blob = blobOf(orig.medium); const buf = fs.readFileSync(blob); buf[1000] ^= 0xff; fs.writeFileSync(blob, buf);
 const rBad = await restoreAccepted(b3.id);
+check('a failed verification (corrupted file) also makes the restore «restored_with_problems»', rBad.data.complete === false && rBad.data.outcome === 'restored_with_problems' && rBad.data.problems.failedFiles.length >= 1, rBad.data?.problems);
 check('a corrupted mirror file is detected (GCM authentication + hash) on restore: not written, reported as failed', rBad.status === 200 && rBad.data.verification.filesReport.failed.some((f) => f.endsWith('متوسط.bin')) && !fs.existsSync(D('متوسط.bin')), rBad.data?.verification?.filesReport);
+// a file that cannot be written (a FOLDER sits where it belongs): reported, the other files still come back
+fs.rmSync(D('صغير.txt'), { force: true }); fs.mkdirSync(D('صغير.txt')); fs.rmSync(path.join(OFFICE, 'الأرشيف', 'جدول.xlsx'), { force: true });
+const rBlock = await restoreAccepted(b3.id);
+check('one file that cannot be written does not stop the others and the restore says so (problems.failedFiles, complete=false)', rBlock.status === 200 && rBlock.data.complete === false && rBlock.data.problems.failedFiles.some((f) => f.endsWith('صغير.txt')) && fs.existsSync(path.join(OFFICE, 'الأرشيف', 'جدول.xlsx')), rBlock.data?.problems);
+fs.rmSync(D('صغير.txt'), { recursive: true, force: true });
 for (const f of fs.readdirSync(D())) if (!['صغير.txt'].includes(f)) fs.rmSync(D(f), { force: true });
 
 // ============================================================== U) plan, exposure, binding, hidden side effects
@@ -110,6 +126,10 @@ const pU2 = await dry(bU.id); const fpU = await fingerprint(pg, [...trackable, '
 const hidden = await restore(bU.id, { acceptPlan: pU2.planToken });
 check('a change that the plan did not announce (a trigger wiping an unrelated table) makes the whole restore roll back: 409 «تغيير غير معروض», nothing changed anywhere', hidden.status === 409 && /تغيير غير معروض/.test(hidden.data.error ?? '') && diffFingerprints(fpU, await fingerprint(pg, [...trackable, 'hr_synth_unrelated'])).length === 0, [hidden.status, hidden.data, diffFingerprints(fpU, await fingerprint(pg, [...trackable, 'hr_synth_unrelated']))]);
 await pg.query('DROP TRIGGER hr_synth_wipe_t ON hr_synth_b; DROP FUNCTION hr_synth_wipe(); DROP TABLE hr_synth_unrelated');
+await pg.query(`CREATE FUNCTION hr_synth_swallow() RETURNS trigger AS $$ BEGIN RETURN NULL; END $$ LANGUAGE plpgsql; CREATE TRIGGER hr_synth_swallow_t BEFORE INSERT ON hr_synth_a FOR EACH ROW WHEN (NEW.id = 'a2') EXECUTE FUNCTION hr_synth_swallow()`);
+const fpV = await fingerprint(pg, trackable); const swallowed = await restore(bU.id, { acceptPlan: (await dry(bU.id)).planToken });
+check('a row silently swallowed during the restore (an unexplained shortfall) fails the verification: 500, everything rolled back, nothing changed', swallowed.status === 500 && /فشل التحقق|أُلغيت/.test(swallowed.data.error ?? '') && diffFingerprints(fpV, await fingerprint(pg, trackable)).length === 0, [swallowed.status, swallowed.data]);
+await pg.query('DROP TRIGGER hr_synth_swallow_t ON hr_synth_a; DROP FUNCTION hr_synth_swallow()');
 const okU = await restore(bU.id, { acceptPlan: (await dry(bU.id)).planToken });
 check('with the CURRENT plan accepted the restore completes: backup state back, both collateral tables cleared as announced', okU.status === 200 && (await q('SELECT count(*)::int n FROM hr_synth_a'))[0].n === 3 && (await q("SELECT count(*)::int n FROM hr_synth_a WHERE id IN ('n1','n2')"))[0].n === 0 && (await q('SELECT count(*)::int n FROM hr_synth_late'))[0].n === 0 && (await q('SELECT count(*)::int n FROM hr_synth_late2'))[0].n === 0, okU.data?.error);
 await pg.query('DROP TABLE hr_synth_late, hr_synth_late2, hr_synth_b, hr_synth_a');

@@ -256,10 +256,16 @@ export function SettingsView({
     if (!restoreConfirmBackup || restoring) return;
     setRestoring(true);
     try {
-      await apiRequest(`/api/backups/${restoreConfirmBackup.id}/restore`, { method: 'POST', body: JSON.stringify({ acceptPlan: acceptLoss ? restorePlan?.planToken : undefined }) });
+      const res = await apiRequest<{ complete?: boolean; problems?: { missingFiles: string[]; failedFiles: string[]; dmsUnrecoverable: number; stageErrors: string[]; skippedRows?: Record<string, number> } }>(`/api/backups/${restoreConfirmBackup.id}/restore`, { method: 'POST', body: JSON.stringify({ acceptPlan: acceptLoss ? restorePlan?.planToken : undefined }) });
       setRestoreConfirmBackup(null);
       await onRefresh();
-      showToast('تمت استعادة البيانات والملفات من النسخة الاحتياطية المشفرة بنجاح.', 'success');
+      if (res.complete === false) {
+        // the database part IS restored, but something did not come back clean: never shown as a success
+        const p = res.problems;
+        showToast(`استُعيدت قاعدة البيانات لكن الاستعادة غير مكتملة: ${p?.missingFiles.length ?? 0} ملف مفقود، ${p?.failedFiles.length ?? 0} ملف تالف أو فشل، ${p?.dmsUnrecoverable ?? 0} ملف أرشيف غير قابل للاسترجاع${Object.keys(p?.skippedRows ?? {}).length ? `، ${Object.values(p?.skippedRows ?? {}).reduce((a, b) => a + b, 0)} سجلًا لم يُستعد` : ''}${p?.stageErrors.length ? `، تعذّرت مرحلة: ${p.stageErrors.join(' + ')}` : ''}. راجع سجل التدقيق ولا تعتمد على هذه الاستعادة وحدها.`, 'warning');
+      } else {
+        showToast('تمت استعادة البيانات والملفات من النسخة الاحتياطية المشفرة بنجاح.', 'success');
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر استعادة النسخة الاحتياطية.', 'error');
     } finally {

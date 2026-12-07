@@ -59,6 +59,8 @@ if want policy && [[ -f "$E2E/test-backup-policy.mts" ]]; then
   psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE DATABASE poms_bk_p OWNER poms_app" >/dev/null 2>&1; migrate poms_bk_p
   (cd "$APP" && SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=poms_bk_p npx tsx "$E2E/test-backup-policy.mts" > "$OUT/backup-policy.txt" 2>&1) || rc=1
 fi
+# 3b2) default key directory (~/.local/share/poms/keys, 0700/0600, POMS_KEY_DIR, safe fallback) — in-process, temporary HOME
+if want keys && [[ -f "$E2E/test-backup-keydir.mts" ]]; then (cd "$APP" && env -u POMS_KEY_DIR npx tsx "$E2E/test-backup-keydir.mts" > "$OUT/backup-keydir.txt" 2>&1) || rc=1; fi
 # 3c) encryption key kept apart from the backups; keys of older releases still open their files
 if want keys && [[ -f "$E2E/test-backup-keys.mjs" ]]; then
   OLDK="$WORK/old-code-k"; mkdir -p "$OLDK"; (cd "$APP" && git archive "$OLD_REF") | tar -x -C "$OLDK" && ln -s "$APP/node_modules" "$OLDK/node_modules"
@@ -71,8 +73,8 @@ if want keys && [[ -f "$E2E/test-backup-keys.mjs" ]]; then
 fi
 # 4) the restore dialog in real Chrome
 if want pw && [[ -f "$E2E/pw-backup.mjs" ]]; then
-  start_server "$APP" 3246 poms_bk_d "$WORK/office-d" POMS_BACKUP_MAX_FILE_MB=2 || exit 1; mkdir -p "$OUT/screenshots"
-  node "$E2E/pw-backup.mjs" http://127.0.0.1:3246 "$OUT/screenshots" "$(url poms_bk_d)" "$WORK/office-d" > "$OUT/pw-backup.txt" 2>&1 || rc=1
+  start_server "$APP" 3246 poms_bk_d "$WORK/office-d" POMS_BACKUP_MAX_FILE_MB=8 POMS_BACKUP_INLINE_FILE_MB=1 || exit 1; mkdir -p "$OUT/screenshots"
+  node "$E2E/pw-backup.mjs" http://127.0.0.1:3246 "$OUT/screenshots" "$(url poms_bk_d)" "$WORK/office-d" > "$OUT/pw-backup.txt" 2>&1 || rc=1; cp "$WORK/server-3246.log" "$OUT/pw-backup-server.log" 2>/dev/null
 fi
-for f in backup backup-v1 backup-hardening backup-policy backup-keys pw-backup; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+for f in backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys pw-backup; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"; exit $rc

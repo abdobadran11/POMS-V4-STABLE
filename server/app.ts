@@ -5312,7 +5312,8 @@ export function createPomsApp() {
           actorName: req.employee!.fullName,
           acceptPlan: typeof req.body?.acceptPlan === 'string' ? req.body.acceptPlan : undefined,
         });
-        res.json({ ok: true, verification: result });
+        // ok:true only means the request was processed; `complete` / `outcome` say whether everything came back clean (missing / damaged files and failed verifications are NEVER reported as plain success)
+        res.json({ ok: true, complete: result.restoreComplete, outcome: result.outcome, problems: result.problems, verification: result });
       } catch (err) {
         if (err instanceof RestoreNeedsAcceptance) { res.status(409).json({ error: err.message, code: err.reason === 'plan_changed' ? 'restore_plan_changed' : err.reason === 'missing_files' ? 'restore_missing_files' : 'restore_collateral', collateral: err.plan.collateral, files: err.plan.files, planToken: err.plan.planToken }); return; }
         throw err;
