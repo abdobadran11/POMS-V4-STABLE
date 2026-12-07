@@ -123,6 +123,20 @@ export const ALL_ENTERPRISE_PERMISSIONS: PermissionDef[] = [
   { key: 'system.manage', label: 'مركز النظام: الأجهزة والجلسات والتحديثات والوصول عن بُعد', group: 'مركز النظام', verb: 'manage' },
   { key: 'remote.access', label: 'السماح بالدخول إلى النظام من خارج المكتب (يتطلب مصادقة ثنائية وجهازاً معتمداً)', group: 'مركز النظام', verb: 'view' },
   { key: 'chat.settings', label: 'إعدادات الدردشة الداخلية', group: 'الدردشة الداخلية', verb: 'manage' },
+  { key: 'eforms.graduates.view', label: 'الاستمارات: عرض تسجيل الخريجين', group: 'الاستمارات الإلكترونية', verb: 'view' },
+  { key: 'eforms.graduates.review', label: 'الاستمارات: مراجعة الخريجين وتحديث حالة الطلب', group: 'الاستمارات الإلكترونية', verb: 'approve' },
+  { key: 'eforms.graduates.export', label: 'الاستمارات: تصدير بيانات الخريجين', group: 'الاستمارات الإلكترونية', verb: 'export' },
+  { key: 'eforms.complaints.view', label: 'الاستمارات: عرض الشكاوى', group: 'الاستمارات الإلكترونية', verb: 'view' },
+  { key: 'eforms.complaints.review', label: 'الاستمارات: مراجعة الشكاوى واعتمادها', group: 'الاستمارات الإلكترونية', verb: 'approve' },
+  { key: 'eforms.complaints.convert', label: 'الاستمارات: تحويل الشكوى المعتمدة إلى طلب رسمي', group: 'الاستمارات الإلكترونية', verb: 'create' },
+  { key: 'eforms.complaints.export', label: 'الاستمارات: تصدير الشكاوى', group: 'الاستمارات الإلكترونية', verb: 'export' },
+  { key: 'eforms.memberships.view', label: 'الاستمارات: عرض طلبات العضوية (بيانات مقيّدة)', group: 'الاستمارات الإلكترونية', verb: 'view' },
+  { key: 'eforms.memberships.review', label: 'الاستمارات: مراجعة طلبات العضوية', group: 'الاستمارات الإلكترونية', verb: 'approve' },
+  { key: 'eforms.memberships.export', label: 'الاستمارات: تصدير طلبات العضوية', group: 'الاستمارات الإلكترونية', verb: 'export' },
+  { key: 'eforms.custom.view', label: 'الاستمارات: عرض الاستمارات المضافة (أنواع جديدة)', group: 'الاستمارات الإلكترونية', verb: 'view' },
+  { key: 'eforms.custom.review', label: 'الاستمارات: مراجعة الاستمارات المضافة', group: 'الاستمارات الإلكترونية', verb: 'approve' },
+  { key: 'eforms.custom.export', label: 'الاستمارات: تصدير الاستمارات المضافة', group: 'الاستمارات الإلكترونية', verb: 'export' },
+  { key: 'eforms.manage', label: 'الاستمارات: إدارة الاتصال بـGoogle والحسابات والمزامنة والأنواع', group: 'الاستمارات الإلكترونية', verb: 'manage' },
 ];
 
 export const ALL_PERMISSION_KEYS = ALL_ENTERPRISE_PERMISSIONS.map((p) => p.key);

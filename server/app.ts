@@ -13,6 +13,7 @@ import { versionInfo } from './system/version.ts';
 import { compressJsonResponses } from './staticCompress.ts';
 import { sanitizeAttachmentForClient, sanitizeRequestForClient } from './sanitize.ts';
 import { registerListRoutes } from './lists.ts';
+import { registerEformsRoutes } from './eforms.ts';
 import { registerC360Routes } from './c360/routes.ts';
 import { registerDirectoryRoutes } from './directory/routes.ts';
 import { registerHealthRoutes } from './directory/health.ts';
@@ -5507,6 +5508,7 @@ export function createPomsApp() {
   registerChatRoutes(app, chatCtx);
   registerDashboardRoutes(app, chatCtx);
   registerListRoutes(app, chatCtx);
+  registerEformsRoutes(app, chatCtx);
   registerDmsRoutes(app, chatCtx);
   registerSearchRoutes(app, chatCtx);
   registerVoiceRoutes(app, chatCtx);
