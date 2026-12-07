@@ -1,5 +1,5 @@
 // Premium UI phase 1 in REAL Google Chrome (Playwright): the new sign-in screen and the application shell (sidebar, top bar, search, notifications, account menu).
-// Checks that nothing functional changed (same 18 sidebar entries, permission filtering, hash navigation, sign-in/out, session revoked) and that the new parts are usable:
+// Checks that nothing functional changed (same sidebar entries (19 since «الاستمارات الإلكترونية»), permission filtering, hash navigation, sign-in/out, session revoked) and that the new parts are usable:
 // landmarks, skip link, labelled fields, show/hide password, error alert, collapse + persistence, phone drawer (focus trap, Esc, focus return), notifications drawer, account menu, no clipped controls at any width, contrast, no external requests.
 // node pw-shell.mjs <base> <screenshots-dir> <state.json {user,pass}>   (admin account of the test database)
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { createRequire } from 'node:module';
@@ -8,7 +8,7 @@ const require = createRequire(new URL('../../package.json', import.meta.url)); c
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 fs.mkdirSync(OUT, { recursive: true });
 let fails = 0; let total = 0; const check = (n, c, d = '') => { total++; if (!c) fails++; console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 600)}` : ''}`); };
-const ALL_LABELS = ['لوحة التحكم', 'المواطنون (Citizen 360)', 'الطلبات (صادر / وارد)', 'الصادر', 'الوارد', 'دليل المؤسسات والخدمات', 'الخدمات الصحية', 'الوزارات والجهات', 'الأرشيف والمجلد المحلي', 'الخطابات والطباعة', 'الموظفون والأداء', 'التقارير والتصدير', 'سلة المهملات', 'الدردشة الداخلية', 'إعدادات واتساب', 'سجل المراسلات', 'مركز النظام', 'الإعدادات والتدقيق'];
+const ALL_LABELS = ['الاستمارات الإلكترونية', 'لوحة التحكم', 'المواطنون (Citizen 360)', 'الطلبات (صادر / وارد)', 'الصادر', 'الوارد', 'دليل المؤسسات والخدمات', 'الخدمات الصحية', 'الوزارات والجهات', 'الأرشيف والمجلد المحلي', 'الخطابات والطباعة', 'الموظفون والأداء', 'التقارير والتصدير', 'سلة المهملات', 'الدردشة الداخلية', 'إعدادات واتساب', 'سجل المراسلات', 'مركز النظام', 'الإعدادات والتدقيق'];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] });
 const external = []; const errors = [];
 const mkCtx = async (w = 1366, h = 900, extra = {}) => {
@@ -89,7 +89,7 @@ try {
   const hashBefore = await A.evaluate(() => location.hash); await A.keyboard.press('Enter');
   check('shell: activating it focuses <main> without touching the URL hash (hash routing intact)', (await A.evaluate(() => [document.activeElement?.id, location.hash])).join('|') === `main-content|${hashBefore}`);
   const labels = await navLabels(A);
-  check('sidebar (administrator): exactly the same 18 entries as before the redesign', JSON.stringify([...labels].sort()) === JSON.stringify([...ALL_LABELS].sort()), { missing: ALL_LABELS.filter((l) => !labels.includes(l)), extra: labels.filter((l) => !ALL_LABELS.includes(l)) });
+  check('sidebar (administrator): exactly the same entries as before the redesign plus «الاستمارات الإلكترونية» (19)', JSON.stringify([...labels].sort()) === JSON.stringify([...ALL_LABELS].sort()), { missing: ALL_LABELS.filter((l) => !labels.includes(l)), extra: labels.filter((l) => !ALL_LABELS.includes(l)) });
   check('sidebar: exactly ONE citizens entry (Citizen 360)', labels.filter((l) => /المواطنون/.test(l)).length === 1);
   const groups = await A.evaluate(() => [...document.querySelectorAll('aside[aria-label="القائمة الجانبية"] nav [role=group]')].map((g) => g.getAttribute('aria-label') ?? '(main)'));
   check('sidebar: entries are grouped under headings', groups.length >= 6 && groups.includes('المتابعة اليومية') && groups.includes('النظام'), groups);
@@ -162,7 +162,7 @@ try {
     check('phone: the desktop sidebar is hidden and the menu button is shown', !(await page.locator('aside[aria-label="القائمة الجانبية"]').isVisible()) && (await page.getByRole('button', { name: 'فتح القائمة' }).isVisible()));
     const mb = page.getByRole('button', { name: 'فتح القائمة' }); await mb.click(); await settle(page);
     const dd = await page.evaluate(() => { const d = document.querySelector('dialog[open]'); return d ? { label: d.getAttribute('aria-label'), inside: d.contains(document.activeElement), items: d.querySelectorAll('nav button').length } : null; });
-    check('phone: the menu is a native dialog (named) with focus inside and all entries', !!dd && dd.label === 'القائمة الرئيسية' && dd.inside && dd.items === 18, dd);
+    check('phone: the menu is a native dialog (named) with focus inside and all entries', !!dd && dd.label === 'القائمة الرئيسية' && dd.inside && dd.items === 19, dd);
     let stay = true; for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); if (!(await page.evaluate(() => !!document.activeElement.closest('dialog[open]')))) stay = false; }
     check('phone: Tab never leaves the menu', stay); await page.screenshot({ path: path.join(OUT, 'shell-menu-phone.png') });
     await page.keyboard.press('Escape'); await settle(page);

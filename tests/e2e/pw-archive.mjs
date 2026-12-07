@@ -49,9 +49,9 @@ try {
   await page.getByRole('button', { name: 'استيراد مجلد' }).first().click(); await page.getByRole('button', { name: 'اختيار مجلد' }).click();
   await page.getByRole('button', { name: 'بدء الاستيراد' }).waitFor({ timeout: 15000 });
   const sum = await page.innerText('dialog[open]'); check('import preview counts files and folders (system file ignored)', /3\s*ملف|٣\s*ملف/.test(sum) && /تم تجاهل 1 ملف/.test(sum) && /(6|٦)\s*مجلد/.test(sum) && /اختبار كروم/.test(sum), sum.slice(0, 160));
-  await page.getByRole('button', { name: 'بدء الاستيراد' }).click(); await page.getByRole('button', { name: 'تم' }).waitFor({ timeout: 90000 });
+  await page.getByRole('button', { name: 'بدء الاستيراد' }).click(); await page.getByRole('button', { name: 'تم', exact: true }).waitFor({ timeout: 90000 });
   const done = await page.innerText('dialog[open]'); check('import finished with 100% and no failures', /100%/.test(done) || /١٠٠%/.test(done));
-  await page.getByRole('button', { name: 'تم' }).click();
+  await page.getByRole('button', { name: 'تم', exact: true }).click();
   const tree = (await api('GET', '/api/dms/tree', undefined, token)).data.folders; const names = tree.map((f) => f.name);
   check('nested + empty folders created in Chrome import', ['اختبار كروم', 'مستوى أول', 'مستوى ثان', 'مستوى ثالث', 'مجلد فارغ', 'فارغ داخل فارغ'].every((n) => names.includes(n)), names);
   const deepF = tree.find((f) => f.name === 'مستوى ثالث'); const deepDocs = (await api('GET', `/api/dms/browse?folder=${deepF.id}`, undefined, token)).data.documents;

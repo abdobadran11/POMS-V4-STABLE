@@ -36,14 +36,15 @@ start_server() { # port db extra-env...
 url() { echo "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$1"; }
 rc=0
 # 1) API: a fast scheduler tick so the periodic sync and its back-off can be observed in seconds
-start_server 3240 poms_ef_api POMS_EFORMS_TICK_MS=1500 || exit 1
+ONLY="${EF_ONLY:-all}"   # EF_ONLY=api|ui|perf runs one suite
+if [[ $ONLY == all || $ONLY == api ]]; then start_server 3240 poms_ef_api POMS_EFORMS_TICK_MS=1500 || exit 1
 node "$E2E/test-eforms.mjs" http://127.0.0.1:3240 "$(url poms_ef_api)" "http://127.0.0.1:$MOCK" "$WORK/server-3240.log" > "$OUT/eforms.txt" 2>&1 || rc=1
-cp "$WORK/server-3240.log" "$OUT/eforms-server.log" 2>/dev/null
+cp "$WORK/server-3240.log" "$OUT/eforms-server.log" 2>/dev/null; fi
 # 2) real Chrome (desktop + phone, light + dark)
-if [[ -f "$E2E/pw-eforms.mjs" ]]; then start_server 3241 poms_ef_ui POMS_EFORMS_SCHEDULER=off || exit 1
+if [[ -f "$E2E/pw-eforms.mjs" && ( $ONLY == all || $ONLY == ui ) ]]; then start_server 3241 poms_ef_ui POMS_EFORMS_SCHEDULER=off || exit 1
   node "$E2E/pw-eforms.mjs" http://127.0.0.1:3241 "$OUT/screenshots" "$(url poms_ef_ui)" "http://127.0.0.1:$MOCK" > "$OUT/pw-eforms.txt" 2>&1 || rc=1; fi
 # 3) performance (synthetic 100 / 1,000 / 10,000 rows)
-if [[ -f "$E2E/pw-eforms-perf.mjs" ]]; then start_server 3242 poms_ef_perf POMS_EFORMS_SCHEDULER=off || exit 1
+if [[ -f "$E2E/pw-eforms-perf.mjs" && ( $ONLY == all || $ONLY == perf ) ]]; then start_server 3242 poms_ef_perf POMS_EFORMS_SCHEDULER=off || exit 1
   node "$E2E/pw-eforms-perf.mjs" http://127.0.0.1:3242 "$OUT/screenshots" "$(url poms_ef_perf)" "http://127.0.0.1:$MOCK" > "$OUT/pw-eforms-perf.txt" 2>&1 || rc=1; fi
 for f in eforms pw-eforms pw-eforms-perf; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"; exit $rc

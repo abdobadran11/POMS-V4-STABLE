@@ -20,7 +20,7 @@ TEST_HTTPS_PORT="${POMS_TEST_HTTPS_PORT:-3443}"   # set POMS_TEST_HTTPS_PORT=344
 
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 # test servers are killed by process tree AND by listening port (only processes started from this worktree), so none can outlive a run
-kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3232 3233 3234 3235 3236 3238 3239 3443 $TEST_HTTPS_PORT 3578; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
+kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3232 3233 3234 3235 3236 3238 3239 3240 3241 3242 3399 3443 $TEST_HTTPS_PORT 3578; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
 cleanup() {
   kill_ports
   for p in "${PIDS[@]}"; do killtree "$p"; done
@@ -123,10 +123,14 @@ cp -f "$OUT/network-run/network.txt" "$OUT/network.txt" 2>/dev/null; cp -f "$OUT
 bash "$E2E/run-c360.sh" "$OUT/c360-run" > "$OUT/c360-run.log" 2>&1 || rc=1 # Citizen 360 / directory / health / correspondence: API + real Chrome (own throwaway cluster, legacy rows migrated)
 cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-c360.txt" "$OUT/pw-c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/route-auth.txt" "$OUT/route-auth.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-portal.txt" "$OUT/pw-portal.txt" 2>/dev/null; cp -f "$OUT/c360-run/portal-security.txt" "$OUT/portal-security.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-register.txt" "$OUT/pw-register.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-ui.txt" "$OUT/pw-ui.txt" 2>/dev/null; cp -f "$OUT/c360-run/lists.txt" "$OUT/lists.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-admin.txt" "$OUT/pw-admin.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-shell.txt" "$OUT/pw-shell.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-perf.txt" "$OUT/pw-perf.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-lists.txt" "$OUT/pw-lists.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-theme.txt" "$OUT/pw-theme.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-a11y.txt" "$OUT/pw-a11y.txt" 2>/dev/null
 
+bash "$E2E/run-eforms.sh" "$OUT/eforms-run" > "$OUT/eforms-run.log" 2>&1 || rc=1 # Electronic forms (Google Sheets, local mock): API, real Chrome UI, performance at 100 / 1,000 / 10,000 rows (own throwaway cluster)
+for f in eforms pw-eforms pw-eforms-perf; do cp -f "$OUT/eforms-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
+cp -f "$OUT/eforms-run/screenshots/eforms-perf.json" "$OUT/eforms-perf.json" 2>/dev/null
+
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
-for f in whatsapp auth chat chat-restart ui pw-comms archive ui-archive completion pw-archive pw-classic nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 route-auth pw-portal portal-security pw-c360 pw-register pw-theme pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
+for f in whatsapp auth chat chat-restart ui pw-comms archive ui-archive completion pw-archive pw-classic nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 eforms pw-eforms pw-eforms-perf route-auth pw-portal portal-security pw-c360 pw-register pw-theme pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "-- search timings (limit 1500 ms) --"
