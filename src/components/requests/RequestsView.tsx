@@ -591,6 +591,7 @@ export function RequestsView({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="بحث في الطلبات"
             placeholder="بحث برقم الطلب، الاسم، الرقم القومي، الهاتف..."
             className="w-full rounded-lg border border-slate-300 pr-9 pl-3 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
           />

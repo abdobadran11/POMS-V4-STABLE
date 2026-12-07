@@ -151,6 +151,7 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void runSearch(filter)}
+              aria-label="بحث في المحادثات"
               placeholder="بحث في المحادثات (Enter للبحث في الرسائل)"
               className="w-full pr-8 pl-2"
             />

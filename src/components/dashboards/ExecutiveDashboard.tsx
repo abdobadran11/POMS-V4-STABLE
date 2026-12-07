@@ -283,7 +283,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
     employees: card(
       'employees',
       <div className="overflow-x-auto">
-        <table className="w-full text-right text-xs">
+        <table className="w-full text-right text-xs" aria-label="أداء الموظفين">
           <thead className="text-slate-500"><tr><th className="py-1.5">الموظف</th><th>الحالة / آخر نشاط</th><th>مفتوحة</th><th>منجزة</th><th>متأخرة</th><th>ضغط العمل</th><th></th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {data.employees.map((e) => {

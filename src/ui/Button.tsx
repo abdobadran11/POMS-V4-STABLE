@@ -18,7 +18,7 @@ const sizes: Record<ButtonSize, string> = { sm: 'h-8 px-3 text-xs', md: 'h-10 px
 export const buttonClass = (variant: ButtonVariant = 'secondary', size: ButtonSize = 'sm', className?: string) => cn(base, variants[variant], sizes[size], className);
 
 export function Spinner({ className }: { className?: string }) {
-  return <span aria-hidden="true" className={cn('ui-motion inline-block size-4 rounded-full border-2 border-current border-t-transparent', className)} style={{ animation: 'ui-spin .7s linear infinite' }} />;
+  return <span aria-hidden="true" className={cn('ui-spin inline-block size-4 rounded-full border-2 border-current border-t-transparent', className)} />;
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

@@ -14,7 +14,9 @@ if (!BASE || !OUT || !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(BASE))
 fs.mkdirSync(OUT, { recursive: true });
 const creds = fs.readFileSync(path.join(os.homedir(), 'POMS-Dev', 'ui-preview', 'credentials.txt'), 'utf8').trim().split('\n').map((l) => l.split(' / '));
 const [adminU, adminP] = creds[0]; const [empU, empP] = creds[1] ?? [];
-const VPS = { desktop: { width: 1366, height: 768 }, mobile: { width: 390, height: 844 } };
+const ALL_VPS = { desktop: { width: 1366, height: 768 }, tablet: { width: 768, height: 1024 }, mobile: { width: 390, height: 844 } };
+// CAPTURE_VPS=desktop,tablet,mobile picks the sizes (default: desktop and mobile as in the earlier phases); CAPTURE_STATES=1 adds the basic states (loading, empty, keyboard focus, discard confirmation)
+const VPS = Object.fromEntries(Object.entries(ALL_VPS).filter(([k]) => (process.env.CAPTURE_VPS ?? 'desktop,mobile').split(',').includes(k)));
 const THEMES = ['light', 'dark'];
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,8 +54,21 @@ async function extraStates(page, issues, vp, theme) {
   else { await one('x-phone-menu', async () => { await page.getByRole('button', { name: 'فتح القائمة' }).click(); await nap(400); }); await page.keyboard.press('Escape'); }
 }
 
+const STATES = process.env.CAPTURE_STATES === '1';
+async function basicStates(page, vp, theme) {
+  const one = async (name, fn) => { try { await fn(); await nap(500); const file = `${name}__${vp}__${theme}.png`; await page.screenshot({ path: path.join(OUT, file) }); report.screens.push({ name, vp, theme, file, extra: true }); console.log(file); } catch (e) { console.log('skip', name, String(e).slice(0, 80)); } };
+  // loading: the list request is held back so the skeleton is on screen
+  await one('st-loading-requests', async () => { const hold = async (r) => { await nap(2500); await r.continue().catch(() => {}); }; await page.route('**/api/lists/requests*', hold); await page.goto(BASE + '/#requests'); await page.reload({ waitUntil: 'domcontentloaded' }); await nap(900); });
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); await nap(2800);
+  // empty: a search with no result
+  await one('st-empty-citizens', async () => { await page.goto(BASE + '/#citizens'); await page.reload(); await nap(2500); const q = page.locator('main input[type=text], main input[type=search]').first(); await q.fill('zzzz-لا-يوجد-9999'); await nap(1500); });
+  // keyboard focus: the ring on the third Tab stop
+  await one('st-keyboard-focus', async () => { await page.goto(BASE + '/#dashboard'); await page.reload(); await nap(2500); await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); document.body.removeAttribute('tabindex'); }); for (let i = 0; i < 6; i++) await page.keyboard.press('Tab'); });
+  // discard confirmation (only exists from phase 7 polish on)
+  await one('st-discard-confirm', async () => { await page.goto(BASE + '/#archive'); await page.reload(); await nap(2500); await page.getByRole('tab', { name: 'الأرشيف التقليدي' }).click(); await nap(1200); await page.getByRole('button', { name: 'رفع وأرشفة مستند' }).click(); await page.locator('input[placeholder="اسم الوزارة"]').fill('وزارة تجريبية'); await page.keyboard.press('Escape'); await page.getByRole('heading', { name: 'إغلاق دون حفظ؟' }).waitFor({ timeout: 3000 }); });
+}
 async function session(vpName, theme, who) {
-  const ctx = await browser.newContext({ viewport: VPS[vpName], locale: 'ar-EG', deviceScaleFactor: 1, ...(vpName === 'mobile' ? { isMobile: true, hasTouch: true } : {}) });
+  const ctx = await browser.newContext({ viewport: VPS[vpName], locale: 'ar-EG', deviceScaleFactor: 1, ...(vpName !== 'desktop' ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.addInitScript((t) => { try { localStorage.setItem('poms_theme', t); } catch {} }, theme);
   const page = await ctx.newPage(); const issues = { console: [], external: [], failed: [] };
   page.on('console', (m) => { if (m.type() === 'error') issues.console.push(m.text().slice(0, 200)); });
@@ -80,7 +95,7 @@ async function shot(page, issues, name, vp, theme, hash, action) {
 }
 
 for (const vp of Object.keys(VPS)) for (const theme of THEMES) {
-  { const s = await session(vp, theme, 'admin'); for (const [n, h, a] of SCREENS) await shot(s.page, s.issues, n, vp, theme, h, a); if (EXTRA) await extraStates(s.page, s.issues, vp, theme); await s.ctx.close(); }
+  { const s = await session(vp, theme, 'admin'); for (const [n, h, a] of SCREENS) await shot(s.page, s.issues, n, vp, theme, h, a); if (EXTRA) await extraStates(s.page, s.issues, vp, theme); if (STATES) await basicStates(s.page, vp, theme); await s.ctx.close(); }
   if (empU && !ONLY) { const s = await session(vp, theme, 'employee'); await shot(s.page, s.issues, 'dashboard-employee', vp, theme, '#dashboard'); await s.ctx.close(); }
   if (!ONLY) { const s = await session(vp, theme, null); await shot(s.page, s.issues, 'login', vp, theme, '#'); if (EXTRA) { try { await s.page.locator('input[autocomplete=username]').fill('nobody'); await s.page.locator('input[type=password]').fill('wrong-pass-1'); await s.page.locator('input[type=password]').press('Enter'); await nap(1500); const f = `x-login-error__${vp}__${theme}.png`; await s.page.screenshot({ path: path.join(OUT, f) }); report.screens.push({ name: 'x-login-error', vp, theme, file: f, extra: true }); console.log(f); } catch (e) { console.log('extra login state skipped'); } } await s.page.goto(BASE + '/register'); await nap(2500); await shot(s.page, s.issues, 'register-portal', vp, theme, '/register'); await s.ctx.close(); }
 }

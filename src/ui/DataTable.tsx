@@ -134,7 +134,7 @@ export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 
           <caption className="sr-only">{caption} — {nf(totalRows)} سجل، الصفحة {nf(cur)} من {nf(pageCount)}</caption>
           <thead>
             <tr className="border-b border-ui-border bg-ui-surface-2 text-xs font-bold text-ui-muted">
-              {selectable && <th scope="col" className="w-10 px-4 py-3"><input ref={headCheck} type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={pageAll} onChange={togglePage} aria-label="تحديد كل صفوف هذه الصفحة" /></th>}
+              {selectable && <th scope="col" className="w-10 px-4 py-3"><label className="-m-3.5 flex size-11 cursor-pointer items-center justify-center"><input ref={headCheck} type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={pageAll} onChange={togglePage} aria-label="تحديد كل صفوف هذه الصفحة" /></label></th>}
               {columns.map((c) => {
                 const active = sort?.id === (remote ? (c.sortKey ?? c.id) : c.id); const aria = active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : c.sort ? 'none' : undefined;
                 return (
@@ -155,7 +155,7 @@ export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 
               return (
                 <tr key={k} data-row={i} data-testid={rowTestId} onClick={onRowClick ? (e) => { if ((e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return; onRowClick(row); } : undefined} aria-rowindex={first + i + 2} aria-selected={selectable ? on : undefined} tabIndex={i === Math.min(focusRow, visible.length - 1) ? 0 : -1} onFocus={(e) => { if (e.target === e.currentTarget) setFocusRow(i); }}
                   className={cn('ui-focus transition-colors hover:bg-ui-surface-2 focus-visible:bg-ui-surface-2', onRowClick && 'cursor-pointer', on && 'bg-ui-brand-soft', rowClassName?.(row))}>
-                  {selectable && <td className="px-4 py-3"><input type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={on} onChange={() => toggle(k)} aria-label={selectionLabel?.(row) ?? 'تحديد الصف'} /></td>}
+                  {selectable && <td className="px-4 py-3"><label className="-m-3.5 flex size-11 cursor-pointer items-center justify-center"><input type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={on} onChange={() => toggle(k)} aria-label={selectionLabel?.(row) ?? 'تحديد الصف'} /></label></td>}
                   {columns.map((c) => <td key={c.id} className={cn('px-4 py-3', c.className)}>{c.cell(row, first + i)}</td>)}
                 </tr>
               );

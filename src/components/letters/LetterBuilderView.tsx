@@ -251,8 +251,8 @@ export function LetterBuilderView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-ui-text mb-1">ربط بطلب حالي</label>
-                <Select
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-request">ربط بطلب حالي</label>
+                <Select id="lb-request"
                   value={selectedReqId}
                   onChange={(e) => setSelectedReqId(e.target.value)}
                   className="w-full"
@@ -271,8 +271,8 @@ export function LetterBuilderView({
                 )}
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ui-text mb-1">اختيار قالب</label>
-                <Select
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-template">اختيار قالب</label>
+                <Select id="lb-template"
                   value={selectedTemplateId}
                   onChange={(e) => applyTemplate(e.target.value)}
                   className="w-full"
@@ -289,8 +289,8 @@ export function LetterBuilderView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-ui-text mb-1">الرقم المرجعي</label>
-                <Input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-reference">الرقم المرجعي</label>
+                <Input id="lb-reference"
                   type="text"
                   value={referenceNumber}
                   onChange={(e) => setReferenceNumber(e.target.value)}
@@ -298,8 +298,8 @@ export function LetterBuilderView({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ui-text mb-1">عنوان الخطاب</label>
-                <Input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-title">عنوان الخطاب</label>
+                <Input id="lb-title"
                   type="text"
                   value={letterTitle}
                   onChange={(e) => setLetterTitle(e.target.value)}
@@ -310,8 +310,8 @@ export function LetterBuilderView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-ui-text mb-1">اسم المكتب في الترويسة</label>
-                <Input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-office">اسم المكتب في الترويسة</label>
+                <Input id="lb-office"
                   type="text"
                   value={officeTitle}
                   onChange={(e) => setOfficeTitle(e.target.value)}
@@ -319,8 +319,8 @@ export function LetterBuilderView({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ui-text mb-1">صفة / اسم النائب</label>
-                <Input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-deputy">صفة / اسم النائب</label>
+                <Input id="lb-deputy"
                   type="text"
                   value={deputyName}
                   onChange={(e) => setDeputyName(e.target.value)}
@@ -331,7 +331,7 @@ export function LetterBuilderView({
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-ui-text">نص الخطاب (يدعم الحقول الديناميكية)</label>
+                <label className="text-xs font-semibold text-ui-text" htmlFor="lb-body">نص الخطاب (يدعم الحقول الديناميكية)</label>
               </div>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {[
@@ -351,7 +351,7 @@ export function LetterBuilderView({
                   </button>
                 ))}
               </div>
-              <Textarea
+              <Textarea id="lb-body"
                 rows={8}
                 value={bodyTemplate}
                 onChange={(e) => setBodyTemplate(e.target.value)}
@@ -361,8 +361,8 @@ export function LetterBuilderView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-ui-text mb-1">توقيع المسؤول</label>
-                <Input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-signature">توقيع المسؤول</label>
+                <Input id="lb-signature"
                   type="text"
                   value={signatureTitle}
                   onChange={(e) => setSignatureTitle(e.target.value)}
@@ -370,8 +370,8 @@ export function LetterBuilderView({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ui-text mb-1">تذييل الصفحة</label>
-                <Input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-footer">تذييل الصفحة</label>
+                <Input id="lb-footer"
                   type="text"
                   value={footerText}
                   onChange={(e) => setFooterText(e.target.value)}

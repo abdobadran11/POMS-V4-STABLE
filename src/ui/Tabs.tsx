@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from './cn';
 
 export interface TabItem<T extends string> { id: T; label: string; badge?: ReactNode; disabled?: boolean; testId?: string }
@@ -10,6 +10,9 @@ export interface TabItem<T extends string> { id: T; label: string; badge?: React
 export function Tabs<T extends string>({ items, value, onChange, label, idBase, className }: { items: TabItem<T>[]; value: T; onChange: (v: T) => void; label: string; idBase?: string; className?: string }) {
   const auto = useId(); const base = idBase ?? auto; const list = useRef<HTMLDivElement>(null);
   const enabled = items.filter((i) => !i.disabled);
+  // aria-controls is only set when the panel really exists (screens that render their own conditional panels have none to point at)
+  const [panelId, setPanelId] = useState<string | null>(null);
+  useLayoutEffect(() => { const id = `${base}-panel-${value}`; setPanelId(document.getElementById(id) ? id : null); }, [base, value, items.length]);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
     const next = rtl ? 'ArrowLeft' : 'ArrowRight'; const prev = rtl ? 'ArrowRight' : 'ArrowLeft';
@@ -24,7 +27,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, idBase, 
       {items.map((t) => {
         const selected = t.id === value;
         return (
-          <button key={t.id} id={`${base}-tab-${t.id}`} type="button" role="tab" data-testid={t.testId} aria-selected={selected} aria-controls={`${base}-panel-${t.id}`} tabIndex={selected ? 0 : -1} disabled={t.disabled} onClick={() => onChange(t.id)}
+          <button key={t.id} id={`${base}-tab-${t.id}`} type="button" role="tab" data-testid={t.testId} aria-selected={selected} aria-controls={selected ? panelId ?? undefined : undefined} tabIndex={selected ? 0 : -1} disabled={t.disabled} onClick={() => onChange(t.id)}
             className={cn('ui-focus ui-motion -mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50', selected ? 'border-ui-brand text-ui-link' : 'border-transparent text-ui-muted hover:text-ui-text')}>
             {t.label}{t.badge}
           </button>

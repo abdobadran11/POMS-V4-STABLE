@@ -98,6 +98,88 @@ try {
   await page.keyboard.press('Escape');
   check('Esc or the close button dismisses the follow-up dialog', await until(async () => { if ((await modalCount()) === 0) return true; await page.getByRole('button', { name: 'إلغاء' }).first().click().catch(() => undefined); return (await modalCount()) === 0; }, 8000));
 
+  // ---- dialog safety (phase 7 polish): typed work is never lost silently, nothing stale carries over, and a running save cannot be closed under the user
+  const dlgs = () => page.locator('dialog[open]').count();
+  const archivePosts = []; page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/archive(\/legacy)?$/.test(new URL(r.url()).pathname)) archivePosts.push(new URL(r.url()).pathname); });
+  const openUpload = async () => { await page.getByRole('button', { name: 'رفع وأرشفة مستند' }).click(); await page.locator('input[placeholder="اسم الوزارة"]').waitFor({ timeout: 10000 }); };
+  const safeName = `آمن-${SFX}.pdf`;
+  await openUpload(); await page.keyboard.press('Escape');
+  check('upload dialog, nothing typed: Esc closes it at once (no needless confirmation)', await until(async () => (await dlgs()) === 0, 5000));
+  await openUpload(); await page.getByRole('button', { name: 'إلغاء' }).first().click();
+  check('upload dialog, nothing typed: «إلغاء» closes it at once', await until(async () => (await dlgs()) === 0, 5000));
+  await openUpload();
+  await page.locator('input[placeholder="اسم الوزارة"]').fill(`وزارة مؤقتة ${SFX}`); await page.locator('input[placeholder="REQ-2026-00001"]').fill(`TMP-${SFX}`);
+  await page.locator('dialog[open] input[type=file]').first().setInputFiles({ name: safeName, mimeType: 'application/pdf', buffer: pdf(`S${SFX}`) });
+  await page.getByText(`تم اختيار: ${safeName}`).waitFor({ timeout: 8000 });
+  await page.keyboard.press('Escape');
+  check('upload dialog with typed data: Esc asks «إغلاق دون حفظ؟» instead of closing', await until(async () => (await dlgs()) === 2 && (await page.getByRole('heading', { name: 'إغلاق دون حفظ؟' }).count()) === 1, 5000));
+  check('…the upload form is still open underneath with every value intact', (await page.locator('input[placeholder="اسم الوزارة"]').inputValue()) === `وزارة مؤقتة ${SFX}` && (await page.getByText(`تم اختيار: ${safeName}`).count()) === 1);
+  check('…the confirmation starts on the safe choice «متابعة التعبئة»', await page.evaluate(() => document.activeElement?.textContent?.trim() === 'متابعة التعبئة'));
+  await page.getByRole('button', { name: 'متابعة التعبئة' }).click();
+  check('«متابعة التعبئة» returns to the form with the typed data and the chosen file', await until(async () => (await dlgs()) === 1 && (await page.locator('input[placeholder="REQ-2026-00001"]').inputValue()) === `TMP-${SFX}` && (await page.getByText(`تم اختيار: ${safeName}`).count()) === 1, 5000));
+  check('…and focus is back inside the form (not lost to the page)', await page.evaluate(() => !!document.activeElement?.closest('dialog[open]')));
+  await page.mouse.click(4, 4);
+  check('clicking the dim backdrop with typed data also asks (no silent loss)', await until(async () => (await dlgs()) === 2, 5000));
+  await page.keyboard.press('Escape');
+  check('Esc on the confirmation closes only the confirmation; the form and its data stay', await until(async () => (await dlgs()) === 1 && (await page.locator('input[placeholder="اسم الوزارة"]').inputValue()) === `وزارة مؤقتة ${SFX}`, 5000));
+  await page.getByRole('button', { name: 'إلغاء' }).first().click(); await page.getByRole('heading', { name: 'إغلاق دون حفظ؟' }).waitFor({ timeout: 5000 });
+  await page.getByRole('button', { name: 'إغلاق وتجاهل' }).click();
+  check('«إغلاق وتجاهل» closes both dialogs', await until(async () => (await dlgs()) === 0, 5000));
+  check('…and nothing was sent to the server while discarding', archivePosts.length === 0, archivePosts);
+  await openUpload();
+  check('re-opening starts from an EMPTY form: no ministry, request number or file carried over from the discarded attempt', (await page.locator('input[placeholder="اسم الوزارة"]').inputValue()) === '' && (await page.locator('input[placeholder="REQ-2026-00001"]').inputValue()) === '' && (await page.getByText(/تم اختيار:/).count()) === 0 && await page.getByRole('button', { name: 'حفظ في الأرشيف' }).isDisabled());
+  await page.keyboard.press('Escape'); await until(async () => (await dlgs()) === 0, 5000);
+  // a save that is running cannot be closed under the user; after it finishes the dialog closes and the next opening is empty again
+  const slow = async (route) => { if (route.request().method() === 'POST') await sleep(2500); await route.continue(); };
+  await page.route('**/api/archive', slow);
+  await openUpload(); await page.locator('input[placeholder="اسم الوزارة"]').fill(ministry.name); await page.locator('input[placeholder="REQ-2026-00001"]').fill(`REQ-SAFE-${SFX}`);
+  await page.locator('dialog[open] input[type=file]').first().setInputFiles({ name: safeName, mimeType: 'application/pdf', buffer: pdf(`S2${SFX}`) }); await page.getByText(`تم اختيار: ${safeName}`).waitFor({ timeout: 8000 });
+  await page.getByRole('button', { name: 'حفظ في الأرشيف' }).click(); await page.getByRole('button', { name: /جارٍ الحفظ محلياً/ }).waitFor({ timeout: 5000 });
+  await page.keyboard.press('Escape'); await sleep(300);
+  check('while the document is being saved, Esc does not close the dialog (the result can not be missed)', (await dlgs()) === 1);
+  check('…and «إلغاء» is disabled meanwhile', await page.getByRole('button', { name: 'إلغاء' }).first().isDisabled());
+  check('…then the save finishes, the dialog closes and the server holds the document', await until(async () => (await dlgs()) === 0 && (await docsApi(`REQ-SAFE-${SFX}`)).items?.length >= 1, 30000));
+  await page.unroute('**/api/archive', slow);
+  await openUpload(); check('after a successful save the next opening is empty as well', (await page.locator('input[placeholder="REQ-2026-00001"]').inputValue()) === '' && (await page.locator('input[placeholder="اسم الوزارة"]').inputValue()) === '');
+  await page.keyboard.press('Escape'); await until(async () => (await dlgs()) === 0, 5000);
+
+  // legacy import: staged files are not dropped silently; the running batch cannot be closed
+  const openLegacy = async () => { await page.getByRole('button', { name: 'رفع ملفات ومجلدات قديمة' }).click(); await page.getByRole('heading', { name: 'رفع ملفات ومجلدات الأرشيف القديم' }).waitFor({ timeout: 10000 }); };
+  const stage = (n) => page.locator('input[type=file][accept*=".doc"]').last().setInputFiles({ name: n, mimeType: 'application/pdf', buffer: pdf(n) });
+  await openLegacy(); await page.keyboard.press('Escape');
+  check('legacy dialog, nothing staged: Esc closes it at once', await until(async () => (await dlgs()) === 0, 5000));
+  await openLegacy(); await stage(`مؤقت-${SFX}.pdf`); await page.getByText('جاهز للرفع: 1 ملف').waitFor({ timeout: 8000 });
+  await page.getByRole('button', { name: 'إلغاء' }).first().click();
+  check('legacy dialog with staged files: «إلغاء» asks «إغلاق دون رفع؟»', await until(async () => (await dlgs()) === 2 && (await page.getByRole('heading', { name: 'إغلاق دون رفع؟' }).count()) === 1, 5000));
+  await page.getByRole('button', { name: 'متابعة التعبئة' }).click();
+  check('…«متابعة التعبئة» keeps the staged list', await until(async () => (await dlgs()) === 1 && (await page.getByText('جاهز للرفع: 1 ملف').count()) === 1, 5000));
+  await page.keyboard.press('Escape'); await page.getByRole('heading', { name: 'إغلاق دون رفع؟' }).waitFor({ timeout: 5000 }); await page.getByRole('button', { name: 'إغلاق وتجاهل' }).click();
+  check('…«إغلاق وتجاهل» closes both and sends nothing', await until(async () => (await dlgs()) === 0, 5000) && archivePosts.length === 1 /* only the slow save above */, archivePosts);
+  await openLegacy(); check('re-opening the legacy dialog starts with nothing staged and the start button disabled', (await page.getByText(/جاهز للرفع/).count()) === 0 && await page.getByRole('button', { name: /بدء رفع وأرشفة/ }).isDisabled());
+  const slowLegacy = async (route) => { if (route.request().method() === 'POST') await sleep(2500); await route.continue(); };
+  await page.route('**/api/archive/legacy', slowLegacy);
+  await stage(`دفعة-آمنة-${SFX}.pdf`); await page.getByText('جاهز للرفع: 1 ملف').waitFor({ timeout: 8000 });
+  await page.getByRole('button', { name: /بدء رفع وأرشفة \(1\) ملف/ }).click(); await page.getByRole('button', { name: /جارٍ رفع الملفات/ }).waitFor({ timeout: 5000 });
+  await page.keyboard.press('Escape'); await sleep(300);
+  check('while the legacy batch uploads, Esc does not close the dialog', (await dlgs()) === 1);
+  check('…and the batch finishes, the dialog closes and the file is archived', await until(async () => (await dlgs()) === 0 && (await docsApi(`دفعة-آمنة-${SFX}`)).items?.length >= 1, 40000));
+  await page.unroute('**/api/archive/legacy', slowLegacy);
+
+  // ministry follow-up: the typed official reply is protected the same way
+  await page.getByRole('button', { name: /طلبات الوزارات \(/ }).click();
+  const frow = page.locator('tr', { hasText: ministry.name }).first(); await frow.waitFor({ timeout: 20000 });
+  await frow.getByRole('button', { name: /متابعة الوزارة/ }).click(); await page.getByRole('heading', { name: 'متابعة الوزارة' }).waitFor({ timeout: 10000 });
+  await page.getByPlaceholder('اكتب نص الرد الرسمي الوارد من الوزارة...').fill(`مسودة ${SFX}`); await page.keyboard.press('Escape');
+  check('follow-up dialog with an unsaved official reply: Esc asks before discarding', await until(async () => (await dlgs()) === 2 && (await page.getByRole('heading', { name: 'إغلاق دون حفظ؟' }).count()) === 1, 5000));
+  await page.getByRole('button', { name: 'متابعة التعبئة' }).click();
+  check('…«متابعة التعبئة» keeps the typed reply', (await page.getByPlaceholder('اكتب نص الرد الرسمي الوارد من الوزارة...').inputValue()) === `مسودة ${SFX}`);
+  await page.getByRole('button', { name: 'إلغاء' }).first().click(); await page.getByRole('button', { name: 'إغلاق وتجاهل' }).click(); await until(async () => (await dlgs()) === 0, 5000);
+  const linksNow = (await api('GET', `/api/lists/ministry-links?q=${encodeURIComponent(request.requestNumber ?? '')}&pageSize=20`, undefined, token)).data.items ?? [];
+  check('…discarding did not change the stored reply', linksNow.find((l) => l.ministryId === ministry.id)?.officialResponse === `رد رسمي ${SFX}`);
+  await frow.getByRole('button', { name: /متابعة الوزارة/ }).click(); await page.getByRole('heading', { name: 'متابعة الوزارة' }).waitFor({ timeout: 10000 });
+  check('re-opening shows the stored reply, not the discarded draft', (await page.getByPlaceholder('اكتب نص الرد الرسمي الوارد من الوزارة...').inputValue()) === `رد رسمي ${SFX}`);
+  await page.keyboard.press('Escape'); check('an untouched follow-up closes at once with Esc', await until(async () => (await dlgs()) === 0, 5000));
+
   check('no JavaScript errors during the whole Chrome session', errors.length === 0 && consoleErrors.length === 0, [...errors, ...consoleErrors].slice(0, 3));
   check('works offline: not a single external request was attempted', external.length === 0, external.slice(0, 4));
 } catch (e) { check('chrome script ran without exceptions', false, String(e.stack ?? e)); await shot('pw-classic-failure.png').catch(() => undefined); } finally { await browser.close(); }

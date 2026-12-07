@@ -401,6 +401,7 @@ export function MinistriesView({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="بحث في الوزارات والجهات"
             placeholder="بحث باسم الوزارة أو الكود أو القطاع أو الإدارة..."
             className="w-full rounded-ui-sm border border-ui-border-strong pr-9 pl-3 py-2 text-xs focus:border-ui-brand focus:outline-none"
           />

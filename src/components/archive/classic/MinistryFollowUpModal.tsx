@@ -3,10 +3,11 @@ import { Trash2 } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import { apiRequest } from '../../../lib/api';
 import { MinistryDispatchStatus, MinistryRequestLink, RequestRecord } from '../../../types/poms';
-import { Button, Field, IconButton, Modal, Select, Textarea } from '../../../ui';
+import { Button, ConfirmDialog, Field, IconButton, Modal, Select, Textarea } from '../../../ui';
 import { formatBytesLabel, readArchiveFileAsDataUrl } from '../../../utils/formatters';
 import { EntityWhatsAppButton } from '../../whatsapp/MinistryWhatsAppButton';
 import { DISPATCH_STATUS_LABELS, type FollowUp } from './shared';
+import { useDiscardGuard } from './useDiscardGuard';
 
 type ReplyFile = { fileName: string; dataUrl: string; fileSize: number };
 
@@ -18,6 +19,8 @@ export function MinistryFollowUpModal({ link, onClose, onRefresh }: { link: Foll
   const [ministryActionNote, setMinistryActionNote] = useState(link.actionNote || '');
   const [ministryReplyFiles, setMinistryReplyFiles] = useState<ReplyFile[]>([]);
   const [savingMinistryUpdate, setSavingMinistryUpdate] = useState(false);
+  // the official reply typed here is lost on close: changed status/reply/note or staged attachments make closing ask first; refused while saving
+  const guard = useDiscardGuard(ministryDispatchStatus !== link.dispatchStatus || ministryOfficialResponse !== (link.officialResponse || '') || ministryActionNote !== (link.actionNote || '') || ministryReplyFiles.length > 0, savingMinistryUpdate, onClose);
   // the request behind the open follow-up (the WhatsApp message uses its details)
   const [followRequest, setFollowRequest] = useState<RequestRecord | null>(null);
   useEffect(() => {
@@ -85,10 +88,11 @@ export function MinistryFollowUpModal({ link, onClose, onRefresh }: { link: Foll
   };
 
   return (
-    <Modal open onClose={savingMinistryUpdate ? () => undefined : onClose} dismissOnBackdrop={!savingMinistryUpdate} title="متابعة الوزارة" description="تحديث مستقل لهذه الوزارة دون تعديل الطلب الأصلي أو الوزارات الأخرى"
+    <>
+    <Modal open onClose={guard.requestClose} dismissOnBackdrop={!savingMinistryUpdate} title="متابعة الوزارة" description="تحديث مستقل لهذه الوزارة دون تعديل الطلب الأصلي أو الوزارات الأخرى"
       className="w-[min(100%-2rem,42rem)]" testId="classic-followup-dialog"
       footer={<>
-        <Button variant="secondary" disabled={savingMinistryUpdate} onClick={onClose}>إلغاء</Button>
+        <Button variant="secondary" disabled={savingMinistryUpdate} onClick={guard.requestClose}>إلغاء</Button>
         <Button disabled={savingMinistryUpdate} onClick={() => void saveMinistryFollowUp()}>{savingMinistryUpdate ? 'جارٍ الحفظ...' : 'حفظ متابعة الوزارة'}</Button>
       </>}>
       <div className="space-y-5">
@@ -134,5 +138,7 @@ export function MinistryFollowUpModal({ link, onClose, onRefresh }: { link: Foll
         )}
       </div>
     </Modal>
+    <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={guard.discard} danger title="إغلاق دون حفظ؟" message="لم تُحفظ تعديلاتك على متابعة هذه الوزارة بعد. إن أغلقتَ النافذة الآن فسيضيع الرد الرسمي والملاحظات والمرفقات التي جهّزتَها." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
+    </>
   );
 }

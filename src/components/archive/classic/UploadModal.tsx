@@ -4,9 +4,10 @@ import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
 import { apiRequest } from '../../../lib/api';
 import { ArchiveDocument, Ministry, REQUEST_TYPES, RequestRecord } from '../../../types/poms';
-import { Button, Combobox, Field, Input, Modal, Select } from '../../../ui';
+import { Button, Combobox, ConfirmDialog, Field, Input, Modal, Select } from '../../../ui';
 import { readArchiveFileAsDataUrl } from '../../../utils/formatters';
 import { syncArchiveFileToPCFolder } from '../../../utils/localFolderSync';
+import { useDiscardGuard } from './useDiscardGuard';
 
 type PickedFile = { fileName: string; fileFormat: 'pdf' | 'docx' | 'image' | 'video'; mimeType: string; fileSize: number; dataUrl: string };
 
@@ -22,6 +23,8 @@ export function UploadModal({ ministries, canUpload, onClose, onRefresh }: { min
   const [notes, setNotes] = useState('');
   const [fileObj, setFileObj] = useState<PickedFile | null>(null);
   const [uploading, setUploading] = useState(false);
+  // nothing is saved until «حفظ»: a picked file or typed values make closing ask first
+  const guard = useDiscardGuard(!!fileObj || [ministryName, requestNumber, citizenName, notes].some((v) => v.trim() !== ''), uploading, onClose);
 
   const handleSelectRequest = async (reqId: string) => {
     if (!reqId) return;
@@ -78,9 +81,10 @@ export function UploadModal({ ministries, canUpload, onClose, onRefresh }: { min
   };
 
   return (
-    <Modal open onClose={onClose} title="رفع مستند للأرشيف المحلي المنظم" className="w-[min(100%-2rem,34rem)]" testId="classic-upload-dialog"
+    <>
+    <Modal open onClose={guard.requestClose} dismissOnBackdrop={!uploading} title="رفع مستند للأرشيف المحلي المنظم" className="w-[min(100%-2rem,34rem)]" testId="classic-upload-dialog"
       footer={<>
-        <Button variant="secondary" onClick={onClose}>إلغاء</Button>
+        <Button variant="secondary" disabled={uploading} onClick={guard.requestClose}>إلغاء</Button>
         <Button type="submit" form="classic-upload-form" disabled={uploading || !fileObj}>{uploading ? 'جارٍ الحفظ محلياً...' : 'حفظ في الأرشيف'}</Button>
       </>}>
       <form id="classic-upload-form" onSubmit={handleUploadSubmit} className="space-y-4">
@@ -124,5 +128,7 @@ export function UploadModal({ ministries, canUpload, onClose, onRefresh }: { min
         </div>
       </form>
     </Modal>
+    <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={guard.discard} danger title="إغلاق دون حفظ؟" message="لم يُحفظ هذا المستند في الأرشيف بعد. إن أغلقتَ النافذة الآن فسيضيع الملف المختار وما كتبتَه." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
+    </>
   );
 }

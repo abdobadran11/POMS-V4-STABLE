@@ -620,6 +620,7 @@ export function ArchiveView({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="بحث في مستندات الأرشيف"
                   placeholder="بحث باسم الملف، رقم الطلب، الوزارة، المجلد..."
                   className="w-full pr-9 pl-3"
                 />

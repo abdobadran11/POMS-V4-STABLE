@@ -3,9 +3,10 @@ import { AlertCircle, CheckCircle2, FolderUp, Trash2, Upload } from 'lucide-reac
 import { useToast } from '../../../context/ToastContext';
 import { apiRequest } from '../../../lib/api';
 import { ArchiveDocument, Ministry, REQUEST_TYPES } from '../../../types/poms';
-import { Button, Field, IconButton, Input, Modal, Select } from '../../../ui';
+import { Button, ConfirmDialog, Field, IconButton, Input, Modal, Select } from '../../../ui';
 import { formatBytesLabel, readArchiveFileAsDataUrl } from '../../../utils/formatters';
 import { syncLegacyArchiveFileToPCFolder } from '../../../utils/localFolderSync';
+import { useDiscardGuard } from './useDiscardGuard';
 
 interface StagedLegacyFile {
   id: string;
@@ -28,6 +29,8 @@ export function LegacyImportModal({ ministries, canUpload, onClose, onRefresh }:
   const [stagedLegacyFiles, setStagedLegacyFiles] = useState<StagedLegacyFile[]>([]);
   const [skippedLegacyReasons, setSkippedLegacyReasons] = useState<string[]>([]);
   const [legacyUploading, setLegacyUploading] = useState(false);
+  // staged files or typed values are lost on close: ask first; refused while the batch is uploading
+  const guard = useDiscardGuard(stagedLegacyFiles.length > 0 || [legacyMinistryName, legacyNotes].some((v) => v.trim() !== ''), legacyUploading, onClose);
   const [legacyProgress, setLegacyProgress] = useState<{ done: number; total: number; currentName: string }>({ done: 0, total: 0, currentName: '' });
 
   useEffect(() => {
@@ -135,10 +138,11 @@ export function LegacyImportModal({ ministries, canUpload, onClose, onRefresh }:
 
   const pct = legacyProgress.total > 0 ? Math.round((legacyProgress.done / legacyProgress.total) * 100) : 0;
   return (
-    <Modal open onClose={legacyUploading ? () => undefined : onClose} dismissOnBackdrop={!legacyUploading} title="رفع ملفات ومجلدات الأرشيف القديم"
+    <>
+    <Modal open onClose={guard.requestClose} dismissOnBackdrop={!legacyUploading} title="رفع ملفات ومجلدات الأرشيف القديم"
       description="ارفع مجلدات كاملة بكل مجلداتها الفرعية أو مجموعة ملفات قديمة دفعة واحدة مع الحفاظ على ترتيبها" className="w-[min(100%-2rem,42rem)]" testId="classic-legacy-dialog"
       footer={<>
-        <Button variant="secondary" disabled={legacyUploading} onClick={onClose}>إلغاء</Button>
+        <Button variant="secondary" disabled={legacyUploading} onClick={guard.requestClose}>إلغاء</Button>
         <Button type="submit" form="classic-legacy-form" disabled={legacyUploading || stagedLegacyFiles.length === 0}>
           {legacyUploading ? `جارٍ رفع الملفات (${legacyProgress.done}/${legacyProgress.total})...` : `بدء رفع وأرشفة (${stagedLegacyFiles.length}) ملف`}
         </Button>
@@ -237,5 +241,7 @@ export function LegacyImportModal({ ministries, canUpload, onClose, onRefresh }:
         )}
       </form>
     </Modal>
+    <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={guard.discard} danger title="إغلاق دون رفع؟" message="لم تُرفع الملفات المجهَّزة بعد. إن أغلقتَ النافذة الآن فستضيع قائمة الملفات وما كتبتَه." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
+    </>
   );
 }

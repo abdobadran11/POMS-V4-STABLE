@@ -6,7 +6,7 @@ import { cn } from './cn';
  * Esc closes it and returns focus to the trigger; a click outside closes it; Tab out of the panel closes it; arrows move between items.
  * `trigger` receives the props to spread on the button; `children` is a render function so items can close the menu after acting.
  */
-export function Menu({ label, trigger, children, align = 'end', className }: { label: string; trigger: (p: { 'aria-haspopup': 'menu'; 'aria-expanded': boolean; 'aria-controls': string; onClick: () => void }) => ReactNode; children: (close: () => void) => ReactNode; align?: 'start' | 'end'; className?: string }) {
+export function Menu({ label, trigger, children, align = 'end', className }: { label: string; trigger: (p: { 'aria-haspopup': 'menu'; 'aria-expanded': boolean; 'aria-controls'?: string; onClick: () => void }) => ReactNode; children: (close: () => void) => ReactNode; align?: 'start' | 'end'; className?: string }) {
   const [open, setOpen] = useState(false); const id = useId(); const root = useRef<HTMLDivElement>(null); const panel = useRef<HTMLDivElement>(null);
   const close = (focusTrigger = true) => { setOpen(false); if (focusTrigger) root.current?.querySelector<HTMLElement>('[aria-haspopup]')?.focus(); };
   useEffect(() => {
@@ -25,7 +25,7 @@ export function Menu({ label, trigger, children, align = 'end', className }: { l
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div ref={root} className={cn('relative', className)}>
-      {trigger({ 'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-controls': id, onClick: () => setOpen((v) => !v) })}
+      {trigger({ 'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-controls': open ? id : undefined, onClick: () => setOpen((v) => !v) })}
       {open && (
         <div ref={panel} id={id} role="menu" aria-label={label} className={cn('ui-motion absolute top-full z-50 mt-2 min-w-60 rounded-ui-md border border-ui-border bg-ui-raised p-1.5 text-ui-text shadow-ui-2', align === 'end' ? 'end-0' : 'start-0')} style={{ animation: 'ui-pop var(--ui-dur) var(--ui-ease)' }}>
           {children(() => close())}

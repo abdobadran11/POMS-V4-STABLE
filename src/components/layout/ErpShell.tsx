@@ -231,7 +231,7 @@ export function ErpShell({
             </button>
             <ChatTopbarButton />
             <button type="button" onClick={() => setNotifOpen(true)} aria-label="إشعارات العمل" aria-haspopup="dialog" title="إشعارات العمل والتكليفات"
-              className="ui-focus ui-motion relative inline-flex size-9 items-center justify-center rounded-ui-sm border border-ui-border-strong bg-ui-surface text-ui-link hover:bg-ui-surface-2">
+              className="ui-focus ui-motion relative inline-flex size-9 shrink-0 pointer-coarse:size-11 items-center justify-center rounded-ui-sm border border-ui-border-strong bg-ui-surface text-ui-link hover:bg-ui-surface-2">
               <Bell className="size-4" aria-hidden="true" />
               {unreadCount > 0 && (
                 <span className="font-mono-num absolute -end-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ui-danger px-1 text-[10px] font-bold text-ui-surface" aria-label={`${unreadCount} إشعار غير مقروء`}>

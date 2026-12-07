@@ -131,8 +131,23 @@
 @keyframes ui-slide-in-start { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ui-spin { to { transform: rotate(360deg); } }
+.ui-spin { animation: ui-spin .7s linear infinite; }
+/* People who ask for less motion get none anywhere in the app (Tailwind utilities, the legacy c3 and gs screens and the kit alike); only spinners keep turning because they are the "busy" signal. */
 @media (prefers-reduced-motion: reduce) {
-  .ui-motion { animation: none !important; transition: none !important; }
+  html { scroll-behavior: auto !important; }
+  *:where(:not(.ui-spin, .animate-spin, .gs-spin)), *:where(:not(.ui-spin, .animate-spin, .gs-spin))::before, *:where(:not(.ui-spin, .animate-spin, .gs-spin))::after { animation: none !important; transition: none !important; }
+}
+
+/* Touch screens (coarse primary pointer): every control is at least 44×44 CSS px (WCAG 2.5.5 / Apple HIG). Mouse users are unaffected. Opt out with .ui-compact only where a smaller target is a deliberate trade-off (documented in docs/ui/27). */
+@media (pointer: coarse) {
+  :where(button, summary, select, [role=button], [role=tab], [role=menuitem], input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=file], [type=color])):not(.ui-compact) { min-block-size: 44px; }
+  /* width: only icon-only buttons need it — a blanket min-width would let text buttons shrink below their content inside flex rows (the tab bars squashed their labels) */
+  :where(button[aria-label]):is(:has(> svg):not(:has(> :not(svg))), :not(:has(> *))):not(.ui-compact) { min-inline-size: 44px; flex-shrink: 0; } /* svg-only, or a bare glyph such as «×» */
+  :where(input[type=checkbox], input[type=radio]):not(.ui-compact) { inline-size: 24px; block-size: 24px; }
+  /* links drawn as buttons, and the label around a checkbox/radio (its whole row is the target) */
+  a[href][class*="inline-flex"]:not(.ui-compact) { min-block-size: 44px; align-items: center; justify-content: center; }
+  label:has(> input[type=checkbox], > input[type=radio]):not(.ui-compact) { min-block-size: 44px; align-items: center; }
+  label:has(> input[type=checkbox], > input[type=radio]):not([class*="flex"], [class*="grid"], .ui-compact) { display: inline-flex; gap: 0.5rem; }
 }
 
 /* A visible focus ring for everything inside the new components; keyboard users only (focus-visible). */

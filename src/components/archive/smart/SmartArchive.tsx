@@ -244,7 +244,7 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
         {treeOpen && <div className="fixed inset-0 z-[55] bg-black/40 md:hidden" onClick={() => setTreeOpen(false)} />}
 
         {/* content */}
-        <main className="rounded-ui-md border border-ui-border bg-ui-surface flex-1 min-w-0 flex flex-col min-h-0" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={dropFiles}
+        <section aria-label="محتويات المجلد" className="rounded-ui-md border border-ui-border bg-ui-surface flex-1 min-w-0 flex flex-col min-h-0" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={dropFiles}
           onClick={() => setSel(new Set())} onContextMenu={(e) => { if (view === 'folder') onCtx(e, null); }} onTouchStart={touchStart(null)} onTouchEnd={touchEnd}>
           <div className="px-3 py-2 flex flex-wrap items-center gap-1 text-[13px] border-b print:hidden" style={{ borderColor: 'var(--ui-border)' }} aria-label="مسار التنقل">
             {title ? <b>{title}</b> : crumbs.map((c, i) => (
@@ -283,7 +283,7 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
             {view !== 'search' && data?.hasMore && <Button variant="secondary" size="sm" data-testid="dms-more" disabled={busy} onClick={() => void loadMore()}>عرض المزيد ({data.documents.length} من {data.totals.files})</Button>}
             {view !== 'search' && <span>{fmtBytes(data?.totals.size ?? 0)}</span>}{clip && <span>الحافظة: {clip.docs.length + clip.folders.length} ({clip.mode === 'cut' ? 'قص' : 'نسخ'})</span>}
           </div>
-        </main>
+        </section>
         {previewId && <PreviewPane id={previewId} onClose={() => setPreviewId(null)} onChanged={refresh} onGoFolder={(id) => { setPreviewId(null); go(id); }} />}
       </div>
 

@@ -473,6 +473,7 @@ export function SettingsView({
                 type="text"
                 value={backupNotes}
                 onChange={(e) => setBackupNotes(e.target.value)}
+                aria-label="ملاحظة للنسخة الاحتياطية"
                 placeholder="ملاحظة للنسخة (اختياري)"
                 className="rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
               />
@@ -489,7 +490,7 @@ export function SettingsView({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
+            <table className="w-full text-right border-collapse" aria-label="النسخ الاحتياطية">
               <thead>
                 <tr className="bg-ui-surface-2 border-b border-ui-border text-xs font-bold text-ui-muted">
                   <th className="py-2.5 px-3">اسم الملف</th>
