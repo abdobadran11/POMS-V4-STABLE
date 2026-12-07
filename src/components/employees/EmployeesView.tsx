@@ -34,6 +34,7 @@ import {
   UserSession,
 } from '../../types/poms';
 import { StatusTag } from '../common/StatusTag';
+import { Button, ConfirmDialog, DataTable, Field, Input, Modal, PasswordInput, Tabs, useDirty, useDiscardGuard, useFieldErrors, type Column } from '../../ui';
 import { DateInputDMY } from '../common/DateInputDMY';
 import { SendTaskModal } from '../common/SendTaskModal';
 import {
@@ -48,9 +49,8 @@ import { exportTableToArabicPdf } from '../../utils/pdfExport';
 interface EmployeesViewProps {
   employees: Employee[];
   secretariats: Secretariat[];
-  requests: RequestRecord[];
-  requestHistory: RequestHistory[];
-  printedDocs: PrintedDocument[];
+  /** bumped by the app after every change: the performance figures refetch */
+  dataVersion: number;
   openCreateInitially?: boolean;
   onConsumeOpenCreate?: () => void;
   onRefresh: () => Promise<void>;
@@ -59,9 +59,7 @@ interface EmployeesViewProps {
 export function EmployeesView({
   employees,
   secretariats,
-  requests,
-  requestHistory,
-  printedDocs,
+  dataVersion,
   openCreateInitially,
   onConsumeOpenCreate,
   onRefresh,
@@ -95,6 +93,9 @@ export function EmployeesView({
   const [permissions, setPermissions] = useState<string[]>(ROLE_DEFAULT_PERMISSIONS.employee);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  // typed work is protected: Esc, the backdrop and «إلغاء» ask before discarding a changed form (nothing is saved until the form is submitted)
+  const guard = useDiscardGuard(useDirty(showModal, [username, password, fullName, email, phone, nationalId, jobTitle, department, secretariatId, role, permissions, notes]), saving, () => setShowModal(false));
+  const { errors, setErrors, clear, reset: resetErrors, focusFirst } = useFieldErrors();
 
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -152,55 +153,32 @@ export function EmployeesView({
     return Array.from(map.entries());
   }, []);
 
-  const performanceRows = useMemo(() => {
-    return employees.map((emp) => {
-      const assigned = requests.filter((r) => {
-        if (r.assignedToUid !== emp.uid && r.createdByUid !== emp.uid) return false;
-        if (dateFrom && r.submissionDate < dateFrom) return false;
-        if (dateTo && r.submissionDate > dateTo) return false;
-        return true;
-      });
-      const completed = assigned.filter((r) => r.status === 'مكتمل');
-      const pending = assigned.filter((r) => !['مكتمل', 'مرفوض'].includes(r.status));
-      const overdue = pending.filter((r) => daysBetween(r.submissionDate) > 7);
-
-      const completionDays = completed
-        .filter((r) => r.completionDate && r.submissionDate)
-        .map((r) => Math.max(0, daysBetween(r.submissionDate, new Date(r.completionDate!))));
-      const avgDays =
-        completionDays.length > 0
-          ? (completionDays.reduce((a, b) => a + b, 0) / completionDays.length).toFixed(1)
-          : '—';
-
-      const followups = requestHistory.filter((h) => h.actorUid === emp.uid).length;
-      const prints = printedDocs.filter((p) => p.printedByUid === emp.uid).length;
-      const completionRate =
-        assigned.length > 0 ? Math.round((completed.length / assigned.length) * 100) : 0;
-
-      return {
-        emp,
-        received: assigned.length,
-        completed: completed.length,
-        pending: pending.length,
-        overdue: overdue.length,
-        avgDays,
-        completionRate,
-        followups,
-        prints,
-      };
-    });
-  }, [employees, requests, requestHistory, printedDocs, dateFrom, dateTo]);
+  // Per-employee figures come from the database (requests assigned to / created by the employee in the date range, follow-ups, prints), only while the tab is open.
+  type PerfServer = { uid: string; received: number; completed: number; pending: number; overdue: number; avgDays: number | null; followups: number; prints: number };
+  const [perf, setPerf] = useState<Map<string, PerfServer>>(new Map());
+  useEffect(() => {
+    if (tab !== 'performance' || !canManage) return;
+    let on = true; const qs = new URLSearchParams(); if (dateFrom) qs.set('from', dateFrom); if (dateTo) qs.set('to', dateTo);
+    apiRequest<{ rows: PerfServer[] }>(`/api/lists/employees/performance?${qs}`).then((r) => { if (on) setPerf(new Map(r.rows.map((x) => [x.uid, x]))); }).catch(() => { if (on) setPerf(new Map()); });
+    return () => { on = false; };
+  }, [tab, canManage, dateFrom, dateTo, dataVersion]);
+  const performanceRows = useMemo(() => employees.map((emp) => {
+    const x = perf.get(emp.uid);
+    const received = x?.received ?? 0; const completed = x?.completed ?? 0;
+    return { emp, received, completed, pending: x?.pending ?? 0, overdue: x?.overdue ?? 0, avgDays: x?.avgDays != null ? x.avgDays.toFixed(1) : '—', completionRate: received > 0 ? Math.round((completed / received) * 100) : 0, followups: x?.followups ?? 0, prints: x?.prints ?? 0 };
+  }), [employees, perf]);
 
   if (!canManage) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-        <p className="text-sm font-bold text-slate-900">صلاحية مقصورة على مدير النظام والإدارة المخوّلة</p>
-        <p className="text-xs text-slate-500 mt-1">لا تملك صلاحية إدارة حسابات الموظفين.</p>
+      <div className="bg-ui-surface border border-ui-border rounded-ui-md p-12 text-center">
+        <p className="text-sm font-bold text-ui-text">صلاحية مقصورة على مدير النظام والإدارة المخوّلة</p>
+        <p className="text-xs text-ui-muted mt-1">لا تملك صلاحية إدارة حسابات الموظفين.</p>
       </div>
     );
   }
 
   const openCreateModal = () => {
+    resetErrors();
     setEditingEmp(null);
     setUsername('');
     setPassword('');
@@ -218,6 +196,7 @@ export function EmployeesView({
   };
 
   const openEditModal = (emp: Employee) => {
+    resetErrors();
     setEditingEmp(emp);
     setUsername(emp.username);
     setPassword('');
@@ -249,10 +228,23 @@ export function EmployeesView({
     e.preventDefault();
     if (saving) return;
 
-    if (!editingEmp && password.length < 6) {
-      showToast('كلمة المرور يجب أن تكون 6 أحرف على الأقل.', 'warning');
+    const found: Record<string, string> = {};
+    if (fullName.trim().length < 2) found.fullName = 'يرجى إدخال الاسم الكامل للموظف.';
+    if (!jobTitle.trim()) found.jobTitle = 'يرجى إدخال المسمى الوظيفي.';
+    if (!editingEmp) {
+      const u = username.trim();
+      if (u.length < 2 || /[\s\\/:*?"<>|]/.test(u)) found.username = 'اسم المستخدم حرفان على الأقل بدون مسافات أو رموز محظورة.';
+      if (password.length < 6) found.password = 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.';
+    }
+    if (!department.trim()) found.department = 'يرجى إدخال القسم.';
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) found.email = 'صيغة البريد الإلكتروني غير صحيحة.';
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
+      showToast('يرجى تصحيح الحقول المحددة بالأحمر.', 'warning');
+      focusFirst(e.currentTarget as HTMLElement);
       return;
     }
+    setErrors({});
 
     setSaving(true);
     try {
@@ -294,10 +286,12 @@ export function EmployeesView({
         });
         showToast('تم إنشاء حساب الموظف ومجلده الخاص بنجاح.', 'success');
       }
+      setShowModal(false); // close first: the refresh must not leave the page inert behind the dialog
       await onRefresh();
-      setShowModal(false);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'تعذر حفظ بيانات الموظف.', 'error');
+      const msg = error instanceof Error ? error.message : 'تعذر حفظ بيانات الموظف.';
+      if (/اسم المستخدم|مستخدم/.test(msg)) setErrors({ username: msg });
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -368,50 +362,109 @@ export function EmployeesView({
     return 'معطل';
   };
 
+  const accountColumns: Column<Employee>[] = [
+    {
+      id: 'name', header: 'الاسم والمسمى الوظيفي', label: 'الاسم', sort: (x, y) => x.fullName.localeCompare(y.fullName, 'ar'),
+      cell: (emp) => (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-ui-text">{emp.fullName}</span>
+            <span className="px-2 py-0.5 rounded bg-[#C5A253]/20 text-ui-link text-[11px] font-bold">{emp.jobTitle}</span>
+          </div>
+          <span className="text-[11px] text-ui-muted mt-0.5 block">الصلاحيات الممنوحة: {emp.permissions.length} صلاحية</span>
+        </>
+      ),
+    },
+    {
+      id: 'user', header: 'اسم المستخدم والاتصال', label: 'اسم المستخدم', sort: (x, y) => x.username.localeCompare(y.username), className: 'text-ui-muted',
+      cell: (emp) => (
+        <>
+          <span className="font-mono-num font-bold text-ui-link">@{emp.username}</span>
+          {emp.phone && <span className="block font-mono-num text-[11px] text-ui-muted">{emp.phone}</span>}
+          {emp.email && <span className="block font-mono-num text-[11px] text-ui-muted" dir="ltr">{emp.email}</span>}
+        </>
+      ),
+    },
+    {
+      id: 'dept', header: 'القسم / الأمانة / الدور', label: 'القسم', sort: (x, y) => x.department.localeCompare(y.department, 'ar'), className: 'text-ui-muted',
+      cell: (emp) => {
+        const sec = emp.secretariatId ? secretariatMap.get(emp.secretariatId) : undefined;
+        return (<><span className="font-semibold text-ui-text">{emp.department}</span>{sec && <span className="block text-[11px] text-ui-success font-semibold">{sec.name}</span>}<span className="block text-[11px] text-ui-link">{ROLE_LABELS[emp.role] || emp.role}</span></>);
+      },
+    },
+    { id: 'hours', header: 'ساعات العمل', sort: (x, y) => (x.activeSeconds || 0) - (y.activeSeconds || 0), cell: (emp) => (<span className="inline-flex items-center gap-1.5 font-mono-num font-bold text-ui-link"><Clock className="w-3.5 h-3.5 text-[#C5A253]" />{formatActiveHours(emp.activeSeconds)}</span>) },
+    {
+      id: 'stats', header: 'إحصائيات النشاط', className: 'text-[11px] text-ui-text space-y-0.5 font-mono-num',
+      cell: (emp) => (<><p>شكاوى/طلبات: <strong>{emp.requestsCreatedCount || 0}</strong></p><p>خطابات: <strong>{emp.lettersCreatedCount || 0}</strong> · طباعة: <strong>{emp.printsCount || 0}</strong></p><p>مواطنون مسجلون: <strong>{emp.citizensRegisteredCount || 0}</strong></p></>),
+    },
+    {
+      id: 'last', header: 'آخر دخول / نشاط', sort: (x, y) => String(x.lastLoginAt ?? '').localeCompare(String(y.lastLoginAt ?? '')), className: 'text-ui-muted',
+      cell: (emp) => (<><span className="font-mono-num">{formatDateTimeDMY(emp.lastLoginAt)}</span>{emp.lastActivityLabel && <span className="block text-[11px] text-ui-muted truncate max-w-[160px]">{emp.lastActivityLabel}</span>}</>),
+    },
+    { id: 'status', header: 'الحالة', sort: (x, y) => x.status.localeCompare(y.status), cell: (emp) => <StatusTag status={getStatusLabel(emp.status)} /> },
+    {
+      id: 'actions', header: 'إجراءات',
+      cell: (emp) => (
+        <div className="flex items-center gap-1">
+          {emp.status === 'active' && (
+            <button type="button" onClick={() => setTaskRecipientUid(emp.uid)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0F2C59]/10 hover:bg-[#0F2C59]/15 text-ui-link text-[11px] font-bold cursor-pointer" title="إرسال إشعار وتكليف عمل للموظف" aria-label={`تكليف ${emp.fullName}`}>
+              <Send className="w-3 h-3" /><span>تكليف</span>
+            </button>
+          )}
+          <button type="button" onClick={() => openEditModal(emp)} className="p-1.5 rounded hover:bg-ui-surface-2 text-ui-text cursor-pointer" title="تعديل البيانات والصلاحيات" aria-label={`تعديل ${emp.fullName}`}><Edit3 className="w-4 h-4" /></button>
+          <button type="button" onClick={() => { setResetTarget(emp); setResetPasswordValue(''); }} className="p-1.5 rounded hover:bg-ui-surface-2 text-ui-link cursor-pointer" title="تعيين كلمة مرور جديدة وإبطال الجلسات" aria-label={`تعيين كلمة مرور جديدة: ${emp.fullName}`}><KeyRound className="w-4 h-4" /></button>
+          {emp.uid !== currentEmp?.uid && (
+            <>
+              <button type="button" onClick={() => void handleToggleSuspend(emp)} className="p-1.5 rounded hover:bg-ui-surface-2 text-ui-warn cursor-pointer" title={emp.status === 'active' ? 'إيقاف الحساب مؤقتاً' : 'إعادة تفعيل الحساب'} aria-label={`${emp.status === 'active' ? 'إيقاف مؤقت' : 'إعادة تفعيل'}: ${emp.fullName}`}>
+                {emp.status === 'active' ? <PauseCircle className="w-4 h-4" /> : <Power className="w-4 h-4 text-ui-success" />}
+              </button>
+              {isSuperAdmin && <button type="button" onClick={() => setConfirmDeleteEmp(emp)} className="p-1.5 rounded hover:bg-ui-danger-soft text-ui-danger cursor-pointer" title="حذف الحساب نهائياً" aria-label={`حذف نهائي: ${emp.fullName}`}><Trash2 className="w-4 h-4" /></button>}
+            </>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const performanceColumns: Column<(typeof performanceRows)[number]>[] = [
+    { id: 'name', header: 'الموظف والمسمى الوظيفي', label: 'الموظف', sort: (x, y) => x.emp.fullName.localeCompare(y.emp.fullName, 'ar'), cell: (row) => (<><p className="font-bold text-ui-text">{row.emp.fullName}</p><p className="text-[11px] text-ui-link font-semibold">{row.emp.jobTitle}</p></>) },
+    { id: 'hours', header: 'ساعات التواجد بالنظام', sort: (x, y) => (x.emp.activeSeconds || 0) - (y.emp.activeSeconds || 0), cell: (row) => <span className="font-mono-num font-bold text-ui-link">{formatActiveHours(row.emp.activeSeconds)}</span> },
+    { id: 'received', header: 'الطلبات المسجلة/المسندة', sort: (x, y) => x.received - y.received, cell: (row) => <span className="font-mono-num">{row.received}</span> },
+    { id: 'completed', header: 'المكتملة', sort: (x, y) => x.completed - y.completed, cell: (row) => <span className="font-mono-num font-bold text-ui-success">{row.completed}</span> },
+    { id: 'rate', header: 'نسبة الإنجاز', sort: (x, y) => x.completionRate - y.completionRate, cell: (row) => <span className="font-mono-num font-bold text-ui-link">{row.completionRate}%</span> },
+    { id: 'avg', header: 'متوسط الزمن (يوم)', cell: (row) => <span className="font-mono-num">{row.avgDays}</span> },
+    { id: 'letters', header: 'الخطابات المحررة', sort: (x, y) => (x.emp.lettersCreatedCount || 0) - (y.emp.lettersCreatedCount || 0), cell: (row) => <span className="font-mono-num">{row.emp.lettersCreatedCount || 0}</span> },
+    { id: 'followups', header: 'المتابعة', sort: (x, y) => x.followups - y.followups, cell: (row) => <span className="font-mono-num">{row.followups}</span> },
+    { id: 'prints', header: 'الطباعة', sort: (x, y) => x.prints - y.prints, cell: (row) => <span className="font-mono-num">{row.prints}</span> },
+  ];
+
+  const sessionColumns: Column<UserSession>[] = [
+    { id: 'employee', header: 'الموظف', cell: (s) => { const owner = employeeNameByUid.get(s.employeeUid); return (<><p className="font-bold text-ui-text">{owner?.fullName || s.employeeUid}</p>{owner && <p className="text-[11px] font-mono-num text-ui-muted">@{owner.username}</p>}</>); } },
+    { id: 'device', header: 'الجهاز / المتصفح', cell: (s) => (<><span className="font-semibold text-ui-text">{s.deviceName}</span>{s.id === currentSessionId && <span className="mr-2 px-1.5 py-0.5 rounded bg-ui-success-soft text-ui-success text-[10px] font-bold">جلستك الحالية</span>}</>) },
+    { id: 'ip', header: 'عنوان IP', cell: (s) => <span className="font-mono-num text-ui-muted" dir="ltr">{s.ipAddress || '—'}</span> },
+    { id: 'start', header: 'بداية الجلسة', cell: (s) => <span className="font-mono-num text-ui-muted">{formatDateTimeDMY(s.createdAt)}</span> },
+    { id: 'end', header: 'تنتهي في', cell: (s) => <span className="font-mono-num text-ui-muted">{formatDateTimeDMY(s.expiresAt)}</span> },
+    { id: 'status', header: 'الحالة', cell: (s) => <StatusTag status={s.isRevoked ? 'معطل' : 'نشط'} /> },
+    { id: 'action', header: 'إجراء', cell: (s) => (!s.isRevoked ? <Button variant="secondary" size="sm" className="border-ui-danger bg-ui-danger-soft text-ui-danger" onClick={() => void handleRevokeSession(s.id)}>إنهاء الجلسة</Button> : null) },
+  ];
+
+
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-ui-surface border border-ui-border rounded-ui-md p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-[#0F2C59]">إدارة الموظفين والصلاحيات والأمانات والجلسات</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h2 className="text-lg font-bold text-ui-link">إدارة الموظفين والصلاحيات والأمانات والجلسات</h2>
+          <p className="text-xs text-ui-muted mt-0.5">
             التحكم المؤسسي خماسي المستويات (RBAC)، ربط الأمانات وحسابات Google، وإدارة الجلسات النشطة وساعات العمل
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            <button
-              type="button"
-              onClick={() => setTab('accounts')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-                tab === 'accounts' ? 'bg-white text-[#0F2C59] shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              الحسابات والصلاحيات
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('performance')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-                tab === 'performance' ? 'bg-white text-[#0F2C59] shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              تقييم الأداء والنشاط
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('sessions')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-                tab === 'sessions' ? 'bg-white text-[#0F2C59] shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              الجلسات والأجهزة المتصلة
-            </button>
-          </div>
+          <Tabs<'accounts' | 'performance' | 'sessions'> label="أقسام إدارة الموظفين" idBase="emp-tabs" value={tab} onChange={setTab} items={[{ id: 'accounts', label: 'الحسابات والصلاحيات' }, { id: 'performance', label: 'تقييم الأداء والنشاط' }, { id: 'sessions', label: 'الجلسات والأجهزة المتصلة' }]} />
           <button
             type="button"
             onClick={() => void downloadAuthorizedFile('/api/local-storage/excel/employees', 'سجل_الموظفين.xlsx')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-ui-sm border border-ui-success bg-ui-success-soft text-ui-success text-xs font-semibold hover:opacity-90 cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4" />
             <span>شيت الموظفين (.xlsx)</span>
@@ -432,10 +485,12 @@ export function EmployeesView({
                 'الطباعة': e.printsCount || 0,
                 'الحالة': getStatusLabel(e.status),
               }));
-              exportRowsToExcel(rows, 'الموظفين', `تقرير_الموظفين_${toIsoDate()}.xlsx`);
-              showToast('تم تصدير سجل الموظفين بصيغة Excel.', 'success');
+              void exportRowsToExcel(rows, 'الموظفين', `تقرير_الموظفين_${toIsoDate()}.xlsx`).then(
+                () => showToast('تم تصدير سجل الموظفين بصيغة Excel.', 'success'),
+                (err: unknown) => showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف Excel.', 'error'),
+              );
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/10 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/20 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-ui-sm border border-[#C5A253] bg-[#C5A253]/10 text-ui-link text-xs font-semibold hover:bg-[#C5A253]/20 cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>تصدير Excel</span>
@@ -465,7 +520,7 @@ export function EmployeesView({
               });
               showToast('تم فتح نافذة تصدير سجل الموظفين بصيغة PDF.', 'success');
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-ui-sm border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer"
           >
             <FileDown className="w-4 h-4" />
             <span>تصدير PDF</span>
@@ -473,7 +528,7 @@ export function EmployeesView({
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-semibold cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>إضافة موظف</span>
@@ -482,154 +537,24 @@ export function EmployeesView({
       </div>
 
       {tab === 'accounts' ? (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center gap-2 text-xs font-bold text-[#0F2C59]">
+        <div className="bg-ui-surface border border-ui-border rounded-ui-md overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-ui-border flex items-center gap-2 text-xs font-bold text-ui-link">
             <UserCog className="w-4 h-4" />
             <span>حسابات الموظفين المسجلة ({employees.length})</span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                  <th className="py-3 px-4">الاسم والمسمى الوظيفي</th>
-                  <th className="py-3 px-4">اسم المستخدم والاتصال</th>
-                  <th className="py-3 px-4">القسم / الأمانة / الدور</th>
-                  <th className="py-3 px-4">ساعات العمل</th>
-                  <th className="py-3 px-4">إحصائيات النشاط</th>
-                  <th className="py-3 px-4">آخر دخول / نشاط</th>
-                  <th className="py-3 px-4">الحالة</th>
-                  <th className="py-3 px-4">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {employees.map((emp) => {
-                  const sec = emp.secretariatId ? secretariatMap.get(emp.secretariatId) : undefined;
-                  return (
-                    <tr key={emp.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-slate-900">{emp.fullName}</span>
-                          <span className="px-2 py-0.5 rounded bg-[#C5A253]/20 text-[#0F2C59] text-[11px] font-bold">
-                            {emp.jobTitle}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 mt-0.5 block">
-                          الصلاحيات الممنوحة: {emp.permissions.length} صلاحية
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">
-                        <span className="font-mono-num font-bold text-[#0F2C59]">@{emp.username}</span>
-                        {emp.phone && (
-                          <span className="block font-mono-num text-[11px] text-slate-500">{emp.phone}</span>
-                        )}
-                        {emp.email && (
-                          <span className="block font-mono-num text-[11px] text-slate-500" dir="ltr">
-                            {emp.email}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">
-                        <span className="font-semibold text-slate-800">{emp.department}</span>
-                        {sec && (
-                          <span className="block text-[11px] text-emerald-700 font-semibold">{sec.name}</span>
-                        )}
-                        <span className="block text-[11px] text-[#0F2C59]">
-                          {ROLE_LABELS[emp.role] || emp.role}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1.5 font-mono-num font-bold text-[#0F2C59]">
-                          <Clock className="w-3.5 h-3.5 text-[#C5A253]" />
-                          {formatActiveHours(emp.activeSeconds)}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-[11px] text-slate-700 space-y-0.5 font-mono-num">
-                        <p>شكاوى/طلبات: <strong>{emp.requestsCreatedCount || 0}</strong></p>
-                        <p>خطابات: <strong>{emp.lettersCreatedCount || 0}</strong> · طباعة: <strong>{emp.printsCount || 0}</strong></p>
-                        <p>مواطنون مسجلون: <strong>{emp.citizensRegisteredCount || 0}</strong></p>
-                      </td>
-                      <td className="py-3 px-4 text-slate-500">
-                        <span className="font-mono-num">{formatDateTimeDMY(emp.lastLoginAt)}</span>
-                        {emp.lastActivityLabel && (
-                          <span className="block text-[11px] text-slate-400 truncate max-w-[160px]">
-                            {emp.lastActivityLabel}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <StatusTag status={getStatusLabel(emp.status)} />
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1">
-                          {emp.status === 'active' && (
-                            <button
-                              type="button"
-                              onClick={() => setTaskRecipientUid(emp.uid)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0F2C59]/10 hover:bg-[#0F2C59]/15 text-[#0F2C59] text-[11px] font-bold cursor-pointer"
-                              title="إرسال إشعار وتكليف عمل للموظف"
-                            >
-                              <Send className="w-3 h-3" />
-                              <span>تكليف</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(emp)}
-                            className="p-1.5 rounded hover:bg-slate-100 text-slate-700 cursor-pointer"
-                            title="تعديل البيانات والصلاحيات"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetTarget(emp);
-                              setResetPasswordValue('');
-                            }}
-                            className="p-1.5 rounded hover:bg-slate-100 text-[#0F2C59] cursor-pointer"
-                            title="تعيين كلمة مرور جديدة وإبطال الجلسات"
-                          >
-                            <KeyRound className="w-4 h-4" />
-                          </button>
-                          {emp.uid !== currentEmp?.uid && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => void handleToggleSuspend(emp)}
-                                className="p-1.5 rounded hover:bg-slate-100 text-amber-700 cursor-pointer"
-                                title={emp.status === 'active' ? 'إيقاف الحساب مؤقتاً' : 'إعادة تفعيل الحساب'}
-                              >
-                                {emp.status === 'active' ? (
-                                  <PauseCircle className="w-4 h-4" />
-                                ) : (
-                                  <Power className="w-4 h-4 text-emerald-700" />
-                                )}
-                              </button>
-                              {isSuperAdmin && (
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteEmp(emp)}
-                                  className="p-1.5 rounded hover:bg-red-50 text-red-600 cursor-pointer"
-                                  title="حذف الحساب نهائياً"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<Employee>
+            testId="employees-table"
+            caption="حسابات الموظفين"
+            rows={employees}
+            columns={accountColumns}
+            rowKey={(e) => e.id}
+            onRowActivate={openEditModal}
+          />
         </div>
       ) : tab === 'performance' ? (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center gap-4 text-xs">
-            <div className="flex items-center gap-2 font-bold text-[#0F2C59]">
+          <div className="bg-ui-surface border border-ui-border rounded-ui-md p-4 flex flex-wrap items-center gap-4 text-xs">
+            <div className="flex items-center gap-2 font-bold text-ui-link">
               <BarChart3 className="w-4 h-4" />
               <span>تصفية الفترة (يوم / شهر / سنة):</span>
             </div>
@@ -647,244 +572,72 @@ export function EmployeesView({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-right border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                    <th className="py-3 px-4">الموظف والمسمى الوظيفي</th>
-                    <th className="py-3 px-4">ساعات التواجد بالنظام</th>
-                    <th className="py-3 px-4">الطلبات المسجلة/المسندة</th>
-                    <th className="py-3 px-4">المكتملة</th>
-                    <th className="py-3 px-4">نسبة الإنجاز</th>
-                    <th className="py-3 px-4">متوسط الزمن (يوم)</th>
-                    <th className="py-3 px-4">الخطابات المحررة</th>
-                    <th className="py-3 px-4">المتابعة</th>
-                    <th className="py-3 px-4">الطباعة</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs font-mono-num">
-                  {performanceRows.map((row) => (
-                    <tr key={row.emp.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-sans">
-                        <p className="font-bold text-slate-900">{row.emp.fullName}</p>
-                        <p className="text-[11px] text-[#0F2C59] font-semibold">{row.emp.jobTitle}</p>
-                      </td>
-                      <td className="py-3 px-4 font-bold text-[#0F2C59]">{formatActiveHours(row.emp.activeSeconds)}</td>
-                      <td className="py-3 px-4">{row.received}</td>
-                      <td className="py-3 px-4 text-emerald-700 font-bold">{row.completed}</td>
-                      <td className="py-3 px-4 font-bold text-[#0F2C59]">{row.completionRate}%</td>
-                      <td className="py-3 px-4">{row.avgDays}</td>
-                      <td className="py-3 px-4">{row.emp.lettersCreatedCount || 0}</td>
-                      <td className="py-3 px-4">{row.followups}</td>
-                      <td className="py-3 px-4">{row.prints}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <DataTable<(typeof performanceRows)[number]>
+            testId="performance-table"
+            caption="تقييم أداء ونشاط الموظفين"
+            rows={performanceRows}
+            columns={performanceColumns}
+            rowKey={(r) => r.emp.id}
+            pageSizes={[25, 50, 100, 200]}
+            resetKey={`${dateFrom}|${dateTo}`}
+          />
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#0F2C59]">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-ui-link">
               <Laptop className="w-4 h-4" />
               <span>الجلسات والأجهزة النشطة ({sessions.length})</span>
             </div>
-            <button
-              type="button"
-              disabled={loadingSessions}
-              onClick={() => void loadSessions()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingSessions ? 'animate-spin' : ''}`} />
-              <span>تحديث</span>
-            </button>
+            <Button variant="secondary" size="sm" disabled={loadingSessions} onClick={() => void loadSessions()} icon={<RefreshCw className={`w-3.5 h-3.5 ${loadingSessions ? 'animate-spin' : ''}`} />}>تحديث</Button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                  <th className="py-3 px-4">الموظف</th>
-                  <th className="py-3 px-4">الجهاز / المتصفح</th>
-                  <th className="py-3 px-4">عنوان IP</th>
-                  <th className="py-3 px-4">بداية الجلسة</th>
-                  <th className="py-3 px-4">تنتهي في</th>
-                  <th className="py-3 px-4">الحالة</th>
-                  <th className="py-3 px-4">إجراء</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {sessions.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-500">
-                      {loadingSessions ? 'جارٍ تحميل الجلسات...' : 'لا توجد جلسات مسجلة.'}
-                    </td>
-                  </tr>
-                ) : (
-                  sessions.map((s) => {
-                    const owner = employeeNameByUid.get(s.employeeUid);
-                    const isRevoked = Boolean(s.isRevoked);
-                    const isCurrent = s.id === currentSessionId;
-                    return (
-                      <tr key={s.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-4">
-                          <p className="font-bold text-slate-900">{owner?.fullName || s.employeeUid}</p>
-                          {owner && <p className="text-[11px] font-mono-num text-slate-500">@{owner.username}</p>}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="font-semibold text-slate-800">{s.deviceName}</span>
-                          {isCurrent && (
-                            <span className="mr-2 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                              جلستك الحالية
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-mono-num text-slate-600" dir="ltr">
-                          {s.ipAddress || '—'}
-                        </td>
-                        <td className="py-3 px-4 font-mono-num text-slate-500">{formatDateTimeDMY(s.createdAt)}</td>
-                        <td className="py-3 px-4 font-mono-num text-slate-500">{formatDateTimeDMY(s.expiresAt)}</td>
-                        <td className="py-3 px-4">
-                          <StatusTag status={isRevoked ? 'معطل' : 'نشط'} />
-                        </td>
-                        <td className="py-3 px-4">
-                          {!isRevoked && (
-                            <button
-                              type="button"
-                              onClick={() => void handleRevokeSession(s.id)}
-                              className="px-2.5 py-1 rounded border border-red-200 bg-red-50 text-red-700 text-[11px] font-semibold hover:bg-red-100 cursor-pointer"
-                            >
-                              إنهاء الجلسة
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<UserSession>
+            testId="sessions-table"
+            caption="الجلسات والأجهزة النشطة"
+            rows={sessions}
+            columns={sessionColumns}
+            rowKey={(s) => s.id}
+            loading={loadingSessions && sessions.length === 0}
+            empty="لا توجد جلسات مسجلة."
+          />
         </div>
       )}
 
       {/* Add / Edit Employee Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-base font-bold text-[#0F2C59]">
-                {editingEmp ? `تعديل الموظف: ${editingEmp.fullName}` : 'إضافة موظف جديد (POMS V4 RBAC)'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="p-1.5 rounded hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveEmployee} className="space-y-4">
+      <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={() => { guard.stopAsking(); guard.discard(); }} danger title="إغلاق دون حفظ؟" message="لم تُحفظ بيانات هذا الحساب بعد. إن أغلقتَ النافذة الآن فستضيع التعديلات." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
+      <Modal open={showModal} onClose={guard.requestClose} title={editingEmp ? `تعديل الموظف: ${editingEmp.fullName}` : 'إضافة موظف جديد (POMS V4 RBAC)'} className="max-w-3xl" dismissOnBackdrop={false}>
+            <form onSubmit={handleSaveEmployee} noValidate className="space-y-4" data-testid="employee-form">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="الاسم الكامل للموظف" required error={errors.fullName}>
+                  {(p) => <Input {...p} type="text" name="fullName" value={fullName} onChange={(e) => { setFullName(e.target.value); clear('fullName'); }} />}
+                </Field>
+                <Field label="المسمى الوظيفي" required error={errors.jobTitle}>
+                  {(p) => <Input {...p} type="text" name="jobTitle" placeholder="مثال: أمين عام / أمين أمانة / أخصائي شؤون مواطنين" value={jobTitle} onChange={(e) => { setJobTitle(e.target.value); clear('jobTitle'); }} />}
+                </Field>
+                <Field label="اسم المستخدم للدخول" required={!editingEmp} error={errors.username}>
+                  {(p) => <Input {...p} type="text" name="username" dir="auto" autoComplete="off" disabled={Boolean(editingEmp)} placeholder="ahmed_ali" className="font-mono-num disabled:bg-ui-surface-2" value={username} onChange={(e) => { setUsername(e.target.value.replace(/\s+/g, '')); clear('username'); }} />}
+                </Field>
+                <Field label={editingEmp ? 'كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)' : 'كلمة المرور (6 أحرف فأكثر)'} required={!editingEmp} error={errors.password}>
+                  {(p) => <PasswordInput {...p} name="password" autoComplete="new-password" placeholder="••••••" value={password} onChange={(e) => { setPassword(e.target.value); clear('password'); }} />}
+                </Field>
+                <Field label="البريد الإلكتروني (لربط الدخول عبر Google)" error={errors.email}>
+                  {(p) => <Input {...p} type="email" name="email" dir="ltr" placeholder="staff@office.eg" className="font-mono-num text-start" value={email} onChange={(e) => { setEmail(e.target.value); clear('email'); }} />}
+                </Field>
+                <Field label="رقم الهاتف">
+                  {(p) => <Input {...p} type="tel" name="phone" inputMode="numeric" dir="ltr" maxLength={11} className="font-mono-num text-start" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} />}
+                </Field>
+                <Field label="الرقم القومي للموظف">
+                  {(p) => <Input {...p} type="text" name="nationalId" inputMode="numeric" dir="ltr" maxLength={14} className="font-mono-num text-start" value={nationalId} onChange={(e) => setNationalId(e.target.value.replace(/\D/g, ''))} />}
+                </Field>
+                <Field label="القسم" required error={errors.department}>
+                  {(p) => <Input {...p} type="text" name="department" value={department} onChange={(e) => { setDepartment(e.target.value); clear('department'); }} />}
+                </Field>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">الاسم الكامل للموظف *</label>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">المسمى الوظيفي *</label>
-                  <input
-                    type="text"
-                    required
-                    value={jobTitle}
-                    onChange={(e) => setJobTitle(e.target.value)}
-                    placeholder="مثال: أمين عام / أمين أمانة / أخصائي شؤون مواطنين"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">اسم المستخدم للدخول *</label>
-                  <input
-                    type="text"
-                    dir="auto"
-                    required
-                    disabled={Boolean(editingEmp)}
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
-                    placeholder="ahmed_ali"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num disabled:bg-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {editingEmp ? 'كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)' : 'كلمة المرور (6 أحرف فأكثر) *'}
-                  </label>
-                  <input
-                    type="password"
-                    dir="ltr"
-                    required={!editingEmp}
-                    minLength={editingEmp ? undefined : 6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-left"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">البريد الإلكتروني (لربط الدخول عبر Google)</label>
-                  <input
-                    type="email"
-                    dir="ltr"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="staff@office.eg"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-left font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">رقم الهاتف</label>
-                  <input
-                    type="tel"
-                    maxLength={11}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">الرقم القومي للموظف</label>
-                  <input
-                    type="text"
-                    maxLength={14}
-                    value={nationalId}
-                    onChange={(e) => setNationalId(e.target.value.replace(/\D/g, ''))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">القسم *</label>
-                  <input
-                    type="text"
-                    required
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">الأمانة / الوحدة التنظيمية</label>
+                  <label className="block text-xs font-semibold text-ui-text mb-1">الأمانة / الوحدة التنظيمية</label>
                   <select
                     value={secretariatId}
                     onChange={(e) => setSecretariatId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    className="w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3 py-2 text-xs"
                   >
                     <option value="">-- بدون أمانة محددة --</option>
                     {secretariats.map((sec) => (
@@ -895,11 +648,11 @@ export function EmployeesView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">المستوى الوظيفي / الدور *</label>
+                  <label className="block text-xs font-semibold text-ui-text mb-1">المستوى الوظيفي / الدور *</label>
                   <select
                     value={role}
                     onChange={(e) => handleRolePresetChange(e.target.value as EmployeeRole)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                    className="w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3 py-2 text-xs"
                   >
                     {isSuperAdmin && <option value="super_admin">{ROLE_LABELS.super_admin}</option>}
                     <option value="secretary_general">{ROLE_LABELS.secretary_general}</option>
@@ -914,9 +667,9 @@ export function EmployeesView({
               </div>
 
               {/* Granular Custom Permissions Checkboxes */}
-              <div className="border border-slate-200 rounded-xl p-4 bg-[#F5F7FA]/60 space-y-3">
+              <div className="border border-ui-border rounded-ui-md p-4 bg-[#F5F7FA]/60 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-[#0F2C59] flex items-center gap-1.5">
+                  <h4 className="text-xs font-bold text-ui-link flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4" />
                     <span>تخصيص صلاحيات الموظف بدقة ({permissions.length} محددة)</span>
                   </h4>
@@ -924,14 +677,14 @@ export function EmployeesView({
                     <button
                       type="button"
                       onClick={() => setPermissions(ALL_PERMISSIONS.map((p) => p.key))}
-                      className="text-[11px] font-semibold text-[#0F2C59] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-ui-link hover:underline cursor-pointer"
                     >
                       تحديد الكل
                     </button>
                     <button
                       type="button"
                       onClick={() => setPermissions([])}
-                      className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-ui-danger hover:underline cursor-pointer"
                     >
                       إلغاء الكل
                     </button>
@@ -940,17 +693,17 @@ export function EmployeesView({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-60 overflow-y-auto pr-1">
                   {permissionGroups.map(([groupName, items]) => (
-                    <div key={groupName} className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
-                      <p className="text-[11px] font-bold text-[#0F2C59] border-b border-slate-100 pb-1">
+                    <div key={groupName} className="bg-ui-surface border border-ui-border rounded-ui-sm p-3 space-y-2">
+                      <p className="text-[11px] font-bold text-ui-link border-b border-ui-border pb-1">
                         {groupName}
                       </p>
                       {items.map((perm) => (
-                        <label key={perm.key} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                        <label key={perm.key} className="flex items-center gap-2 text-xs text-ui-text cursor-pointer">
                           <input
                             type="checkbox"
                             checked={permissions.includes(perm.key)}
                             onChange={() => togglePermission(perm.key)}
-                            className="rounded border-slate-300"
+                            className="rounded border-ui-border-strong"
                           />
                           <span>{perm.label}</span>
                         </label>
@@ -961,116 +714,46 @@ export function EmployeesView({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">ملاحظات إدارية</label>
+                <label className="block text-xs font-semibold text-ui-text mb-1">ملاحظات إدارية</label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-xs"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
-                >
-                  {saving ? 'جارٍ الحفظ...' : editingEmp ? 'حفظ التعديلات' : 'إنشاء حساب الموظف'}
-                </button>
+              <div className="flex justify-end gap-2 border-t border-ui-border pt-3">
+                <Button variant="secondary" disabled={saving} onClick={guard.requestClose}>إلغاء</Button>
+                <Button type="submit" loading={saving}>{saving ? 'جارٍ الحفظ...' : editingEmp ? 'حفظ التعديلات' : 'إنشاء حساب الموظف'}</Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Inline Password Reset Modal */}
-      {resetTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleResetPasswordSubmit}
-            className="bg-white border border-slate-200 rounded-xl w-full max-w-md p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-sm font-bold text-[#0F2C59]">
-                تعيين كلمة مرور جديدة — {resetTarget.fullName}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setResetTarget(null)}
-                className="p-1 rounded hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              سيتم إنهاء جميع جلسات الموظف النشطة فور حفظ كلمة المرور الجديدة.
-            </p>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">كلمة المرور الجديدة (6 أحرف فأكثر) *</label>
-              <input
-                type="password"
-                dir="ltr"
-                required
-                minLength={6}
-                value={resetPasswordValue}
-                onChange={(e) => setResetPasswordValue(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-left"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setResetTarget(null)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer"
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
-              >
-                تحديث كلمة المرور
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <Modal open={Boolean(resetTarget)} onClose={() => setResetTarget(null)} title={`تعيين كلمة مرور جديدة — ${resetTarget?.fullName ?? ''}`} className="max-w-md">
+        <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+          <p className="text-xs text-ui-muted">سيتم إنهاء جميع جلسات الموظف النشطة فور حفظ كلمة المرور الجديدة.</p>
+          <Field label="كلمة المرور الجديدة (6 أحرف فأكثر)" required>
+            {(p) => <Input {...p} type="password" dir="ltr" required minLength={6} value={resetPasswordValue} onChange={(e) => setResetPasswordValue(e.target.value)} className="text-left" />}
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setResetTarget(null)}>إلغاء</Button>
+            <Button type="submit">تحديث كلمة المرور</Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Inline Delete Account Confirmation Modal */}
-      {confirmDeleteEmp && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md p-6 space-y-4">
-            <h3 className="text-sm font-bold text-red-700">تأكيد حذف حساب الموظف</h3>
-            <p className="text-xs text-slate-700 leading-relaxed">
-              هل تريد حذف حساب <strong>{confirmDeleteEmp.fullName}</strong> (@{confirmDeleteEmp.username}) نهائياً؟ يُفضّل استخدام خيار الإيقاف للحفاظ على ارتباط السجلات التاريخية.
-            </p>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteEmp(null)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDeleteEmployee(confirmDeleteEmp)}
-                className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer"
-              >
-                تأكيد الحذف النهائي
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteEmp)}
+        onClose={() => setConfirmDeleteEmp(null)}
+        onConfirm={() => confirmDeleteEmp && void handleDeleteEmployee(confirmDeleteEmp)}
+        title="تأكيد حذف حساب الموظف"
+        message={confirmDeleteEmp ? `هل تريد حذف حساب ${confirmDeleteEmp.fullName} (@${confirmDeleteEmp.username}) نهائياً؟ يُفضّل استخدام خيار الإيقاف للحفاظ على ارتباط السجلات التاريخية.` : ''}
+        confirmLabel="تأكيد الحذف النهائي"
+        danger
+      />
 
       <SendTaskModal
         isOpen={Boolean(taskRecipientUid)}

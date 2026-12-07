@@ -2,6 +2,7 @@
 // propagation to the hub / legacy list / dashboard / statistics, permissions, phone width, no external requests.
 // node pw-register.mjs <base> <screenshots-dir> <state.json>   (runs after pw-c360.mjs on the same database)
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
@@ -42,7 +43,7 @@ try {
   // ---- Settings: add a NEW category (services group) and one (default group) → must show up in the wizard with no code change
   await page.getByTestId('tab-admin').click(); await page.getByTestId('cat-admin').waitFor();
   await page.getByLabel('اسم التصنيف').fill('ظروف السكن'); await page.getByLabel('المجموعة (اختياري)').fill('الاحتياجات'); await page.getByTestId('cat-add').click(); await page.waitForSelector('[data-testid=cat-row]:has-text("ظروف السكن")', { timeout: 8000 });
-  await page.getByLabel('اختيار جديد في ظروف السكن').fill('ملك'); await page.getByRole('button', { name: 'إضافة اختيار' }).last().click(); await page.waitForTimeout(500);
+  await page.getByLabel('اختيار جديد في ظروف السكن').fill('ملك'); await page.getByRole('button', { name: 'إضافة اختيار' }).last().click(); await settle(page);
   await page.getByLabel('اسم التصنيف').fill('حالة الاستحقاق'); await page.getByLabel('المجموعة (اختياري)').fill(''); await page.getByLabel('نوع الحقل').selectOption('text'); await page.getByTestId('cat-add').click(); await page.waitForSelector('[data-testid=cat-row]:has-text("حالة الاستحقاق")', { timeout: 8000 });
   await page.getByTestId('tab-search').click();
   // ---- Wizard: stages
@@ -68,7 +69,7 @@ try {
   await page.getByTestId('tab-basic').click(); check('typed data is kept when going back to stage 1', (await page.getByTestId('reg-name').inputValue()) === 'مواطن اختبار الواجهة الموحدة' && (await page.getByTestId('reg-nid').inputValue()) === nid);
   await page.getByTestId('tab-services').click(); check('selection kept when coming back to stage 4', (await page.locator('[data-testid=reg-field-needs] input[type=checkbox]').first().isChecked()));
   await page.getByTestId('tab-review').click(); await page.getByTestId('reg-review').waitFor();
-  await page.locator('[data-testid=reg-review] input[type=file]').first().setInputFiles(jpg).catch(() => undefined); await page.waitForTimeout(800);
+  await page.locator('[data-testid=reg-review] input[type=file]').first().setInputFiles(jpg).catch(() => undefined); await settle(page);
   check('review lists the entered data and what is still missing (optional)', /قرية الاختبار/.test(await page.getByTestId('reg-review').innerText()) && await page.getByTestId('reg-missing').isVisible().catch(() => true));
   await page.screenshot({ path: path.join(OUT, 'reg-review.png') });
   const total0 = (await call('POST', '/api/c360/search', { pageSize: 1 })).data.total;
@@ -98,10 +99,10 @@ try {
   await page.keyboard.press('Escape');
   // propagation: statistics, hub list, legacy tab, dashboard
   const st = (await call('POST', '/api/c360/stats', { by: 'gender' })).data; check('statistics counted the new citizen once (gender totals consistent)', st.total === total0 + 1 && st.groups.reduce((a, g) => a + g.count, 0) + st.missing === st.total, st);
-  await go('citizens360'); await page.getByTestId('c360-filters').waitFor(); await page.getByPlaceholder('بحث بالاسم / الرقم القومي / الهاتف / رقم الملف').fill(nid); await page.waitForTimeout(900);
+  await go('citizens360'); await page.getByTestId('c360-filters').waitFor(); await page.getByPlaceholder('بحث بالاسم / الرقم القومي / الهاتف / رقم الملف').fill(nid); await settle(page);
   check('hub list shows the new citizen', (await page.locator('[data-testid=c360-row]').count()) === 1);
-  await page.getByTestId('tab-legacy').click(); await page.waitForTimeout(800); check('legacy list tab still works and shows the citizen', /مواطن اختبار الواجهة الموحدة/.test(await page.evaluate(() => document.body.innerText)));
-  await page.getByRole('button', { name: /تسجيل مواطن|إضافة مواطن|مواطن جديد/ }).first().click().catch(() => undefined); await page.waitForTimeout(600);
+  await page.getByTestId('tab-legacy').click(); await settle(page); check('legacy list tab still works and shows the citizen', /مواطن اختبار الواجهة الموحدة/.test(await page.evaluate(() => document.body.innerText)));
+  await page.getByRole('button', { name: /تسجيل مواطن|إضافة مواطن|مواطن جديد/ }).first().click().catch(() => undefined); await settle(page);
   check('"new citizen" inside the legacy tab opens the SAME unified wizard', await page.getByTestId('register-wizard').isVisible().catch(() => false)); await page.keyboard.press('Escape');
   await go('dashboard'); await page.getByTestId('dash-citizens').waitFor({ timeout: 20000 }); check('dashboard total updated after the registration', (await tileNum('dash-citizens')) === dash0 + 1, [dash0, await tileNum('dash-citizens')]);
   check('incomplete-files tile counts the new citizen (not every field filled)', (await tileNum('dash-incomplete')) >= 0);
@@ -125,7 +126,7 @@ try {
   const linkTxt = (await page.getByTestId('legacy-open-unified').first().innerText()).trim(); await page.getByTestId('legacy-open-unified').first().click(); await page.getByTestId('profile-basic').waitFor({ timeout: 15000 });
   check('registration number in the legacy list opens the unified Citizen 360 file', (await page.getByTestId('drawer').innerText()).includes(linkTxt), linkTxt);
   check('…inside Citizen 360 (the hub with its tabs stays underneath, no section switch)', await page.getByTestId('tab-legacy').count() === 1 && new URL(page.url()).hash.startsWith('#citizens'));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(400); check('closing the file returns to the legacy list', await page.getByTestId('legacy-open-unified').first().isVisible());
+  await page.keyboard.press('Escape'); await settle(page); check('closing the file returns to the legacy list', await page.getByTestId('legacy-open-unified').first().isVisible());
   // deep link with an initial tab
   await go(`c360/${encodeURIComponent(linkTxt)}/social`); await page.getByTestId('profile-social').waitFor({ timeout: 15000 }); check('deep link #c360/<file>/social opens the file on the social tab (initialTab)', await page.getByTestId('profile-social').isVisible());
   await go(`c360/${encodeURIComponent(linkTxt)}/nonsense`); await page.getByTestId('profile-basic').waitFor({ timeout: 15000 }); check('an unknown tab in the deep link falls back to the basic tab', await page.getByTestId('profile-basic').isVisible());

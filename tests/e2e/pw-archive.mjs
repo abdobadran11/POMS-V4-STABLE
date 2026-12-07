@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url));
 const { chromium } = require('playwright-core'); const PptxGenJS = require('pptxgenjs');
 const [BASE, OUT, STATE, WORK] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
@@ -47,9 +48,9 @@ try {
   });
   await page.getByRole('button', { name: 'استيراد مجلد' }).first().click(); await page.getByRole('button', { name: 'اختيار مجلد' }).click();
   await page.getByRole('button', { name: 'بدء الاستيراد' }).waitFor({ timeout: 15000 });
-  const sum = await page.innerText('[role=dialog]'); check('import preview counts files and folders (system file ignored)', /3\s*ملف|٣\s*ملف/.test(sum) && /تم تجاهل 1 ملف/.test(sum) && /(6|٦)\s*مجلد/.test(sum) && /اختبار كروم/.test(sum), sum.slice(0, 160));
+  const sum = await page.innerText('dialog[open]'); check('import preview counts files and folders (system file ignored)', /3\s*ملف|٣\s*ملف/.test(sum) && /تم تجاهل 1 ملف/.test(sum) && /(6|٦)\s*مجلد/.test(sum) && /اختبار كروم/.test(sum), sum.slice(0, 160));
   await page.getByRole('button', { name: 'بدء الاستيراد' }).click(); await page.getByRole('button', { name: 'تم' }).waitFor({ timeout: 90000 });
-  const done = await page.innerText('[role=dialog]'); check('import finished with 100% and no failures', /100%/.test(done) || /١٠٠%/.test(done));
+  const done = await page.innerText('dialog[open]'); check('import finished with 100% and no failures', /100%/.test(done) || /١٠٠%/.test(done));
   await page.getByRole('button', { name: 'تم' }).click();
   const tree = (await api('GET', '/api/dms/tree', undefined, token)).data.folders; const names = tree.map((f) => f.name);
   check('nested + empty folders created in Chrome import', ['اختبار كروم', 'مستوى أول', 'مستوى ثان', 'مستوى ثالث', 'مجلد فارغ', 'فارغ داخل فارغ'].every((n) => names.includes(n)), names);
@@ -61,12 +62,12 @@ try {
   // ---- search + PDF preview + searchable copy + print (watermark on sensitive document)
   const scanned = (await api('GET', `/api/dms/search?q=${encodeURIComponent('ملف مختلط')}`, undefined, token)).data.results[0];
   await api('PATCH', `/api/dms/documents/${scanned.id}`, { confidentiality: 2 }, token);
-  await page.getByRole('tab', { name: 'المستكشف', exact: true }).click(); await page.waitForTimeout(500);
+  await page.getByRole('tab', { name: 'المستكشف', exact: true }).click(); await settle(page);
   await page.getByLabel('بحث', { exact: true }).fill('Electricity Contract'); await page.waitForFunction(() => document.querySelectorAll('[data-testid=dms-item]').length > 0, null, { timeout: 15000 });
   check('content search in Chrome finds the scanned PDF by its OCR text', (await items()).includes('ملف مختلط.pdf'), await items());
   await page.locator('[data-testid=dms-item][data-name="ملف مختلط.pdf"]').dblclick(); await page.locator('aside[aria-label="معاينة المستند"] iframe').waitFor({ timeout: 15000 });
-  check('PDF preview opens inside the app (iframe)', true); await page.waitForTimeout(1200); await shot('pw-pdf-preview.png');
-  check('sensitive document shows a watermark in the viewer', await page.locator('.dms-wm').count() > 0);
+  check('PDF preview opens inside the app (iframe)', true); await settle(page); await shot('pw-pdf-preview.png');
+  check('sensitive document shows a watermark in the viewer', await page.locator('[data-testid=dms-watermark]').count() > 0);
   const pane = page.locator('aside[aria-label="معاينة المستند"]');
   await pane.getByRole('button', { name: 'البيانات' }).click(); check('searchable-PDF download offered for the OCR-ed scan', await pane.getByRole('button', { name: /قابلة للبحث|قابل للبحث/ }).count() > 0);
   await pane.getByRole('button', { name: 'معاينة', exact: true }).click();
@@ -83,7 +84,7 @@ try {
   const pptxBuf = Buffer.from(await px.write({ outputType: 'nodebuffer' }));
   const pd = await upload('عرض تصميم.pptx', pptxBuf); await waitIdx(pd.id);
   await page.getByLabel('بحث', { exact: true }).fill('عرض تصميم'); await page.locator('[data-testid=dms-item][data-name="عرض تصميم.pptx"]').dblclick();
-  await page.locator('[data-testid=pptx-render] .pptx-preview-slide-wrapper').first().waitFor({ timeout: 20000 }); await page.waitForTimeout(500);
+  await page.locator('[data-testid=pptx-render] .pptx-preview-slide-wrapper').first().waitFor({ timeout: 20000 }); await settle(page);
   const pr = await page.evaluate(() => { const r = document.querySelector('[data-testid=pptx-render]'); return { children: r.children.length, text: r.innerText, imgs: r.querySelectorAll('img,canvas,svg').length, html: r.innerHTML.length }; });
   check('PowerPoint design rendered locally (layout, shapes, image, text)', pr.children > 0 && pr.html > 500 && /الطرق/.test(pr.text) && pr.imgs > 0, { ...pr, text: pr.text.slice(0, 50) }); await shot('pw-pptx.png');
   await page.getByRole('button', { name: 'إغلاق المعاينة' }).click(); await page.getByLabel('بحث', { exact: true }).fill('');
@@ -132,11 +133,11 @@ try {
 
   // ---- responsive layouts
   for (const [label, w, h] of [['desktop', 1366, 900], ['tablet', 820, 1180], ['phone', 375, 812]]) {
-    await page.setViewportSize({ width: w, height: h }); await page.goto(BASE + '/#archive'); await page.reload(); await page.getByRole('tab', { name: 'المستكشف', exact: true }).waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
+    await page.setViewportSize({ width: w, height: h }); await page.goto(BASE + '/#archive'); await page.reload(); await page.getByRole('tab', { name: 'المستكشف', exact: true }).waitFor({ timeout: 15000 }); await settle(page);
     const m = await page.evaluate(() => ({ overflow: (() => { window.scrollTo(-9999, 0); const a = Math.abs(window.scrollX); window.scrollTo(9999, 0); const b = Math.abs(window.scrollX); window.scrollTo(0, 0); return Math.max(a, b); })(), items: document.querySelectorAll('[data-testid=dms-item]').length, text: document.body.innerText.length }));
     if (m.overflow > 0) m.culprits = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 6).map((e) => `${e.tagName}.${String(e.className).slice(0, 60)} ${Math.round(e.getBoundingClientRect().width)}`));
     check(`${label} ${w}x${h}: no blank screen, no horizontal scroll`, m.overflow <= 0 && m.items > 0 && m.text > 100, m); await shot(`pw-${label}.png`);
-    for (const t of ['لوحة الأرشيف', 'الاسكنر', 'الإدارة']) { await tab(t); await page.waitForTimeout(500); }
+    for (const t of ['لوحة الأرشيف', 'الاسكنر', 'الإدارة']) { await tab(t); await settle(page); }
     check(`${label}: dashboard, scanner and admin tabs open without errors`, (await page.evaluate(() => { window.scrollTo(-9999, 0); const a = Math.abs(window.scrollX); window.scrollTo(9999, 0); const b = Math.abs(window.scrollX); return Math.max(a, b); })) === 0);
   }
   check('no JavaScript errors during the whole Chrome session', errors.length === 0 && consoleErrors.length === 0, [...errors, ...consoleErrors].slice(0, 3));

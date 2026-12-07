@@ -1,0 +1,32 @@
+DRAFT — NOT APPROVED. A legal review by the owner is required before this text is adopted. / مسودة غير معتمدة — تتطلب مراجعة المالك قبل الاعتماد.
+
+POMS Enterprise — Proprietary License (draft)
+
+Copyright (c) 2025-2026 Abdo Badran (عبده بدران). All rights reserved.
+
+1. Ownership. The software "POMS Enterprise" (also "POMS V4"), including its source code, user interface, documentation, designs, database schema and tooling written for it
+   (together, the "Software"), is the exclusive property of the copyright holder named above. No title or ownership is transferred by any copy, installation or use.
+
+2. No license by default. No right to use, copy, modify, merge, publish, distribute, sublicense, sell, host as a service, reverse engineer or create derivative works
+   is granted, except under a separate written agreement signed by the copyright holder. Access to this repository, or to a trial build, does not grant such a right.
+
+3. Limited trial use (to be confirmed by the owner). [DECISION NEEDED: whether, and under which conditions, an office may run a trial build; for how long; on how many devices.]
+
+4. Third-party components. The Software includes or depends on third-party components that remain under their own licenses; see THIRD_PARTY_NOTICES.md.
+   Nothing in this license restricts rights granted to you by those licenses for those components.
+
+5. Data. The Software does not contain, and the copyright holder does not own, the data an office enters into it (citizen files, requests, archives, messages). That data
+   belongs to the office that entered it and stays on the office's own machines; no data is sent to the copyright holder.
+
+6. No warranty. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE
+   AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+7. Governing law and venue. [DECISION NEEDED: jurisdiction — to be set by the owner with legal advice.]
+
+8. Contact. [DECISION NEEDED: owner's official contact address for licensing requests.]
+
+---------------------------------------------------------------------------------------------------------------------------------------
+نص عربي مختصر (للمراجعة): البرنامج «POMS Enterprise» بما فيه الشيفرة والواجهة والتوثيق ملك حصري لعبده بدران، جميع الحقوق محفوظة. لا يُمنح أي حق في الاستخدام
+أو النسخ أو التعديل أو التوزيع أو الاستضافة كخدمة إلا باتفاق خطي موقّع من المالك. المكوّنات الخارجية تبقى تحت رخصها (انظر THIRD_PARTY_NOTICES.md).
+بيانات المكتب (المواطنون والطلبات والأرشيف والمراسلات) ملك للمكتب ولا تُرسَل لأي جهة. البرنامج مقدّم «كما هو» دون أي ضمان.
+البنود 3 و7 و8 قرارات مطلوبة من المالك قبل الاعتماد.

@@ -2,6 +2,8 @@
 # Citizen 360 + Service Directory + health + correspondence suites on a throwaway database (legacy rows are created BEFORE migration 0009 to prove they survive).
 # Usage: tests/e2e/run-c360.sh [results-dir]      Needs: PostgreSQL server binaries, python3, node, google-chrome.
 set -uo pipefail
+# a developer's .env must never leak into test/preview servers (dotenv would fill secrets, ADMIN_PASSCODE, FORCE_HTTPS… the script does not set): ignore it
+export DOTENV_CONFIG_PATH=/dev/null
 
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 E2E="$APP/tests/e2e"
@@ -62,12 +64,25 @@ INSERT INTO requests (id, request_number, direction, request_type, title, descri
  VALUES ('legacy-r1', 'LEG-REQ-1', 'وارد', 'علاج', 'طلب علاج قديم', 'وصف', 'legacy-c1', 'مواطن قديم', 'جديد', 'عادي', 'u0', 'قديم', '2026-01-05');
 SQL
 # 2) the real migration set, then the server
-start_server 3236 $DB 127.0.0.1
+start_server 3236 $DB 127.0.0.1 POMS_LOGIN_RATE_MAX=300   # the UI suites sign in many times from one address
 PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
 node "$E2E/test-c360.mjs" http://127.0.0.1:3236 "$PGURL" "$WORK/c360-state.json" > "$OUT/c360.txt" 2>&1 || rc=1
+[[ -f "$E2E/test-route-auth.mjs" ]] && { node "$E2E/test-route-auth.mjs" http://127.0.0.1:3236 > "$OUT/route-auth.txt" 2>&1 || rc=1; }   # phase 8: every API route refuses anonymous requests except the documented public list
+# phase 9: citizen portal security on its OWN fresh database/server (the test creates registrations; POMS_TRUST_TUNNEL lets it present many visitor addresses from loopback)
+start_server 3237 poms_portal 127.0.0.1 POMS_TRUST_TUNNEL=true
+PORTALURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_portal"
+[[ -f "$E2E/pw-portal.mjs" ]] && { node "$E2E/pw-portal.mjs" http://127.0.0.1:3237 "$OUT/screenshots" "$WORK/portal-state.json" "$PORTALURL" > "$OUT/pw-portal.txt" 2>&1 || rc=1; }   # Chrome first: it creates the administrator
+[[ -f "$E2E/test-portal-security.mjs" ]] && { node "$E2E/test-portal-security.mjs" http://127.0.0.1:3237 "$PORTALURL" "$WORK/server-3237.log" "$WORK/portal-state.json" > "$OUT/portal-security.txt" 2>&1 || rc=1; }   # last: it exhausts the portal rate limit on purpose
 [[ -f "$E2E/pw-c360.mjs" ]] && { node "$E2E/pw-c360.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-c360.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-register.mjs" ]] && { node "$E2E/pw-register.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-register.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-theme.mjs" ]] && { node "$E2E/pw-theme.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-theme.txt" 2>&1 || rc=1; }
-for f in c360 pw-c360 pw-register pw-theme; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+[[ -f "$E2E/pw-a11y.mjs" ]] && { node "$E2E/pw-a11y.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-a11y.txt" 2>&1 || rc=1; }   # phase 7 polish: reduced motion, 44 px touch targets, mechanical a11y rules, keyboard-only flows
+[[ -f "$E2E/pw-ui.mjs" ]] && { node "$E2E/pw-ui.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-ui.txt" 2>&1 || rc=1; }
+[[ -f "$E2E/pw-shell.mjs" ]] && { node "$E2E/pw-shell.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-shell.txt" 2>&1 || rc=1; }
+[[ -f "$E2E/pw-perf.mjs" ]] && { node "$E2E/pw-perf.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-perf.txt" 2>&1 || rc=1; }
+[[ -f "$E2E/test-lists.mjs" ]] && { node "$E2E/test-lists.mjs" http://127.0.0.1:3236 "$PGURL" "$WORK/c360-state.json" > "$OUT/lists.txt" 2>&1 || rc=1; }   # server-side lists API (phase 3.5): totals, search, permissions, injection
+[[ -f "$E2E/pw-admin.mjs" ]] && { node "$E2E/pw-admin.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" "$PGURL" > "$OUT/pw-admin.txt" 2>&1 || rc=1; }   # phase 5b: WhatsApp, employees/sessions, settings (real Chrome, nothing is sent)
+[[ -f "$E2E/pw-lists.mjs" ]] && { node "$E2E/pw-lists.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" "$PGURL" > "$OUT/pw-lists.txt" 2>&1 || rc=1; }   # last: it adds thousands of synthetic rows
+for f in c360 route-auth pw-portal portal-security pw-c360 pw-register pw-theme pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"
 exit $rc

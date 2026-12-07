@@ -48,8 +48,14 @@ function tableProvider(d: TableDef): Provider {
       p.push(likes(tokens)); const li = p.length; p.push(limit, offset);
       // rank only the newest matches (cheap): inner query limits by date, outer query orders by title-match score then date
       const inner = Math.min(offset + limit + 150, 600);
-      const rows = await qs(`SELECT *, (CASE WHEN tn ILIKE ALL($${li}) THEN 2 ELSE 1 END) AS score FROM (SELECT ${d.id} AS id, ${d.title} AS title, ${d.sub} AS sub, ${d.date ? `${d.date}::text` : 'NULL'} AS date, ${d.textCol ? `left(${d.textCol}, 3000)` : 'NULL'} AS txt, ${d.extra ?? 'NULL'} AS extra, ${tn} AS tn FROM ${d.table} WHERE ${w} ORDER BY ${d.date ?? '1'} DESC NULLS LAST LIMIT ${inner}) m ORDER BY score DESC, date DESC NULLS LAST LIMIT $${p.length - 1} OFFSET $${p.length}`, p);
-      const cparams: unknown[] = []; const cc: string[] = ['true']; if (fuzzy) { cparams.push(tokens); cc.push(fuzzyCond(d, '$1')); } else for (const l of likes(tokens)) { cparams.push(l); cc.push(`${norm(d.hay)} ILIKE $${cparams.length}`); }
+      const cols = `${d.id} AS id, ${d.title} AS title, ${d.sub} AS sub, ${d.date ? `${d.date}::text` : 'NULL'} AS date, ${d.textCol ? `left(${d.textCol}, 3000)` : 'NULL'} AS txt, ${d.extra ?? 'NULL'} AS extra, ${tn} AS tn`;
+      if (fuzzy) {
+        // the typo-tolerant filter is the expensive part (levenshtein over every row): scan ONCE and take the hits and the capped count from the same pass (page 1 only, see below)
+        const rows = await qs<any>(`WITH f AS MATERIALIZED (SELECT ${cols} FROM ${d.table} WHERE ${w} ORDER BY ${d.date ?? '1'} DESC NULLS LAST LIMIT ${CAP + 1}) SELECT *, (CASE WHEN tn ILIKE ALL($${li}) THEN 2 ELSE 1 END) AS score, (SELECT count(*)::int FROM f) AS cnt_all FROM (SELECT * FROM f ORDER BY ${d.date ? 'date' : '1'} DESC NULLS LAST LIMIT ${inner}) m ORDER BY score DESC, date DESC NULLS LAST LIMIT $${p.length - 1} OFFSET $${p.length}`, p);
+        return { rows, cnt: rows.length ? Number(rows[0].cnt_all) : 0, fuzzy };
+      }
+      const rows = await qs(`SELECT *, (CASE WHEN tn ILIKE ALL($${li}) THEN 2 ELSE 1 END) AS score FROM (SELECT ${cols} FROM ${d.table} WHERE ${w} ORDER BY ${d.date ?? '1'} DESC NULLS LAST LIMIT ${inner}) m ORDER BY score DESC, date DESC NULLS LAST LIMIT $${p.length - 1} OFFSET $${p.length}`, p);
+      const cparams: unknown[] = []; const cc: string[] = ['true']; for (const l of likes(tokens)) { cparams.push(l); cc.push(`${norm(d.hay)} ILIKE $${cparams.length}`); }
       if (d.where) cc.push(d.where(e, cparams)); if (d.filters) cc.push(...d.filters(r, cparams));
       const cnt = (await qs<{ n: number }>(`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${d.table} WHERE ${cc.join(' AND ')} LIMIT ${CAP + 1}) x`, cparams))[0].n;
       return { rows, cnt, fuzzy };

@@ -91,12 +91,12 @@ p{line-height:1.9}</style></head><body>
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
-        <ShieldCheck className="w-5 h-5 text-[#0F2C59]" />
+    <div className="bg-ui-surface border border-ui-border rounded-ui-md p-6 space-y-4">
+      <div className="flex items-center gap-2 border-b border-ui-border pb-3">
+        <ShieldCheck className="w-5 h-5 text-ui-link" />
         <div>
-          <h2 className="text-base font-bold text-[#0F2C59]">مفتاح استرداد حساب المدير</h2>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <h2 className="text-base font-bold text-ui-link">مفتاح استرداد حساب المدير</h2>
+          <p className="text-[11px] text-ui-muted mt-0.5">
             يتيح لك تعيين كلمة مرور جديدة من شاشة الدخول إذا نسيتها، بدون الحاجة للإنترنت.
           </p>
         </div>
@@ -104,12 +104,12 @@ p{line-height:1.9}</style></head><body>
 
       {newKey ? (
         <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+          <div className="flex items-start gap-2 rounded-ui-sm border border-ui-warn bg-ui-warn-soft p-3 text-xs text-ui-warn">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <p>هذا المفتاح يظهر الآن فقط ولن يظهر مرة أخرى. اطبعه أو اكتبه واحفظه في مكان آمن خارج الجهاز.</p>
           </div>
           <div
-            className="font-mono-num text-xl tracking-widest text-center border-2 border-dashed border-[#0F2C59] rounded-lg py-4 select-all"
+            className="font-mono-num text-xl tracking-widest text-center border-2 border-dashed border-ui-brand rounded-ui-sm py-4 select-all"
             dir="ltr"
           >
             {newKey}
@@ -118,7 +118,7 @@ p{line-height:1.9}</style></head><body>
             <button
               type="button"
               onClick={printKey}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-bold cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               طباعة المفتاح
@@ -126,13 +126,13 @@ p{line-height:1.9}</style></head><body>
             <button
               type="button"
               onClick={() => void copyKey()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-ui-sm border border-ui-border-strong text-ui-text text-xs font-bold cursor-pointer"
             >
               <Copy className="w-4 h-4" />
               نسخ
             </button>
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-700">
+          <label className="flex items-center gap-2 text-xs text-ui-text">
             <input type="checkbox" checked={savedConfirmed} onChange={(e) => setSavedConfirmed(e.target.checked)} />
             حفظت المفتاح في مكان آمن
           </label>
@@ -140,7 +140,7 @@ p{line-height:1.9}</style></head><body>
             type="button"
             disabled={!savedConfirmed}
             onClick={() => setNewKey(null)}
-            className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+            className="px-4 py-2 rounded-ui-sm bg-emerald-600 text-ui-on-brand text-xs font-bold disabled:opacity-50 cursor-pointer"
           >
             تم، إخفاء المفتاح
           </button>
@@ -148,12 +148,12 @@ p{line-height:1.9}</style></head><body>
       ) : (
         <div className="space-y-3">
           {status?.hasKey ? (
-            <p className="flex items-center gap-2 text-sm text-emerald-700">
+            <p className="flex items-center gap-2 text-sm text-ui-success">
               <CheckCircle2 className="w-4 h-4" />
               يوجد مفتاح استرداد فعّال، أُنشئ في {status.createdAt ? formatDateTimeDMY(status.createdAt) : '—'}.
             </p>
           ) : (
-            <p className="flex items-center gap-2 text-sm text-amber-800">
+            <p className="flex items-center gap-2 text-sm text-ui-warn">
               <AlertTriangle className="w-4 h-4" />
               لا يوجد مفتاح استرداد بعد. أنشئ واحداً الآن حتى لا تفقد الوصول لحسابك.
             </p>
@@ -162,7 +162,7 @@ p{line-height:1.9}</style></head><body>
           {askPassword ? (
             <form onSubmit={handleGenerate} className="flex flex-col sm:flex-row sm:items-end gap-2">
               <div className="flex-1">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-ui-text mb-1">
                   أدخل كلمة المرور الحالية للتأكيد
                 </label>
                 <input
@@ -172,13 +172,13 @@ p{line-height:1.9}</style></head><body>
                   autoComplete="current-password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-left"
+                  className="w-full rounded-ui-sm border border-ui-border-strong px-3 py-2 text-sm text-left"
                 />
               </div>
               <button
                 type="submit"
                 disabled={generating}
-                className="px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-bold disabled:opacity-60 cursor-pointer"
+                className="px-4 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-bold disabled:opacity-60 cursor-pointer"
               >
                 {generating ? 'جارٍ الإنشاء...' : 'تأكيد وإنشاء'}
               </button>
@@ -188,7 +188,7 @@ p{line-height:1.9}</style></head><body>
                   setAskPassword(false);
                   setError(null);
                 }}
-                className="px-3 py-2 rounded-lg border border-slate-300 text-xs cursor-pointer"
+                className="px-3 py-2 rounded-ui-sm border border-ui-border-strong text-xs cursor-pointer"
               >
                 إلغاء
               </button>
@@ -197,13 +197,13 @@ p{line-height:1.9}</style></head><body>
             <button
               type="button"
               onClick={() => setAskPassword(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-ui-sm bg-ui-brand text-ui-on-brand text-xs font-bold cursor-pointer"
             >
               <KeyRound className="w-4 h-4" />
               {status?.hasKey ? 'إنشاء مفتاح جديد (يلغي القديم)' : 'إنشاء مفتاح استرداد'}
             </button>
           )}
-          {error && <p className="text-xs text-red-700">{error}</p>}
+          {error && <p className="text-xs text-ui-danger">{error}</p>}
         </div>
       )}
     </div>

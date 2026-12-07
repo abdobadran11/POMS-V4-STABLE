@@ -56,8 +56,8 @@ try {
   await shot('archive-details.png');
 
   // create folder, rename, drag & drop move
-  await clickText('button', 'مجلد جديد'); await wait(() => ev(`return !!document.querySelector('[role=dialog] input');`));
-  await ev(`const i = document.querySelector('[role=dialog] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'مجلد الواجهة'); i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 100)); document.querySelector('[role=dialog] button[type=submit]').click(); return true;`);
+  await clickText('button', 'مجلد جديد'); await wait(() => ev(`return !!document.querySelector('dialog[open] input');`));
+  await ev(`const i = document.querySelector('dialog[open] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'مجلد الواجهة'); i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 100)); document.querySelector('dialog[open] button[type=submit]').click(); return true;`);
   check('new folder created from the toolbar', await wait(async () => (await items()).includes('مجلد الواجهة')));
   // drag "English Folder" into the new folder using real DnD events
   await ev(`const dt = new DataTransfer(); const src = Array.from(document.querySelectorAll('[data-testid=dms-item]')).find((x) => x.getAttribute('data-name') === 'English Folder'); const dst = Array.from(document.querySelectorAll('[data-testid=dms-item]')).find((x) => x.getAttribute('data-name') === 'مجلد الواجهة');
@@ -69,7 +69,7 @@ try {
   // multi select + context menu
   await ev(`const els = Array.from(document.querySelectorAll('[data-testid=dms-item]')); els[0].click(); els[0].dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); return true;`);
   await ev(`const e = document.querySelector('[data-testid=dms-item]'); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 })); return true;`);
-  check('right-click opens the context menu', await wait(() => ev(`const m = document.querySelector('.dms-menu'); return !!m && m.textContent.includes('إعادة تسمية') && m.textContent.includes('حذف');`)));
+  check('right-click opens the context menu', await wait(() => ev(`const m = document.querySelector('[data-testid=dms-context-menu]'); return !!m && m.textContent.includes('إعادة تسمية') && m.textContent.includes('حذف');`)));
   await shot('archive-context-menu.png'); await ev(`document.body.click(); return true;`);
 
   // go back to the root of the imported tree, search the content
@@ -90,7 +90,7 @@ try {
 
   // dark mode
   await click('button[aria-label="الوضع الليلي"]');
-  check('night mode applies (dark background)', await wait(() => ev(`return document.querySelector('.dms-root').classList.contains('dms-dark') && getComputedStyle(document.querySelector('.dms-panel')).backgroundColor !== 'rgb(255, 255, 255)';`)));
+  check('night mode applies (dark background)', await wait(() => ev(`return document.documentElement.dataset.pomsTheme === 'dark' && getComputedStyle(document.querySelector('aside[aria-label="شجرة المجلدات"]')).backgroundColor !== 'rgb(255, 255, 255)';`)));
   await shot('archive-dark.png');
 
   // dashboard + admin tabs
@@ -102,9 +102,9 @@ try {
 
   // import dialog (folder input path is exercised by the API tests; here: dialog opens and shows guidance)
   await clickText('[role=tab]', 'المستكشف'); await wait(() => ev(`return Array.from(document.querySelectorAll('button')).some((b) => b.textContent.includes('استيراد مجلد'));`)); await clickText('button', 'استيراد مجلد');
-  check('import dialog opens with the preserved-structure notice', await wait(() => ev(`return document.querySelector('[role=dialog]')?.innerText.includes('المجلدات الفارغة') && document.querySelector('[role=dialog]')?.innerText.includes('لا تتغير ولا تُحذف');`)));
+  check('import dialog opens with the preserved-structure notice', await wait(() => ev(`return document.querySelector('dialog[open]')?.innerText.includes('المجلدات الفارغة') && document.querySelector('dialog[open]')?.innerText.includes('لا تتغير ولا تُحذف');`)));
   // drive the real upload engine with a scanned file list (fallback path: dropped files)
-  await ev(`document.querySelector('[role=dialog] button[aria-label="إغلاق"]').click(); return true;`);
+  await ev(`document.querySelector('dialog[open] button[aria-label="إغلاق"]').click(); return true;`);
 
   // phone layout
   await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });

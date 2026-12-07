@@ -98,7 +98,7 @@ export async function syncLocalPCFolder(params: {
       'المصدر': c.registrationSource,
       'تاريخ التسجيل': formatDateDMY(c.createdAt),
     }));
-    const citizensXlsx = buildExcelArrayBuffer(citizenRows, 'المواطنين', [
+    const citizensXlsx = await buildExcelArrayBuffer(citizenRows, 'المواطنين', [
       'الرقم المسلسل', 'رقم التسجيل', 'الاسم الرباعي', 'السن', 'الرقم القومي', 'الهاتف', 'الواتساب', 'المحافظة', 'القسم / المركز', 'العنوان التفصيلي', 'الحالة', 'تاريخ التسجيل'
     ]);
     await writeFileToDir(citizensDir, 'سجل_المواطنين.xlsx', citizensXlsx);
@@ -124,7 +124,7 @@ export async function syncLocalPCFolder(params: {
       'عمليات الطباعة': e.printsCount,
       'آخر دخول': formatDateTimeDMY(e.lastLoginAt),
     }));
-    const empXlsx = buildExcelArrayBuffer(empRows, 'الموظفين', [
+    const empXlsx = await buildExcelArrayBuffer(empRows, 'الموظفين', [
       'الاسم الكامل', 'اسم المستخدم', 'المسمى الوظيفي', 'القسم', 'الدور', 'الحالة', 'ساعات العمل على النظام'
     ]);
     await writeFileToDir(employeesDir, 'سجل_الموظفين.xlsx', empXlsx);
@@ -147,7 +147,7 @@ export async function syncLocalPCFolder(params: {
       'الحالة': r.status,
       'تاريخ التقديم': formatDateDMY(r.submissionDate),
     }));
-    const reqXlsx = buildExcelArrayBuffer(reqRows, 'الطلبات', [
+    const reqXlsx = await buildExcelArrayBuffer(reqRows, 'الطلبات', [
       'رقم الطلب', 'الاتجاه', 'النوع', 'الموضوع', 'المواطن', 'الوزارة', 'الحالة', 'تاريخ التقديم'
     ]);
     await writeFileToDir(reqDir, 'سجل_الطلبات.xlsx', reqXlsx);
@@ -162,7 +162,7 @@ export async function syncLocalPCFolder(params: {
       'الهاتف': m.phone || '',
       'الحالة': m.isActive ? 'نشط' : 'معطل',
     }));
-    const minXlsx = buildExcelArrayBuffer(minRows, 'الوزارات', [
+    const minXlsx = await buildExcelArrayBuffer(minRows, 'الوزارات', [
       'الكود', 'اسم الوزارة', 'القطاع', 'مسؤول الاتصال', 'الهاتف', 'الحالة'
     ]);
     await writeFileToDir(minDir, 'سجل_الوزارات.xlsx', minXlsx);
@@ -178,7 +178,7 @@ export async function syncLocalPCFolder(params: {
         'الحالة': l.status === 'printed' ? 'تمت الطباعة' : 'بانتظار الطباعة',
         'التاريخ': formatDateDMY(l.createdAt),
       }));
-      const letterXlsx = buildExcelArrayBuffer(letterRows, 'الخطابات', [
+      const letterXlsx = await buildExcelArrayBuffer(letterRows, 'الخطابات', [
         'الرقم المرجعي', 'عنوان الخطاب', 'المواطن', 'الوزارة', 'الحالة', 'التاريخ'
       ]);
       await writeFileToDir(lettersDir, 'سجل_الخطابات_المطبوعة.xlsx', letterXlsx);

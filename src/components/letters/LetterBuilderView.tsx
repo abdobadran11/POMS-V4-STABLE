@@ -1,3 +1,4 @@
+import { Button, DataTable, Input, Select, Tabs, Textarea } from '../../ui';
 import React, { useMemo, useState } from 'react';
 import {
   Printer,
@@ -227,62 +228,34 @@ export function LetterBuilderView({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
+      <div className="bg-ui-surface border border-ui-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <div>
-          <h2 className="text-lg font-bold text-[#0F2C59]">منظومة الخطابات الرسمية والطباعة</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h2 className="text-lg font-bold text-ui-link">منظومة الخطابات الرسمية والطباعة</h2>
+          <p className="text-xs text-ui-muted mt-0.5">
             إعداد المراسلات الرسمية بالترويسة المعتمدة وتصديرها بصيغة DOCX وPDF
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-          {canDesign && (
-            <button
-              type="button"
-              onClick={() => setTab('builder')}
-              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-                tab === 'builder' ? 'bg-white text-[#0F2C59] shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              مصمم الخطابات
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setTab('queue')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-              tab === 'queue' ? 'bg-white text-[#0F2C59] shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            قائمة الطباعة ({printedDocs.filter((p) => p.status === 'pending_print').length})
-          </button>
-          {canManageTemplates && (
-            <button
-              type="button"
-              onClick={() => setTab('templates')}
-              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-                tab === 'templates' ? 'bg-white text-[#0F2C59] shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              إدارة القوالب ({templates.length})
-            </button>
-          )}
-        </div>
+        <Tabs<'builder' | 'queue' | 'templates'> label="أقسام الخطابات والطباعة" className="border-b-0" value={tab} onChange={setTab} items={[
+          ...(canDesign ? [{ id: 'builder' as const, label: 'مصمم الخطابات', testId: 'tab-builder' }] : []),
+          { id: 'queue' as const, label: `قائمة الطباعة (${printedDocs.filter((p) => p.status === 'pending_print').length})`, testId: 'tab-queue' },
+          ...(canManageTemplates ? [{ id: 'templates' as const, label: `إدارة القوالب (${templates.length})`, testId: 'tab-templates' }] : []),
+        ]} />
       </div>
 
       {/* Builder Tab */}
       {tab === 'builder' && canDesign && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          <div className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 no-print">
-            <h3 className="text-sm font-bold text-[#0F2C59]">إعداد بيانات الخطاب</h3>
+          <div className="xl:col-span-5 bg-ui-surface border border-ui-border rounded-xl p-5 space-y-4 no-print">
+            <h3 className="text-sm font-bold text-ui-link">إعداد بيانات الخطاب</h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">ربط بطلب حالي</label>
-                <select
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-request">ربط بطلب حالي</label>
+                <Select id="lb-request"
                   value={selectedReqId}
                   onChange={(e) => setSelectedReqId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  className="w-full"
                 >
                   <option value="">-- خطاب حر --</option>
                   {requests.map((r) => (
@@ -290,7 +263,7 @@ export function LetterBuilderView({
                       {r.requestNumber} · {r.citizenName}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {selectedRequest && (
                   <div className="mt-2">
                     <MinistryWhatsAppButton request={selectedRequest} compact context="الخطابات والتزكيات" />
@@ -298,11 +271,11 @@ export function LetterBuilderView({
                 )}
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">اختيار قالب</label>
-                <select
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-template">اختيار قالب</label>
+                <Select id="lb-template"
                   value={selectedTemplateId}
                   onChange={(e) => applyTemplate(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  className="w-full"
                 >
                   <option value="">-- القالب الافتراضي --</option>
                   {templates.map((t) => (
@@ -310,55 +283,55 @@ export function LetterBuilderView({
                       {t.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">الرقم المرجعي</label>
-                <input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-reference">الرقم المرجعي</label>
+                <Input id="lb-reference"
                   type="text"
                   value={referenceNumber}
                   onChange={(e) => setReferenceNumber(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono-num"
+                  className="w-full"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">عنوان الخطاب</label>
-                <input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-title">عنوان الخطاب</label>
+                <Input id="lb-title"
                   type="text"
                   value={letterTitle}
                   onChange={(e) => setLetterTitle(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">اسم المكتب في الترويسة</label>
-                <input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-office">اسم المكتب في الترويسة</label>
+                <Input id="lb-office"
                   type="text"
                   value={officeTitle}
                   onChange={(e) => setOfficeTitle(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">صفة / اسم النائب</label>
-                <input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-deputy">صفة / اسم النائب</label>
+                <Input id="lb-deputy"
                   type="text"
                   value={deputyName}
                   onChange={(e) => setDeputyName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full"
                 />
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-slate-700">نص الخطاب (يدعم الحقول الديناميكية)</label>
+                <label className="text-xs font-semibold text-ui-text" htmlFor="lb-body">نص الخطاب (يدعم الحقول الديناميكية)</label>
               </div>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {[
@@ -372,44 +345,44 @@ export function LetterBuilderView({
                     key={token}
                     type="button"
                     onClick={() => setBodyTemplate((prev) => `${prev} ${token}`)}
-                    className="px-2 py-1 rounded bg-slate-100 text-[11px] font-mono-num text-[#0F2C59] hover:bg-slate-200 cursor-pointer"
+                    className="px-2 py-1 rounded bg-ui-surface-2 text-[11px] font-mono-num text-ui-link hover:bg-ui-surface-2 cursor-pointer"
                   >
                     {token}
                   </button>
                 ))}
               </div>
-              <textarea
+              <Textarea id="lb-body"
                 rows={8}
                 value={bodyTemplate}
                 onChange={(e) => setBodyTemplate(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs leading-relaxed"
+                className="w-full leading-relaxed"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">توقيع المسؤول</label>
-                <input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-signature">توقيع المسؤول</label>
+                <Input id="lb-signature"
                   type="text"
                   value={signatureTitle}
                   onChange={(e) => setSignatureTitle(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">تذييل الصفحة</label>
-                <input
+                <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-footer">تذييل الصفحة</label>
+                <Input id="lb-footer"
                   type="text"
                   value={footerText}
                   onChange={(e) => setFooterText(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2.5 pt-3 border-t border-slate-200">
-              <button
-                type="button"
+            <div className="flex flex-wrap gap-2.5 pt-3 border-t border-ui-border">
+              <Button
+               
                 onClick={() => {
                   exportDocumentToArabicPdf({
                     officeTitle,
@@ -423,28 +396,28 @@ export function LetterBuilderView({
                   });
                   showToast('تم فتح نافذة حفظ وطباعة الخطاب بصيغة PDF.', 'success');
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold hover:bg-[#0A1E3D] cursor-pointer"
+                variant="primary" size="sm"
               >
                 <FileDown className="w-4 h-4" />
                 <span>تصدير PDF / طباعة</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+               
                 onClick={() => void handleExportDocx()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                variant="secondary" size="sm"
               >
                 <FileDown className="w-4 h-4" />
                 <span>تصدير DOCX</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+               
                 disabled={saving}
                 onClick={() => void handleQueueForPrint()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#C5A253] bg-[#C5A253]/15 text-[#0F2C59] text-xs font-semibold hover:bg-[#C5A253]/25 cursor-pointer"
+                variant="accent" size="sm"
               >
                 <Send className="w-4 h-4" />
                 <span>اعتماد وإرسال للطباعة</span>
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -495,20 +468,20 @@ export function LetterBuilderView({
       {/* Print Queue Tab */}
       {tab === 'queue' && (
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
-            <span className="text-xs font-bold text-[#0F2C59]">تصدير سجل الخطابات الرسمية:</span>
+          <div className="bg-ui-surface border border-ui-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
+            <span className="text-xs font-bold text-ui-link">تصدير سجل الخطابات الرسمية:</span>
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
+              <Button
+               
                 onClick={() => void downloadAuthorizedFile('/api/local-storage/excel/letters', 'سجل_الخطابات_المطبوعة.xlsx')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer"
+                variant="secondary" size="sm"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>سجل الخطابات (.xlsx)</span>
-              </button>
+              </Button>
               {printedDocs.length > 0 && (
-                <button
-                  type="button"
+                <Button
+                 
                   onClick={() =>
                     exportTableToArabicPdf({
                       title: 'سجل الخطابات الرسمية المعتمدة',
@@ -526,91 +499,49 @@ export function LetterBuilderView({
                       ]),
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer"
+                  variant="secondary" size="sm"
                 >
                   <FileDown className="w-3.5 h-3.5" />
                   <span>تصدير القائمة PDF</span>
-                </button>
+                </Button>
               )}
             </div>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden no-print">
+          <div className="bg-ui-surface border border-ui-border rounded-xl overflow-hidden no-print">
             {printedDocs.length === 0 ? (
               <div className="p-12 text-center">
-                <FileText className="w-8 h-8 text-slate-400 mx-auto mb-3" />
-                <p className="text-sm font-bold text-slate-800">لا توجد مستندات في قائمة الطباعة</p>
-                <p className="text-xs text-slate-500 mt-1">
+                <FileText className="w-8 h-8 text-ui-muted mx-auto mb-3" />
+                <p className="text-sm font-bold text-ui-text">لا توجد مستندات في قائمة الطباعة</p>
+                <p className="text-xs text-ui-muted mt-1">
                   عند اعتماد خطابات من مصمم الخطابات ستظهر هنا للطباعة والتوثيق.
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
-                      <th className="py-3 px-4">الرقم المرجعي</th>
-                      <th className="py-3 px-4">عنوان الخطاب</th>
-                      <th className="py-3 px-4">المواطن / الوزارة</th>
-                      <th className="py-3 px-4">الحالة</th>
-                      <th className="py-3 px-4">مرات الطباعة</th>
-                      <th className="py-3 px-4">الإجراء</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs">
-                    {printedDocs.map((p) => (
-                      <tr key={p.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-4 font-mono-num font-bold text-[#0F2C59]">{p.referenceNumber}</td>
-                        <td className="py-3 px-4 font-semibold text-slate-900">{p.title}</td>
-                        <td className="py-3 px-4 text-slate-600">
-                          {p.citizenName || '—'} · {p.ministryName || '—'}
-                        </td>
-                        <td className="py-3 px-4">
-                          <StatusTag status={p.status === 'printed' ? 'تمت الطباعة' : 'جاهز للطباعة'} />
-                        </td>
-                        <td className="py-3 px-4 font-mono-num">{p.printCount}</td>
-                        <td className="py-3 px-4 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setActivePrintDoc(p)}
-                            className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
-                          >
-                            معاينة
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              exportDocumentToArabicPdf({
-                                officeTitle: p.officeTitle || officeTitle,
-                                deputyName: p.deputyName || deputyName,
-                                referenceNumber: p.referenceNumber,
-                                dateLabel: formatDateDMY(p.createdAt),
-                                title: p.title,
-                                bodyText: p.renderedContent,
-                                signatureTitle: p.signatureTitle || signatureTitle,
-                                footerText: p.footerText || footerText,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold cursor-pointer"
-                          >
-                            <FileDown className="w-3.5 h-3.5" />
-                            <span>PDF</span>
-                          </button>
-                          {canPrint && (
-                            <button
-                              type="button"
-                              onClick={() => void handleExecutePrint(p)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>طباعة</span>
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable<PrintedDocument> testId="print-queue-table" caption="قائمة الطباعة والخطابات المعتمدة" rows={printedDocs} rowKey={(p) => p.id} pageSizes={[25, 50, 100]} defaultPageSize={25} columns={[
+                { id: 'ref', header: 'الرقم المرجعي', cell: (p) => <span className="font-mono-num font-bold text-ui-link">{p.referenceNumber}</span> },
+                { id: 'title', header: 'عنوان الخطاب', cell: (p) => <span className="font-semibold text-ui-text">{p.title}</span> },
+                { id: 'who', header: 'المواطن / الوزارة', cell: (p) => <span className="text-ui-muted">{p.citizenName || '—'} · {p.ministryName || '—'}</span> },
+                { id: 'status', header: 'الحالة', cell: (p) => <StatusTag status={p.status === 'printed' ? 'تمت الطباعة' : 'جاهز للطباعة'} /> },
+                { id: 'count', header: 'مرات الطباعة', cell: (p) => <span className="font-mono-num">{p.printCount}</span> },
+                { id: 'act', header: 'الإجراء', cell: (p) => (
+                  <span className="flex items-center gap-2">
+                    <Button onClick={() => setActivePrintDoc(p)} variant="secondary" size="sm">معاينة</Button>
+                    <Button
+                      onClick={() => exportDocumentToArabicPdf({ officeTitle: p.officeTitle || officeTitle, deputyName: p.deputyName || deputyName, referenceNumber: p.referenceNumber, dateLabel: formatDateDMY(p.createdAt), title: p.title, bodyText: p.renderedContent, signatureTitle: p.signatureTitle || signatureTitle, footerText: p.footerText || footerText })}
+                      variant="secondary" size="sm"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>PDF</span>
+                    </Button>
+                    {canPrint && (
+                      <Button onClick={() => void handleExecutePrint(p)} variant="primary" size="sm">
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>طباعة</span>
+                      </Button>
+                    )}
+                  </span>
+                ) },
+              ]} />
             )}
           </div>
 
@@ -646,65 +577,65 @@ export function LetterBuilderView({
       {/* Templates Tab */}
       {tab === 'templates' && canManageTemplates && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
-          <form onSubmit={handleSaveTemplate} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-            <h3 className="text-sm font-bold text-[#0F2C59]">حفظ الترويسة والنص الحالي كقالب رسمي</h3>
+          <form onSubmit={handleSaveTemplate} className="bg-ui-surface border border-ui-border rounded-xl p-5 space-y-4">
+            <h3 className="text-sm font-bold text-ui-link">حفظ الترويسة والنص الحالي كقالب رسمي</h3>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">اسم القالب *</label>
-              <input
+              <label className="block text-xs font-semibold text-ui-text mb-1">اسم القالب *</label>
+              <Input
                 type="text"
                 required
                 value={newTplName}
                 onChange={(e) => setNewTplName(e.target.value)}
                 placeholder="مثال: خطاب تزكية لوزارة الصحة"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">التصنيف</label>
-              <input
+              <label className="block text-xs font-semibold text-ui-text mb-1">التصنيف</label>
+              <Input
                 type="text"
                 value={newTplCategory}
                 onChange={(e) => setNewTplCategory(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full"
               />
             </div>
-            <button
+            <Button
               type="submit"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
+              variant="primary" size="sm"
             >
               <Save className="w-4 h-4" />
               <span>حفظ كقالب جديد</span>
-            </button>
+            </Button>
           </form>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-            <h3 className="text-sm font-bold text-[#0F2C59]">القوالب المحفوظة</h3>
+          <div className="bg-ui-surface border border-ui-border rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-bold text-ui-link">القوالب المحفوظة</h3>
             {templates.length === 0 ? (
-              <p className="text-xs text-slate-500 py-8 text-center">لا توجد قوالب محفوظة بعد.</p>
+              <p className="text-xs text-ui-muted py-8 text-center">لا توجد قوالب محفوظة بعد.</p>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-ui-border">
                 {templates.map((t) => (
                   <div key={t.id} className="py-3 flex items-center justify-between text-xs">
                     <div>
-                      <p className="font-bold text-slate-900">{t.name}</p>
-                      <p className="text-slate-500 mt-0.5">{t.category}</p>
+                      <p className="font-bold text-ui-text">{t.name}</p>
+                      <p className="text-ui-muted mt-0.5">{t.category}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
+                      <Button
+                       
                         onClick={() => {
                           applyTemplate(t.id);
                           setTab('builder');
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 font-semibold text-[#0F2C59] cursor-pointer"
+                        variant="secondary" size="sm"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>استخدام</span>
-                      </button>
+                      </Button>
                       <button
                         type="button"
                         onClick={() => void handleDeleteTemplate(t.id)}
-                        className="p-1.5 rounded text-red-600 hover:bg-red-50 cursor-pointer"
+                        className="p-1.5 rounded text-ui-danger hover:bg-ui-danger-soft cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

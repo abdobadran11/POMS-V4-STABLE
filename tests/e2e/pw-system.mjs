@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const { Client } = require('pg');
 const [BASE, OUT, STATE, WORK, PGURL] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
@@ -16,7 +17,7 @@ const mkCtx = async (extra = {}) => { const c = await browser.newContext({ viewp
 const external = []; const errors = [];
 const ctx = await mkCtx(); const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
 let TOKEN = ''; const call = (method, p, body, tok = TOKEN) => page.evaluate(async ([m, u, b, t]) => { const r = await fetch(u, { method: m, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch { /* empty */ } return { status: r.status, data: j }; }, [method, p, body ?? null, tok]);
-const go = async (hash) => { await page.goto(`${BASE}/#${hash}`); await page.reload(); await page.waitForTimeout(800); };
+const go = async (hash) => { await page.goto(`${BASE}/#${hash}`); await page.reload(); await settle(page); };
 try {
   check(`runs on real Google Chrome ${browser.version()}`, /Chrome/.test(await page.evaluate(() => navigator.userAgent)));
   await page.goto(BASE + '/'); const lg = await page.evaluate(async ([u, p]) => { const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: u, password: p }) }); return r.json(); }, [USER, PASS]); TOKEN = lg.token;
@@ -38,8 +39,8 @@ try {
   // use the clerk's device (never the administrator's own, whose revocation would end this very session)
   await sql(`UPDATE sys_devices SET approved = false, revoked_at = NULL WHERE employee_uid = (SELECT uid FROM employees WHERE username = 'clerk')`); await page.getByTestId('tab-search').click().catch(() => undefined); await go('system'); await page.getByTestId('tab-devices').click(); await page.waitForSelector('[data-testid=device-row]', { timeout: 10000 });
   const row = page.locator('[data-testid=device-row]', { hasText: 'موظف clerk' }).first(); check('a device of another user shows as waiting for approval', /ينتظر الاعتماد/.test(await row.innerText()));
-  await row.getByRole('button', { name: 'اعتماد' }).click(); await page.waitForTimeout(800); check('it can be approved from the screen (database updated)', (await sql(`SELECT approved FROM sys_devices WHERE employee_uid = (SELECT uid FROM employees WHERE username = 'clerk') LIMIT 1`))[0].approved === true);
-  await page.locator('[data-testid=device-row]', { hasText: 'موظف clerk' }).first().getByRole('button', { name: 'إلغاء الاعتماد' }).click(); await page.waitForTimeout(800);
+  await row.getByRole('button', { name: 'اعتماد' }).click(); await settle(page); check('it can be approved from the screen (database updated)', (await sql(`SELECT approved FROM sys_devices WHERE employee_uid = (SELECT uid FROM employees WHERE username = 'clerk') LIMIT 1`))[0].approved === true);
+  await page.locator('[data-testid=device-row]', { hasText: 'موظف clerk' }).first().getByRole('button', { name: 'إلغاء الاعتماد' }).click(); await settle(page);
   check('it can be revoked from the screen (database updated, shown as ملغى)', (await sql(`SELECT count(*) FROM sys_devices WHERE revoked_at IS NOT NULL AND employee_uid = (SELECT uid FROM employees WHERE username = 'clerk')`))[0].count > 0 && /ملغى/.test(await page.getByTestId('sys-devices').innerText()));
   check('login history is shown with Arabic result labels', /ناجح/.test(await page.getByTestId('sys-devices').innerText()));
   // ---- remote access wizard
@@ -61,7 +62,7 @@ try {
   await rp.getByTestId('login-totp').fill('123456'); await rp.getByRole('button', { name: /دخول إلى المنظومة/ }).click(); await rp.waitForSelector('text=رمز المصادقة الثنائية غير صحيح', { timeout: 8000 }).catch(() => undefined); check('a wrong code is refused with a clear message', /غير صحيح/.test(await rp.locator('body').innerText()));
   await rp.getByTestId('login-totp').fill(cf.recoveryCodes[0]); await rp.getByRole('button', { name: /دخول إلى المنظومة/ }).click(); await rp.getByTestId('conn-badge').waitFor({ timeout: 15000 }); check('a recovery code completes the remote login and the app opens', await rp.getByTestId('conn-badge').isVisible());
   check('the remote user does NOT see administration (system.view/manage) tabs', await (async () => { await rp.goto(`${BASE}/#system`); await rp.reload(); await rp.getByTestId('sys-security').waitFor({ timeout: 10000 }); return (await rp.getByTestId('tab-devices').count()) === 0 && (await rp.getByTestId('tab-updates').count()) === 0; })());
-  check('a user without system.manage does not see the update card in Settings', await (async () => { await rp.goto(`${BASE}/#settings`); await rp.reload(); await rp.waitForTimeout(2500); return (await rp.getByTestId('settings-updates').count()) === 0 && (await rp.locator('body').innerText()).length > 50; })());
+  check('a user without system.manage does not see the update card in Settings', await (async () => { await rp.goto(`${BASE}/#settings`); await rp.reload(); await rp.locator('#main-content').waitFor({ timeout: 25000 }); await settle(rp, { quiet: 600 }); return (await rp.getByTestId('settings-updates').count()) === 0 && (await rp.locator('body').innerText()).length > 50; })());
   await rctx.close();
   // ---- lost-response retry: the server creates the citizen, the browser never sees the answer, retries with the SAME key → exactly one record
   await call('POST', '/api/remote/settings', { enabled: false }); await page.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
@@ -92,7 +93,7 @@ try {
   await page.getByTestId('upd-file').setInputFiles(zipOk); await page.waitForSelector('[data-testid=upd-staged]:has-text("9.9.0")', { timeout: 15000 }); const stg = await page.getByTestId('upd-staged').innerText();
   check('a signed package shows version, SHA256, signature ✓, integrity ✓, compatibility ✓ and the Arabic notes', /9\.9\.0/.test(stg) && /[0-9a-f]{64}/.test(stg) && /التوقيع الرقمي/.test(stg) && /توافق/.test(stg) && /تحسينات تجريبية/.test(stg));
   await page.screenshot({ path: path.join(OUT, 'sys-updates.png') });
-  page.once('dialog', (d) => d.accept()); const callsBefore = fs.existsSync(path.join(WORK, 'updater-called.txt')) ? fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') : ''; await page.getByTestId('upd-apply').click(); await page.waitForTimeout(2500);
+  page.once('dialog', (d) => d.accept()); const callsBefore = fs.existsSync(path.join(WORK, 'updater-called.txt')) ? fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') : ''; await page.getByTestId('upd-apply').click(); for (let i = 0; i < 100 && !(fs.existsSync(path.join(WORK, 'updater-called.txt')) && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') !== callsBefore); i++) await new Promise((r) => setTimeout(r, 200));   // wait for the updater hand-over itself (the file the fake updater writes), up to 20 s
   check('"install now" takes the mandatory backup and hands over to the updater', fs.existsSync(path.join(WORK, 'updater-called.txt')) && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8').includes('POMS-Update-9.9.0.zip') && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') !== callsBefore);
   // ---- Settings hosts the same update panel; approved releases can be listed and one chosen
   await go('settings'); await page.getByTestId('settings-updates').waitFor({ timeout: 25000 }); const sp = page.getByTestId('settings-updates'); await sp.getByTestId('upd-current').waitFor({ timeout: 15000 });
@@ -103,7 +104,7 @@ try {
   await page.route('**/api/update/download', (r) => { sentTag = JSON.parse(r.request().postData() || '{}').tag; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, errors: [] }) }); });
   await sp.getByTestId('upd-list').click(); await sp.getByTestId('upd-release').first().waitFor({ timeout: 15000 });
   check('approved releases are listed newest first; one without a published SHA256 cannot be downloaded', (await sp.getByTestId('upd-release').count()) === 2 && /9\.6\.0/.test(await sp.getByTestId('upd-release').first().innerText()) && await sp.getByTestId('upd-pick-9.5.0').isDisabled() && await sp.getByTestId('upd-pick-9.6.0').isEnabled());
-  await sp.getByTestId('upd-pick-9.6.0').click(); await page.waitForTimeout(800); check('choosing a release sends exactly that tag to the server', sentTag === 'v9.6.0', sentTag);
+  await sp.getByTestId('upd-pick-9.6.0').click(); await settle(page); check('choosing a release sends exactly that tag to the server', sentTag === 'v9.6.0', sentTag);
   await page.screenshot({ path: path.join(OUT, 'settings-updates.png') }); await page.unroute('**/api/update/releases'); await page.unroute('**/api/update/download');
   await go('system');
   // ---- diagnostics + support

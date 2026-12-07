@@ -1,9 +1,9 @@
+import { Button, Input, Select, Textarea } from '../../ui';
 import { ThemeToggle } from '../../context/ThemeContext';
 import React, { useEffect, useState } from 'react';
 import {
   UserPlus,
   CheckCircle2,
-  AlertTriangle,
   ArrowRight,
   ShieldCheck,
   Building2,
@@ -48,38 +48,15 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
   const [backId, setBackId] = useState<IdImageState | null>(null);
 
   const [customDistricts, setCustomDistricts] = useState<Record<string, string[]>>({});
-  const [checkingNid, setCheckingNid] = useState(false);
-  const [nidDuplicate, setNidDuplicate] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [confirmation, setConfirmation] = useState<{
-    registrationNumber: string;
-    requestNumber: string;
-    fullName: string;
-  } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ reference: string } | null>(null);
 
   useEffect(() => {
     void apiRequest<{ customDistricts: Record<string, string[]> }>('/api/public/districts')
       .then((res) => setCustomDistricts(res.customDistricts || {}))
       .catch(() => {});
   }, []);
-
-  const checkNationalIdDuplicate = async (nidValue: string) => {
-    const cleaned = nidValue.trim();
-    if (!/^[0-9]{14}$/.test(cleaned)) {
-      setNidDuplicate(false);
-      return;
-    }
-    setCheckingNid(true);
-    try {
-      const res = await apiRequest<{ exists: boolean }>(`/api/public/check-nid/${cleaned}`);
-      setNidDuplicate(res.exists);
-    } catch {
-      setNidDuplicate(false);
-    } finally {
-      setCheckingNid(false);
-    }
-  };
 
   const validateAll = async (): Promise<boolean> => {
     const nextErrors: Record<string, string> = {};
@@ -93,19 +70,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
     }
 
     const nidErr = validateNationalId(nationalId);
-    if (nidErr) {
-      nextErrors.nationalId = nidErr;
-    } else {
-      try {
-        const res = await apiRequest<{ exists: boolean }>(`/api/public/check-nid/${nationalId.trim()}`);
-        if (res.exists) {
-          setNidDuplicate(true);
-          nextErrors.nationalId = 'هذا الرقم القومي مسجل بالفعل في النظام ولا يمكن تكراره.';
-        }
-      } catch {
-        // Handled server-side on submit
-      }
-    }
+    if (nidErr) nextErrors.nationalId = nidErr;
 
     const phoneErr = validateEgyptPhone(phone);
     if (phoneErr) nextErrors.phone = phoneErr;
@@ -140,11 +105,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
         return;
       }
 
-      const res = await apiRequest<{
-        registrationNumber: string;
-        requestNumber: string;
-        fullName: string;
-      }>('/api/public/register', {
+      const res = await apiRequest<{ reference: string }>('/api/public/register', {
         method: 'POST',
         body: JSON.stringify({
           fullName: fullName.trim(),
@@ -164,7 +125,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
       });
 
       setConfirmation(res);
-      showToast('تم إرسال طلبك بنجاح وحفظه في منظومة المكتب.', 'success');
+      showToast('تم استلام طلبك. سيراجعه المكتب ويتواصل معك عند الحاجة.', 'success');
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : 'تعذر إتمام التسجيل.',
@@ -188,24 +149,23 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
     setFrontId(null);
     setBackId(null);
     setErrors({});
-    setNidDuplicate(false);
     setConfirmation(null);
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA]">
+    <div className="min-h-screen bg-ui-bg">
       <ThemeToggle className="fixed bottom-4 end-4 z-40" />
-      <header className="bg-[#0F2C59] text-white border-b border-[#C5A253]/40">
+      <header className="bg-ui-brand text-ui-on-brand border-b border-ui-accent">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_mlu9oomlu9oomlu9_51cff395.jpeg"
+              src="/assets/aistudio/emblem-160.webp"
               alt="النائب محمد كليب"
-              className="w-12 h-12 rounded-xl object-cover object-top border-2 border-[#C5A253] shrink-0"
+              className="w-12 h-12 rounded-xl object-cover object-top border-2 border-ui-accent shrink-0"
             />
             <div>
               <h1 className="text-base sm:text-lg font-bold">مكتب النائب محمد كليب</h1>
-              <p className="text-xs text-[#C5A253]">بوابة التسجيل الذاتي للمواطنين · نظام إدارة الطلبات (POMS V3)</p>
+              <p className="text-xs text-ui-accent">بوابة التسجيل الذاتي للمواطنين · نظام إدارة الطلبات (POMS V3)</p>
             </div>
           </div>
           <button
@@ -221,195 +181,175 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
         {confirmation ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-            <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto mb-5">
+          <div className="bg-ui-surface border border-ui-border rounded-xl p-8 text-center">
+            <div className="w-16 h-16 rounded-full bg-ui-success-soft text-ui-success flex items-center justify-center mx-auto mb-5">
               <CheckCircle2 className="w-9 h-9" />
             </div>
-            <h2 className="text-2xl font-bold text-[#0F2C59] mb-2">
+            <h2 className="text-2xl font-bold text-ui-link mb-2">
               تم استلام تسجيلك بنجاح
             </h2>
-            <p className="text-sm text-slate-600 mb-2">
-              أهلاً بك يا <span className="font-bold text-slate-900">{confirmation.fullName}</span>. تم إرسال بياناتك وطلبك إلى وحدة المراجعة بحالة: <span className="font-bold text-[#0F2C59]">بانتظار المراجعة</span>.
+            <p className="text-sm text-ui-muted mb-2">
+              أهلاً بك يا <span className="font-bold text-ui-text">{fullName.trim()}</span>. تم استلام بياناتك وطلبك وسيراجعها المكتب ويتواصل معك عند الحاجة.
             </p>
-            <p className="text-xs text-slate-500 font-mono-num mb-6">
+            <p className="text-xs text-ui-muted font-mono-num mb-6">
               تاريخ التقديم: {formatDateDMY(new Date())}
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg mx-auto mb-8 text-right">
-              <div className="rounded-lg border border-slate-200 bg-[#F5F7FA] p-4">
-                <p className="text-xs text-slate-500">رقم التسجيل المرجعي</p>
-                <p className="text-lg font-bold text-[#0F2C59] font-mono-num mt-1">
-                  {confirmation.registrationNumber}
+            <div className="max-w-sm mx-auto mb-8 text-right">
+              <div className="rounded-lg border border-ui-border bg-ui-bg p-4" data-testid="portal-reference">
+                <p className="text-xs text-ui-muted">الرقم المرجعي لطلبك</p>
+                <p className="text-lg font-bold text-ui-link font-mono-num mt-1" dir="ltr">
+                  {confirmation.reference}
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-[#F5F7FA] p-4">
-                <p className="text-xs text-slate-500">رقم الطلب الوارد</p>
-                <p className="text-lg font-bold text-[#0F2C59] font-mono-num mt-1">
-                  {confirmation.requestNumber}
-                </p>
-              </div>
+              <p className="text-[11px] text-ui-muted mt-3">احتفظ بهذا الرقم عند مراجعة المكتب. لحمايتك لا تُعرض هنا أي بيانات مسجّلة سابقًا.</p>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
+              <Button
+               
                 onClick={resetForm}
-                className="px-5 py-2.5 rounded-lg bg-[#0F2C59] text-white text-sm font-semibold hover:bg-[#0A1E3D] transition-colors cursor-pointer"
+                variant="primary" size="md"
               >
                 تسجيل مواطن آخر
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+               
                 onClick={onBackToLogin}
-                className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                variant="secondary" size="md"
               >
                 العودة إلى صفحة الدخول
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-8">
-            <div className="border-b border-slate-200 pb-5">
-              <div className="flex items-center gap-2.5 text-[#0F2C59] mb-1">
+          <form onSubmit={handleSubmit} className="bg-ui-surface border border-ui-border rounded-xl p-6 sm:p-8 space-y-8">
+            <div className="border-b border-ui-border pb-5">
+              <div className="flex items-center gap-2.5 text-ui-link mb-1">
                 <UserPlus className="w-5 h-5" />
                 <h2 className="text-xl font-bold">نموذج تسجيل مواطن وتقديم طلب</h2>
               </div>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-ui-muted">
                 يرجى إدخال البيانات بدقة مطابقة لبطاقة الرقم القومي. يمكنك رفع صور البطاقة أو تصويرها مباشرة بالكاميرا.
               </p>
             </div>
 
             {/* Section 1: Personal Info */}
             <section className="space-y-4">
-              <h3 className="text-sm font-bold text-[#0F2C59]">1. البيانات الشخصية</h3>
+              <h3 className="text-sm font-bold text-ui-link">1. البيانات الشخصية</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    الاسم الرباعي كاملاً <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    الاسم الرباعي كاملاً <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="مثال: محمد أحمد محمود عبد الله"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   />
-                  {errors.fullName && <p className="text-xs text-red-600 mt-1">{errors.fullName}</p>}
+                  {errors.fullName && <p className="text-xs text-ui-danger mt-1">{errors.fullName}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    الرقم القومي (14 رقماً) <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    الرقم القومي (14 رقماً) <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="text"
                     inputMode="numeric"
                     maxLength={14}
                     value={nationalId}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
-                      setNationalId(val);
-                      if (val.length === 14) {
-                        void checkNationalIdDuplicate(val);
-                      } else {
-                        setNidDuplicate(false);
-                      }
+                      setNationalId(e.target.value.replace(/\D/g, ''));
                     }}
                     placeholder="29001010101234"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono-num focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   />
-                  {checkingNid && (
-                    <p className="text-xs text-slate-500 mt-1">جارٍ التحقق من عدم تكرار الرقم القومي...</p>
-                  )}
-                  {nidDuplicate && (
-                    <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      هذا الرقم القومي مسجل مسبقاً في قاعدة البيانات.
-                    </p>
-                  )}
-                  {errors.nationalId && !nidDuplicate && (
-                    <p className="text-xs text-red-600 mt-1">{errors.nationalId}</p>
+                  {errors.nationalId && (
+                    <p className="text-xs text-ui-danger mt-1">{errors.nationalId}</p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    السن <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    السن <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="number"
                     min={16}
                     max={110}
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
                     placeholder="35"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono-num focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   />
-                  {errors.age && <p className="text-xs text-red-600 mt-1">{errors.age}</p>}
+                  {errors.age && <p className="text-xs text-ui-danger mt-1">{errors.age}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    رقم الهاتف (11 رقماً) <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    رقم الهاتف (11 رقماً) <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="tel"
                     inputMode="numeric"
                     maxLength={11}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
                     placeholder="01012345678"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono-num focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   />
-                  {errors.phone && <p className="text-xs text-red-600 mt-1">{errors.phone}</p>}
+                  {errors.phone && <p className="text-xs text-ui-danger mt-1">{errors.phone}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     رقم الواتساب (اختياري)
                   </label>
-                  <input
+                  <Input
                     type="tel"
                     inputMode="numeric"
                     maxLength={15}
                     value={whatsapp}
                     onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ''))}
                     placeholder="يترك فارغاً إذا كان مطابقاً للهاتف"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono-num focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   />
-                  {errors.whatsapp && <p className="text-xs text-red-600 mt-1">{errors.whatsapp}</p>}
+                  {errors.whatsapp && <p className="text-xs text-ui-danger mt-1">{errors.whatsapp}</p>}
                 </div>
               </div>
             </section>
 
             {/* Section 2: Address with cascading Governorate -> Districts + manual add */}
-            <section className="space-y-4 pt-4 border-t border-slate-100">
-              <h3 className="text-sm font-bold text-[#0F2C59]">2. العنوان الجغرافي</h3>
+            <section className="space-y-4 pt-4 border-t border-ui-border">
+              <h3 className="text-sm font-bold text-ui-link">2. العنوان الجغرافي</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    المحافظة <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    المحافظة <span className="text-ui-danger">*</span>
                   </label>
-                  <select
+                  <Select
                     value={governorate}
                     onChange={(e) => {
                       setGovernorate(e.target.value);
                       setCenter('');
                     }}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   >
                     {EGYPT_GOVERNORATES.map((gov) => (
                       <option key={gov} value={gov}>
                         {gov}
                       </option>
                     ))}
-                  </select>
-                  {errors.governorate && <p className="text-xs text-red-600 mt-1">{errors.governorate}</p>}
+                  </Select>
+                  {errors.governorate && <p className="text-xs text-ui-danger mt-1">{errors.governorate}</p>}
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    المركز / القسم / الحي <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    المركز / القسم / الحي <span className="text-ui-danger">*</span>
                   </label>
                   <DistrictSelect
                     governorate={governorate}
@@ -418,43 +358,43 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                     onChange={(val) => setCenter(val)}
                     onCustomDistrictAdded={setCustomDistricts}
                   />
-                  {errors.center && <p className="text-xs text-red-600 mt-1">{errors.center}</p>}
+                  {errors.center && <p className="text-xs text-ui-danger mt-1">{errors.center}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
                     القرية / الشياخة
                   </label>
-                  <input
+                  <Input
                     type="text"
                     value={village}
                     onChange={(e) => setVillage(e.target.value)}
                     placeholder="اختياري"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   />
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    العنوان التفصيلي <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    العنوان التفصيلي <span className="text-ui-danger">*</span>
                   </label>
-                  <input
+                  <Input
                     type="text"
                     value={detailedAddress}
                     onChange={(e) => setDetailedAddress(e.target.value)}
                     placeholder="الشارع، رقم المنزل، معلم مميز"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-xs focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   />
                   {errors.detailedAddress && (
-                    <p className="text-xs text-red-600 mt-1">{errors.detailedAddress}</p>
+                    <p className="text-xs text-ui-danger mt-1">{errors.detailedAddress}</p>
                   )}
                 </div>
               </div>
             </section>
 
             {/* Section 3: ID Images (Upload OR Camera Capture) */}
-            <section className="space-y-4 pt-4 border-t border-slate-100">
-              <h3 className="text-sm font-bold text-[#0F2C59]">3. صور بطاقة الرقم القومي (رفع صورة أو التصوير بالكاميرا)</h3>
+            <section className="space-y-4 pt-4 border-t border-ui-border">
+              <h3 className="text-sm font-bold text-ui-link">3. صور بطاقة الرقم القومي (رفع صورة أو التصوير بالكاميرا)</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <IdCardCaptureInput
                   label="صورة البطاقة الأمامية"
@@ -480,12 +420,12 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
             </section>
 
             {/* Section 4: Request Details */}
-            <section className="space-y-4 pt-4 border-t border-slate-100">
-              <h3 className="text-sm font-bold text-[#0F2C59]">4. تفاصيل الطلب</h3>
+            <section className="space-y-4 pt-4 border-t border-ui-border">
+              <h3 className="text-sm font-bold text-ui-link">4. تفاصيل الطلب</h3>
               <div className="grid grid-cols-1 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    نوع الطلب <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    نوع الطلب <span className="text-ui-danger">*</span>
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {REQUEST_TYPES.map((type) => (
@@ -495,8 +435,8 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                         onClick={() => setRequestType(type)}
                         className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           requestType === type
-                            ? 'bg-[#0F2C59] text-white border-[#0F2C59]'
-                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                            ? 'bg-ui-brand text-ui-on-brand border-ui-brand'
+                            : 'bg-ui-surface text-ui-text border-ui-border-strong hover:bg-ui-surface-2'
                         }`}
                       >
                         {type}
@@ -506,35 +446,35 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    وصف الطلب بالتفصيل <span className="text-red-600">*</span>
+                  <label className="block text-xs font-semibold text-ui-text mb-1.5">
+                    وصف الطلب بالتفصيل <span className="text-ui-danger">*</span>
                   </label>
-                  <textarea
+                  <Textarea
                     rows={4}
                     value={requestDescription}
                     onChange={(e) => setRequestDescription(e.target.value)}
                     placeholder="اكتب تفاصيل الشكوى أو الطلب والجهة المعنية إن وجدت..."
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0F2C59] focus:outline-none"
+                    className="w-full"
                   />
                   {errors.requestDescription && (
-                    <p className="text-xs text-red-600 mt-1">{errors.requestDescription}</p>
+                    <p className="text-xs text-ui-danger mt-1">{errors.requestDescription}</p>
                   )}
                 </div>
               </div>
             </section>
 
-            <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <ShieldCheck className="w-4 h-4 text-[#0F2C59]" />
+            <div className="pt-4 border-t border-ui-border flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2 text-xs text-ui-muted">
+                <ShieldCheck className="w-4 h-4 text-ui-link" />
                 <span>تُحفظ البيانات تلقائياً في المجلد المحلي للمكتب وسجل المراجعة</span>
               </div>
-              <button
+              <Button
                 type="submit"
-                disabled={submitting || nidDuplicate}
-                className="px-6 py-3 rounded-lg bg-[#0F2C59] text-white text-sm font-bold hover:bg-[#0A1E3D] transition-colors disabled:opacity-50 cursor-pointer"
+                disabled={submitting}
+                variant="primary" size="md"
               >
                 {submitting ? 'جارٍ حفظ وإرسال الطلب...' : 'إرسال طلب التسجيل'}
-              </button>
+              </Button>
             </div>
           </form>
         )}

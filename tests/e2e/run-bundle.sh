@@ -3,6 +3,8 @@
 # packages next to it (prepare-runtime.sh), starts THAT bundle (no source tree, no project node_modules) and runs the OCR / search / bridge suite on it.
 # Usage: tests/e2e/run-bundle.sh [results-dir]      (needs network once for `npm install` of the runtime packages)
 set -uo pipefail
+# a developer's .env must never leak into test/preview servers (dotenv would fill secrets, ADMIN_PASSCODE, FORCE_HTTPS… the script does not set): ignore it
+export DOTENV_CONFIG_PATH=/dev/null
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; E2E="$APP/tests/e2e"; OUT="${1:-$(mktemp -d)}"; WORK="$(mktemp -d)"
 PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"; PGPORT=55498; PID=""
 cleanup() { [[ -n "$PID" ]] && { pkill -P "$PID" 2>/dev/null; kill "$PID" 2>/dev/null; }; "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1; rm -rf "$WORK"; }

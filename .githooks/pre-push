@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Blocks pushes that contain secrets or data files. Enable once per clone: git config core.hooksPath .githooks
-bad=$(git diff --name-only --diff-filter=AM @{u}..HEAD 2>/dev/null | grep -iE '(^|/)\.env($|\.[^e])|\.(dump|pem|key|p12|pfx|exe|sql\.gz)$|(^|/)\.claude/settings\.local\.json$' || true)
-if [[ -n "$bad" ]]; then echo "push blocked, sensitive-looking files:"; echo "$bad"; exit 1; fi
-if git diff @{u}..HEAD 2>/dev/null | grep -E '^\+' | grep -qE 'gh[pous]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY'; then echo "push blocked: secret-looking text in the diff"; exit 1; fi
+# Blocks pushes that contain secrets or data files. Enable once per clone: git config core.hooksPath .githooks   (`npm run setup` does it)
+# Git feeds one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>. We inspect exactly the commits being sent,
+# including a NEW branch (remote sha = 0000…): then "commits not on any remote branch yet" are inspected.
+zero=0000000000000000000000000000000000000000
+pat_files='(^|/)\.env($|\.[^e])|\.(dump|pem|key|p12|pfx|exe|sql\.gz|sqlite|sqlite3|db|pgdump)$|(^|/)\.claude/settings\.local\.json$|(^|/)(pgdata|backups|office-storage|\.dev-storage)/'
+pat_text='gh[pous]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY'
+while read -r _lref lsha _rref rsha; do
+  [[ "$lsha" == "$zero" ]] && continue   # deleting a branch
+  if [[ "$rsha" == "$zero" ]]; then range=("$lsha" --not --remotes); else range=("$rsha..$lsha"); fi
+  bad=$(git log "${range[@]}" --diff-filter=AM --name-only --format= 2>/dev/null | grep -iE "$pat_files" | sort -u || true)
+  if [[ -n "$bad" ]]; then echo "push blocked, sensitive-looking files:"; echo "$bad"; exit 1; fi
+  if git log "${range[@]}" -p --format= 2>/dev/null | grep -E '^\+' | grep -qE "$pat_text"; then echo "push blocked: secret-looking text in the commits being pushed"; exit 1; fi
+done
 exit 0

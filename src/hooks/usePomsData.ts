@@ -54,6 +54,9 @@ interface LocalTreeResponse {
   stats?: StorageStats;
 }
 
+export type HeavyKey = 'citizens' | 'requests' | 'requestHistory' | 'requestMinistries' | 'archiveDocs' | 'auditLogs' | 'printedDocs' | 'trashItems' | 'storageStats';
+export interface DataCounts { citizens: number; pendingReview: number; requests: number; pendingPrint: number; trash: number }
+
 export interface PomsDataState {
   citizens: Citizen[];
   requests: RequestRecord[];
@@ -79,6 +82,16 @@ export interface PomsDataState {
   localTree: LocalFolderNode[];
   storageStats: StorageStats | null;
   loadingData: boolean;
+  /** true while a big list requested with ensure() is on its way */
+  loadingHeavy: boolean;
+  /** bumped after every refresh(): server lists re-fetch themselves when it changes */
+  dataVersion: number;
+  /** numbers for the sidebar badges and totals, always from the database (never counted from a loaded page) */
+  counts: DataCounts;
+  /** Loads the big lists (citizens, requests, requestHistory, requestMinistries, archiveDocs, auditLogs, printedDocs, trashItems, storageStats) the first time a screen needs them. */
+  ensure: (keys: HeavyKey[]) => Promise<void>;
+  /** Fetches the lists for the local-folder mirror without keeping them in memory. */
+  loadSyncData: () => Promise<{ citizens: Citizen[]; requests: RequestRecord[]; printedDocs: PrintedDocument[] }>;
   refresh: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
 }
@@ -108,8 +121,42 @@ export function usePomsData(): PomsDataState {
   const [localTree, setLocalTree] = useState<LocalFolderNode[]>([]);
   const [storageStats, setStorageStats] = useState<StorageStats | null>(null);
   const [loadingData, setLoadingData] = useState(true);
+  const [loadingHeavy, setLoadingHeavy] = useState(false);
+  const [dataVersion, setDataVersion] = useState(0);
+  const [counts, setCounts] = useState<DataCounts>({ citizens: 0, pendingReview: 0, requests: 0, pendingPrint: 0, trash: 0 });
+  const loadedHeavy = useRef<Set<HeavyKey>>(new Set());
   const knownNotifIdsRef = useRef<Set<string>>(new Set());
   const initializedNotifsRef = useRef(false);
+
+  const applyHeavy = useCallback((d: Partial<ApiDataResponse>) => {
+    if (d.citizens) setCitizens(d.citizens);
+    if (d.requests) setRequests(d.requests);
+    if (d.requestHistory) setRequestHistory(d.requestHistory);
+    if (d.requestMinistries) setRequestMinistries(d.requestMinistries);
+    if (d.archiveDocs) setArchiveDocs(d.archiveDocs);
+    if (d.auditLogs) setAuditLogs(d.auditLogs);
+    if (d.printedDocs) setPrintedDocs(d.printedDocs);
+    if (d.trashItems) setTrashItems(d.trashItems);
+    if (d.storageStats !== undefined && d.storageStats !== null) setStorageStats(d.storageStats);
+  }, []);
+
+  const loadHeavy = useCallback(async (keys: HeavyKey[], force = false) => {
+    const need = force ? keys : keys.filter((k) => !loadedHeavy.current.has(k));
+    if (need.length === 0) return;
+    setLoadingHeavy(true);
+    try {
+      const d = await apiRequest<Partial<ApiDataResponse>>(`/api/data?scope=heavy&keys=${need.join(',')}`);
+      need.forEach((k) => loadedHeavy.current.add(k));
+      applyHeavy(d);
+    } finally { setLoadingHeavy(false); }
+  }, [applyHeavy]);
+
+  const ensure = useCallback((keys: HeavyKey[]) => (employee && employee.status === 'active' ? loadHeavy(keys).catch((e) => console.error('Failed loading POMS lists:', e)) : Promise.resolve()), [employee?.uid, employee?.status, loadHeavy]);
+
+  const loadSyncData = useCallback(async () => {
+    const d = await apiRequest<Partial<ApiDataResponse>>('/api/data?scope=heavy&keys=citizens,requests,printedDocs');
+    return { citizens: d.citizens || [], requests: d.requests || [], printedDocs: d.printedDocs || [] };
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!employee || employee.status !== 'active') {
@@ -134,6 +181,8 @@ export function usePomsData(): PomsDataState {
       setStorageStats(null);
       knownNotifIdsRef.current = new Set();
       initializedNotifsRef.current = false;
+      loadedHeavy.current = new Set();
+      setCounts({ citizens: 0, pendingReview: 0, requests: 0, pendingPrint: 0, trash: 0 });
       setLoadingData(false);
       return;
     }
@@ -146,7 +195,7 @@ export function usePomsData(): PomsDataState {
         empPerms.includes('settings.manage');
 
       const [dataRes, treeRes] = await Promise.all([
-        apiRequest<ApiDataResponse>('/api/data'),
+        apiRequest<ApiDataResponse>('/api/data?scope=core'),
         canViewTree
           ? apiRequest<LocalTreeResponse>('/api/local-storage/tree').catch(
               (): LocalTreeResponse => ({
@@ -178,44 +227,37 @@ export function usePomsData(): PomsDataState {
         }
       }
 
-      setCitizens(dataRes.citizens || []);
-      setRequests(dataRes.requests || []);
-      setRequestHistory(dataRes.requestHistory || []);
-      setRequestMinistries(dataRes.requestMinistries || []);
+      // core answer: reference data only. The big lists are filled in by applyHeavy() for the screens that asked for them.
       setMinistries(dataRes.ministries || []);
       setSecretariats(dataRes.secretariats || []);
       setEmployees(dataRes.employees || []);
-      setArchiveDocs(dataRes.archiveDocs || []);
       setLetterTemplates(dataRes.letterTemplates || []);
-      setPrintedDocs(dataRes.printedDocs || []);
       setNotifications(nextNotifs);
-      setTrashItems(dataRes.trashItems || []);
       setWhatsappGroups(dataRes.whatsappGroups || []);
       setWhatsappTemplates(dataRes.whatsappTemplates || []);
-      setAuditLogs(dataRes.auditLogs || []);
       setBackups(dataRes.backups || []);
       setOfficeSettings(dataRes.officeSettings || null);
       setCustomDistricts(dataRes.customDistricts || {});
       setOfficeBaseDir(dataRes.officeBaseDir || treeRes.baseDir || '');
       setLocalTree(treeRes.tree || []);
-      setStorageStats(dataRes.storageStats || treeRes.stats || null);
+      if (dataRes.storageStats !== undefined && dataRes.storageStats !== null) setStorageStats(dataRes.storageStats);
+      else if (treeRes.stats) setStorageStats(treeRes.stats);
+
+      void apiRequest<DataCounts>('/api/lists/counts').then(setCounts).catch(() => undefined);
+      // lists a screen already loaded are re-read so they never show stale rows after a save; screens using server lists re-fetch on dataVersion
+      const again = Array.from(loadedHeavy.current);
+      if (again.length > 0) await loadHeavy(again, true);
+      setDataVersion((v) => v + 1);
 
       if (getLinkedFolderName()) {
-        void syncLocalPCFolder({
-          citizens: dataRes.citizens || [],
-          employees: dataRes.employees || [],
-          requests: dataRes.requests || [],
-          ministries: dataRes.ministries || [],
-          notifications: nextNotifs,
-          printedDocs: dataRes.printedDocs || [],
-        });
+        void loadSyncData().then((d) => syncLocalPCFolder({ ...d, employees: dataRes.employees || [], ministries: dataRes.ministries || [], notifications: nextNotifs }));
       }
     } catch (err) {
       console.error('Failed loading POMS data:', err);
     } finally {
       setLoadingData(false);
     }
-  }, [employee?.uid, employee?.status, showToast]);
+  }, [employee?.uid, employee?.status, showToast, loadHeavy, loadSyncData]);
 
   const refreshNotifications = useCallback(async () => {
     if (!employee || employee.status !== 'active') return;
@@ -289,6 +331,11 @@ export function usePomsData(): PomsDataState {
     localTree,
     storageStats,
     loadingData,
+    loadingHeavy,
+    dataVersion,
+    counts,
+    ensure,
+    loadSyncData,
     refresh,
     refreshNotifications,
   };

@@ -2,6 +2,7 @@
 // QR codes keep a light quiet zone, letter paper stays white, printing ignores the dark theme, images are never filtered.
 // node pw-theme.mjs <base> <screenshots-dir> <state.json>   (runs after pw-register.mjs on the same database)
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 600)}` : ''}`); };
@@ -9,7 +10,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const ctx = await browser.newContext({ viewport: { width: 1366, height: 950 }, locale: 'ar-EG', reducedMotion: 'reduce' }); const external = []; const errors = [];
 await ctx.route('**/*', (r) => { const u = r.request().url(); if (/^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u) || /^(data|blob|about):/.test(u)) return r.continue(); external.push(u); return r.abort(); });
 const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
-const go = async (hash) => { await page.goto(`${BASE}/#${hash}`); await page.reload(); await page.waitForTimeout(1500); };
+const go = async (hash) => { await page.goto(`${BASE}/#${hash}`); await page.reload(); await settle(page); };
 let TOKEN = '';
 const call = (method, p, body) => page.evaluate(async ([m, u, b, t]) => { const r = await fetch(u, { method: m, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch { /* empty */ } return { status: r.status, data: j }; }, [method, p, body ?? null, TOKEN]);
 const theme = () => page.locator('html').getAttribute('data-poms-theme');
@@ -31,7 +32,7 @@ const scan = (min) => page.evaluate((min) => {
   }
   return bad;
 }, min);
-const SCREENS = [['dashboard', 'لوحة التحكم'], ['citizens360', 'Citizen 360'], ['citizens', 'السجل التقليدي'], ['requests', 'الطلبات'], ['ministries', 'الوزارات'], ['directory', 'الدليل'], ['health', 'الصحة'], ['outgoing', 'الصادر'], ['archive', 'الأرشيف'], ['letters', 'الخطابات'], ['employees', 'الموظفون'], ['reports', 'التقارير'], ['settings', 'الإعدادات']];
+const SCREENS = [['dashboard', 'لوحة التحكم'], ['citizens360', 'Citizen 360'], ['citizens', 'السجل التقليدي'], ['requests', 'الطلبات'], ['ministries', 'الوزارات'], ['directory', 'الدليل'], ['health', 'الصحة'], ['outgoing', 'الصادر'], ['archive', 'الأرشيف'], ['letters', 'الخطابات'], ['messenger', 'الدردشة الداخلية'], ['chat_review', 'سجل المراسلات'], ['employees', 'الموظفون'], ['reports', 'التقارير'], ['settings', 'الإعدادات']];
 try {
   check(`runs on real Google Chrome ${browser.version()}`, /Chrome/.test(await page.evaluate(() => navigator.userAgent)));
   await page.goto(BASE + '/'); const lg = await call('POST', '/api/auth/login', { username: USER, password: PASS }); TOKEN = lg.data?.token ?? ''; check('admin login', lg.status === 200);
@@ -76,7 +77,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 }); await go('dashboard'); check('phone width: the system toggle is reachable', await page.locator('header').getByRole('button', { name: 'الوضع الداكن للنظام' }).isVisible());
   check('phone width: no horizontal page scroll in dark mode', (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 2);
   // login screen has its own toggle (no header yet)
-  await page.evaluate(() => { localStorage.setItem('poms_theme', 'dark'); }); await page.context().clearCookies(); await page.evaluate(() => { try { sessionStorage.clear(); } catch { /* empty */ } }); await page.goto(BASE + '/'); await page.reload(); await page.waitForTimeout(1200);
+  await page.evaluate(() => { localStorage.setItem('poms_theme', 'dark'); }); await page.context().clearCookies(); await page.evaluate(() => { try { sessionStorage.clear(); } catch { /* empty */ } }); await page.goto(BASE + '/'); await page.reload(); await settle(page);
   check('login screen follows the system theme and offers a toggle', (await theme()) === 'dark' && (await page.getByRole('button', { name: 'الوضع الداكن للنظام' }).count()) >= 1);
   console.log(`contrast offenders per screen: ${JSON.stringify(report)}`);
   check('no external (internet) requests were made', external.length === 0, external); check('no page errors', errors.length === 0, errors);

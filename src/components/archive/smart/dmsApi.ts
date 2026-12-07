@@ -9,7 +9,7 @@ export interface DmsDoc {
 export interface DmsFolderItem { id: string; name: string; path: string; files: number; size: number; subfolders: number; updated_at: string; trashed?: boolean }
 export interface TreeFolder { id: string; parent_id: string | null; name: string; path: string; files: number }
 export interface Browse {
-  folder: { id: string; name: string; path: string } | null; breadcrumbs: { id: string; name: string }[]; folders: DmsFolderItem[]; documents: DmsDoc[];
+  folder: { id: string; name: string; path: string } | null; breadcrumbs: { id: string; name: string }[]; folders: DmsFolderItem[]; documents: DmsDoc[]; hasMore?: boolean; offset?: number;
   totals: { files: number; folders: number; size: number }; permissions: { canWrite: boolean };
 }
 export const CONF_LABELS = ['عام', 'داخلي', 'سري', 'سري للغاية'];

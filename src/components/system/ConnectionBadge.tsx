@@ -12,7 +12,7 @@ export function ConnectionBadge() {
   return (
     <span role="status" aria-live="polite" data-testid="conn-badge" data-state={snap} data-kind={kind} title={`حالة الاتصال: ${label}`}
       className={`no-print inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${ok ? 'border-emerald-300 text-emerald-700 bg-emerald-50' : 'border-amber-400 text-amber-800 bg-amber-50'}`}>
-      <Icon className="w-3.5 h-3.5" aria-hidden /> <span className="hidden sm:inline">{label}</span>
+      <Icon className="w-3.5 h-3.5" aria-hidden /> <span className="hidden xl:inline">{label}</span>
     </span>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Clock,
@@ -17,22 +17,10 @@ import {
   FileSpreadsheet,
   FileDown,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  LineChart,
-  Line,
-  CartesianGrid,
-} from 'recharts';
+import { ChartSlot, LazyCompletionPieChart, LazyMonthlyLineChart, LazyPerformanceBarChart, LazyTypeBarChart } from './charts.lazy';
 import { useAuth } from '../../context/AuthContext';
-import { downloadAuthorizedFile } from '../../lib/api';
+import { useToast } from '../../context/ToastContext';
+import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
 import {
   AppSection,
   AuditLog,
@@ -55,12 +43,10 @@ import {
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
 
 interface RoleDashboardProps {
-  citizens: Citizen[];
-  requests: RequestRecord[];
   ministries: Ministry[];
   employees: Employee[];
-  printedDocs: PrintedDocument[];
-  auditLogs: AuditLog[];
+  /** Changes after every save: the numbers are read again from the database. */
+  dataVersion: number;
   onNavigate: (section: AppSection) => void;
   onQuickCreateCitizen: () => void;
   onQuickCreateRequest: () => void;
@@ -69,15 +55,25 @@ interface RoleDashboardProps {
   onQuickCreateEmployee: () => void;
 }
 
+/** What the employee dashboards show, aggregated by the database (GET /api/lists/dashboard/role). */
+interface RoleSummary {
+  citizens: { total: number; pendingReview: number; missing: number };
+  requests: { total: number; open: number; completed: number; rejected: number; delayed: number; awaiting: number; mine: number; todayIncoming: number; completionRate: number };
+  byType: { name: string; count: number }[];
+  monthly: { month: string; total: number; completed: number }[];
+  perEmployee: { uid: string; completed: number; open: number }[];
+  latestSelfRegistered: Citizen[]; pendingApprovals: Citizen[];
+  delayedRequests: RequestRecord[]; awaitingRequests: RequestRecord[]; latestRequests: RequestRecord[];
+  pendingPrint: PrintedDocument[]; donePrint: number; audit: AuditLog[];
+}
+const EMPTY: RoleSummary = { citizens: { total: 0, pendingReview: 0, missing: 0 }, requests: { total: 0, open: 0, completed: 0, rejected: 0, delayed: 0, awaiting: 0, mine: 0, todayIncoming: 0, completionRate: 0 }, byType: [], monthly: [], perEmployee: [], latestSelfRegistered: [], pendingApprovals: [], delayedRequests: [], awaitingRequests: [], latestRequests: [], pendingPrint: [], donePrint: 0, audit: [] };
+
 const CHART_COLORS = ['#0F2C59', '#C5A253', '#1E40AF', '#047857', '#B45309', '#64748B'];
 
 export function RoleDashboard({
-  citizens,
-  requests,
   ministries,
   employees,
-  printedDocs,
-  auditLogs,
+  dataVersion,
   onNavigate,
   onQuickCreateCitizen,
   onQuickCreateRequest,
@@ -88,81 +84,29 @@ export function RoleDashboard({
   const { employee, hasPermission } = useAuth();
   const role = employee?.role || 'reception';
 
-  const stats = useMemo(() => {
-    const totalCitizens = citizens.length;
-    const pendingReview = citizens.filter((c) => c.reviewStatus === 'بانتظار المراجعة').length;
-    const missingData = citizens.filter(
-      (c) => (c.reviewStatus || '').startsWith('ناقص') || c.reviewStatus === 'مطلوب استكمال بيانات'
-    ).length;
-    const openRequests = requests.filter((r) => !['مكتمل', 'مرفوض'].includes(r.status)).length;
-    const completedRequests = requests.filter((r) => r.status === 'مكتمل').length;
-    const activeEmployees = employees.filter((e) => e.status === 'active').length;
-    const delayedRequests = requests.filter(
-      (r) => !['مكتمل', 'مرفوض'].includes(r.status) && daysBetween(r.submissionDate) > 7
-    );
-    const completionRate =
-      requests.length > 0 ? Math.round((completedRequests / requests.length) * 100) : 0;
-
-    return {
-      totalCitizens,
-      pendingReview,
-      missingData,
-      openRequests,
-      completedRequests,
-      activeEmployees,
-      delayedRequests,
-      completionRate,
-    };
-  }, [citizens, requests, employees]);
-
-  const requestsByTypeData = useMemo(
-    () =>
-      REQUEST_TYPES.map((type) => ({
-        name: type,
-        count: requests.filter((r) => r.requestType === type).length,
-      })),
-    [requests]
-  );
-
+  const { showToast } = useToast();
+  const [summary, setSummary] = useState<RoleSummary | null>(null);
+  useEffect(() => { let on = true; apiRequest<RoleSummary>('/api/lists/dashboard/role').then((d) => { if (on) setSummary(d); }).catch(() => { if (on) showToast('تعذر تحميل أرقام اللوحة. أعد فتح الصفحة أو حدّثها.', 'error'); }); return () => { on = false; }; }, [dataVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const S = summary ?? EMPTY;
+  // every figure below comes from the database (never counted from a page of records)
+  const stats = {
+    totalCitizens: S.citizens.total, pendingReview: S.citizens.pendingReview, missingData: S.citizens.missing,
+    openRequests: S.requests.open, completedRequests: S.requests.completed, activeEmployees: employees.filter((e) => e.status === 'active').length,
+    delayedCount: S.requests.delayed, delayedRequests: S.delayedRequests, completionRate: S.requests.completionRate,
+  };
+  const requestsByTypeData = useMemo(() => REQUEST_TYPES.map((type) => ({ name: type, count: S.byType.find((t) => t.name === type)?.count ?? 0 })), [S.byType]);
   const employeePerfData = useMemo(
-    () =>
-      employees.slice(0, 6).map((emp) => ({
-        name: (emp.fullName || emp.username || 'موظف').split(' ').slice(0, 2).join(' '),
-        completed: requests.filter((r) => r.assignedToUid === emp.uid && r.status === 'مكتمل').length,
-        open: requests.filter(
-          (r) => r.assignedToUid === emp.uid && !['مكتمل', 'مرفوض'].includes(r.status)
-        ).length,
-      })),
-    [employees, requests]
+    () => employees.slice(0, 6).map((emp) => ({ name: (emp.fullName || emp.username || 'موظف').split(' ').slice(0, 2).join(' '), completed: S.perEmployee.find((p) => p.uid === emp.uid)?.completed ?? 0, open: S.perEmployee.find((p) => p.uid === emp.uid)?.open ?? 0 })),
+    [employees, S.perEmployee],
   );
-
-  const monthlyData = useMemo(() => {
-    const map = new Map<string, { month: string; total: number; completed: number }>();
-    for (const req of requests) {
-      const m = (req.submissionDate || toIsoDate()).slice(0, 7);
-      const curr = map.get(m) || { month: m, total: 0, completed: 0 };
-      curr.total += 1;
-      if (req.status === 'مكتمل') curr.completed += 1;
-      map.set(m, curr);
-    }
-    return Array.from(map.values()).sort((a, b) => a.month.localeCompare(b.month));
-  }, [requests]);
-
-  const latestSelfRegistered = useMemo(
-    () => citizens.filter((c) => c.registrationSource === 'بوابة المواطن').slice(0, 5),
-    [citizens]
-  );
-
-  const pendingApprovals = useMemo(
-    () => citizens.filter((c) => c.reviewStatus === 'بانتظار المراجعة').slice(0, 8),
-    [citizens]
-  );
+  const monthlyData = S.monthly;
+  const latestSelfRegistered = S.latestSelfRegistered;
+  const pendingApprovals = S.pendingApprovals;
 
   const todayIso = toIsoDate();
 
   // --- RECEPTION DASHBOARD ---
   if (role === 'reception') {
-    const todayIncoming = requests.filter((r) => r.submissionDate === todayIso && r.direction === 'وارد');
     return (
       <div className="space-y-6">
         <div className="bg-[#0F2C59] text-white rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -202,7 +146,7 @@ export function RoleDashboard({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">طلبات اليوم الواردة</p>
-            <p className="text-2xl font-bold text-[#0F2C59] font-mono-num mt-2">{todayIncoming.length}</p>
+            <p className="text-2xl font-bold text-[#0F2C59] font-mono-num mt-2">{S.requests.todayIncoming}</p>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">تسجيلات بانتظار المراجعة</p>
@@ -276,8 +220,7 @@ export function RoleDashboard({
 
   // --- FOLLOW-UP DASHBOARD ---
   if (role === 'followup') {
-    const assigned = requests.filter((r) => r.assignedToUid === employee?.uid);
-    const awaitingMinistry = requests.filter((r) => r.status === 'بانتظار رد الوزارة');
+    const awaitingMinistry = S.awaitingRequests;
     return (
       <div className="space-y-6">
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -309,15 +252,15 @@ export function RoleDashboard({
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">الطلبات المسندة إليّ</p>
-            <p className="text-2xl font-bold text-[#0F2C59] font-mono-num mt-2">{assigned.length}</p>
+            <p className="text-2xl font-bold text-[#0F2C59] font-mono-num mt-2">{S.requests.mine}</p>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">طلبات متأخرة (&gt; 7 أيام)</p>
-            <p className="text-2xl font-bold text-red-700 font-mono-num mt-2">{stats.delayedRequests.length}</p>
+            <p className="text-2xl font-bold text-red-700 font-mono-num mt-2">{stats.delayedCount}</p>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">بانتظار رد الوزارة</p>
-            <p className="text-2xl font-bold text-amber-700 font-mono-num mt-2">{awaitingMinistry.length}</p>
+            <p className="text-2xl font-bold text-amber-700 font-mono-num mt-2">{S.requests.awaiting}</p>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">الوزارات النشطة</p>
@@ -329,7 +272,7 @@ export function RoleDashboard({
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <h3 className="text-sm font-bold text-[#0F2C59] mb-4">الطلبات التي تتطلب متابعة عاجلة</h3>
-          {stats.delayedRequests.length === 0 && awaitingMinistry.length === 0 ? (
+          {S.requests.delayed === 0 && S.requests.awaiting === 0 ? (
             <p className="text-xs text-slate-500 py-8 text-center">لا توجد طلبات متأخرة أو معلقة حالياً.</p>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -355,8 +298,7 @@ export function RoleDashboard({
 
   // --- PRINTING DASHBOARD ---
   if (role === 'printing') {
-    const pendingPrint = printedDocs.filter((p) => p.status === 'pending_print');
-    const donePrint = printedDocs.filter((p) => p.status === 'printed');
+    const pendingPrint = S.pendingPrint;
     return (
       <div className="space-y-6">
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -377,11 +319,11 @@ export function RoleDashboard({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">مستندات معتمدة بانتظار الطباعة</p>
-            <p className="text-2xl font-bold text-[#0F2C59] font-mono-num mt-2">{pendingPrint.length}</p>
+            <p className="text-2xl font-bold text-[#0F2C59] font-mono-num mt-2">{pendingPrint.length >= 100 ? '100+' : pendingPrint.length}</p>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">سجل المستندات المطبوعة</p>
-            <p className="text-2xl font-bold text-emerald-700 font-mono-num mt-2">{donePrint.length}</p>
+            <p className="text-2xl font-bold text-emerald-700 font-mono-num mt-2">{S.donePrint}</p>
           </div>
         </div>
 
@@ -440,7 +382,7 @@ export function RoleDashboard({
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">إجمالي الطلبات المسجلة</p>
-            <p className="text-2xl font-bold text-[#0F2C59] font-mono-num mt-2">{requests.length}</p>
+            <p className="text-2xl font-bold text-[#0F2C59] font-mono-num mt-2">{S.requests.total}</p>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs text-slate-500">الطلبات المفتوحة</p>
@@ -471,11 +413,11 @@ export function RoleDashboard({
               </button>
             )}
           </div>
-          {requests.length === 0 ? (
+          {S.requests.total === 0 ? (
             <p className="text-xs text-slate-500 py-8 text-center">لا توجد طلبات مسجلة حالياً.</p>
           ) : (
             <div className="divide-y divide-slate-100 text-xs">
-              {requests.slice(0, 8).map((r) => (
+              {S.latestRequests.map((r) => (
                 <div key={r.id} className="py-2.5 flex items-center justify-between gap-3">
                   <div>
                     <p className="font-bold text-slate-900">
@@ -512,7 +454,7 @@ export function RoleDashboard({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-3.5">
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_mlu9oomlu9oomlu9_51cff395.jpeg"
+              src="/assets/aistudio/emblem-160.webp"
               alt="السيد النائب محمد كليب"
               className="w-14 h-14 rounded-xl object-cover object-top border-2 border-[#C5A253] shadow-sm shrink-0"
             />
@@ -601,18 +543,19 @@ export function RoleDashboard({
           </button>
           <button
             type="button"
-            onClick={() =>
+            onClick={async () => {
+              const first100 = await apiRequest<{ items: RequestRecord[] }>('/api/lists/requests?pageSize=100').then((r) => r.items).catch(() => [] as RequestRecord[]);
               exportTableToArabicPdf({
                 title: 'التقرير التنفيذي لمكتب النائب محمد كليب',
                 subtitle: 'ملخص حالة الطلبات والشكاوى والأداء العام',
                 summary: [
                   { label: 'المواطنون', value: stats.totalCitizens },
-                  { label: 'إجمالي الطلبات', value: requests.length },
+                  { label: 'إجمالي الطلبات', value: S.requests.total },
                   { label: 'المكتمل', value: stats.completedRequests },
                   { label: 'نسبة الإنجاز', value: `${stats.completionRate}%` },
                 ],
                 columns: ['رقم الطلب', 'النوع', 'الموضوع', 'المواطن', 'الوزارة', 'الحالة', 'تاريخ التقديم'],
-                rows: requests.slice(0, 100).map((r) => [
+                rows: first100.map((r) => [
                   r.requestNumber,
                   r.requestType,
                   r.title,
@@ -621,8 +564,8 @@ export function RoleDashboard({
                   r.status,
                   formatDateDMY(r.submissionDate),
                 ]),
-              })
-            }
+              });
+            }}
             className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
           >
             <FileDown className="w-4 h-4" />
@@ -655,15 +598,7 @@ export function RoleDashboard({
             <span className="text-xs text-slate-500 font-mono-num">نسبة الإنجاز: {stats.completionRate}%</span>
           </div>
           <div className="h-60">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={requestsByTypeData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="count" name="عدد الطلبات" fill="#0F2C59" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <ChartSlot><LazyTypeBarChart data={requestsByTypeData} /></ChartSlot>
           </div>
         </div>
 
@@ -673,16 +608,7 @@ export function RoleDashboard({
             <p className="text-xs text-slate-500 py-20 text-center">لا توجد بيانات أداء متاحة بعد.</p>
           ) : (
             <div className="h-60">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={employeePerfData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="completed" name="مكتمل" fill="#047857" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="open" name="مفتوح" fill="#C5A253" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <ChartSlot><LazyPerformanceBarChart data={employeePerfData} /></ChartSlot>
             </div>
           )}
         </div>
@@ -693,48 +619,22 @@ export function RoleDashboard({
             <p className="text-xs text-slate-500 py-20 text-center">سيظهر المنحنى الشهري فور تسجيل الطلبات.</p>
           ) : (
             <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={monthlyData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="total" name="إجمالي الطلبات" stroke="#0F2C59" strokeWidth={2} />
-                  <Line type="monotone" dataKey="completed" name="المكتملة" stroke="#C5A253" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
+              <ChartSlot><LazyMonthlyLineChart data={monthlyData} /></ChartSlot>
             </div>
           )}
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <h3 className="text-sm font-bold text-[#0F2C59] mb-4">توزيع نسب الإنجاز</h3>
-          {requests.length === 0 ? (
+          {S.requests.total === 0 ? (
             <p className="text-xs text-slate-500 py-20 text-center">لا توجد طلبات مسجلة لحساب معدلات الإنجاز.</p>
           ) : (
             <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={[
+              <ChartSlot><LazyCompletionPieChart colors={CHART_COLORS} data={[
                       { name: 'مكتمل', value: stats.completedRequests },
                       { name: 'مفتوح', value: stats.openRequests },
-                      { name: 'مرفوض', value: requests.filter((r) => r.status === 'مرفوض').length },
-                    ]}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={80}
-                    label
-                  >
-                    {[0, 1, 2].map((idx) => (
-                      <Cell key={idx} fill={CHART_COLORS[idx]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+                      { name: 'مرفوض', value: S.requests.rejected },
+                    ]} /></ChartSlot>
             </div>
           )}
         </div>
@@ -785,7 +685,7 @@ export function RoleDashboard({
               عرض الطلبات
             </button>
           </div>
-          {stats.delayedRequests.length === 0 ? (
+          {S.requests.delayed === 0 ? (
             <p className="text-xs text-slate-500 py-6 text-center">لا توجد طلبات متجاوزة لمدة 7 أيام.</p>
           ) : (
             <div className="divide-y divide-slate-100 text-xs">
@@ -852,11 +752,11 @@ export function RoleDashboard({
         {/* Recent System Operations */}
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <h3 className="text-sm font-bold text-[#0F2C59] mb-4">أحدث عمليات النظام (سجل التدقيق)</h3>
-          {auditLogs.length === 0 ? (
+          {S.audit.length === 0 ? (
             <p className="text-xs text-slate-500 py-6 text-center">سجل العمليات فارغ حالياً.</p>
           ) : (
             <div className="divide-y divide-slate-100 text-xs">
-              {auditLogs.slice(0, 6).map((log) => (
+              {S.audit.map((log) => (
                 <div key={log.id} className="py-2.5 flex items-center justify-between gap-3">
                   <div>
                     <p className="font-bold text-slate-900">{log.action}</p>

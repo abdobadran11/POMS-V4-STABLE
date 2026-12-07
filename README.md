@@ -5,33 +5,33 @@ React 19 + Vite + Tailwind (واجهة) · Express + WebSocket (خادم) · Pos
 
 > المستودع **خاص** ولا يحتوي على أي بيانات تشغيلية: لا `.env`، لا قواعد بيانات، لا مستندات مواطنين، لا نسخ احتياطية، لا ملفات EXE.
 
-## 1) تنزيل المشروع
+## 1) تنزيل المشروع وتشغيل بيئة تطوير مستقلة
+> **الدليل الكامل بالعربية (Kali وWindows وWSL2، المتطلبات، الاختبارات، حدود النقل): [`docs/DEV-SETUP-AR.md`](docs/DEV-SETUP-AR.md).**
 ```bash
-gh auth login                       # مرة واحدة على كل جهاز
+gh auth login                       # مرة واحدة على كل جهاز (المستودع خاص)
 gh repo clone abdobadran11/POMS-Enterprise
 cd POMS-Enterprise
-git checkout develop
-```
-
-## 2) التشغيل للتطوير
-المطلوب: Node.js 22 أو أحدث، PostgreSQL 16 أو أحدث.
-```bash
+git checkout feature/premium-ui     # فرع العمل الحالي (تحقق: git rev-parse HEAD origin/feature/premium-ui)
 npm ci
-cp .env.example .env                # املأ كلمات المرور والمفاتيح بقيم عشوائية طويلة
-npx tsx scripts/migrate.ts          # إنشاء/ترقية الجداول
-npm run dev                         # http://localhost:3000
+npm run doctor                      # يفحص المتطلبات ويقول ما الناقص
 ```
+لينكس/Kali/WSL2: `tools/dev/dev-db.sh start && tools/dev/dev-run.sh` (قاعدة مستقلة على 55433، التطبيق على http://localhost:3100، بلا `.env`).
+ويندوز الأصلي أو أي جهاز فيه PostgreSQL: `npm run setup -- --create-db && npm run dev`.
 أول مدير للنظام يُنشأ من شاشة الدخول (لا توجد كلمات مرور افتراضية).
 
-## 3) الفحص والاختبار
+## 2) الفحص والاختبار
 ```bash
 npm run lint                        # فحص TypeScript
 npm run build                       # بناء الواجهة
-bash tests/e2e/run-all.sh           # اختبارات شاملة على قاعدة مؤقتة (تحتاج PostgreSQL وpython3 وchrome)
+tools/dev/test.sh quick             # lint + RTL + تباين الألوان (ثوانٍ)
+POMS_TEST_HTTPS_PORT=3445 bash tests/e2e/run-all.sh <مجلد-نتائج>   # البوابة الكاملة (~50 دقيقة؛ تحتاج PostgreSQL وpython3 وChrome، لينكس/WSL2)
 ```
-الاختبارات لا تلمس قاعدة البيانات الحقيقية أبداً.
+الاختبارات تعمل على عنقود PostgreSQL مؤقت وبيانات اصطناعية، وتتجاهل أي `.env`، ولا تلمس قاعدة المكتب أبدًا.
 
-## 4) بناء نسخة Windows (من Linux)
+## 3) ما الذي لا يُرفع
+`.env` والنسخ الاحتياطية وقواعد البيانات ومستندات المواطنين وملفات Office/PDF والمفاتيح: كلها في `.gitignore`، وحارس الرفع `.githooks/pre-push` (فعّله: `git config core.hooksPath .githooks`) يمنعها.
+
+## 4) بناء نسخة Windows (من Linux، بموافقة المالك فقط)
 المطلوب: `makensis` و`7z` و`curl`.
 ```bash
 cd windows

@@ -6,6 +6,7 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import { createPomsApp } from './server/app.ts';
+import { compressedStatic } from './server/staticCompress.ts';
 import { pool } from './src/db/index.ts';
 import { startAutomatedBackupScheduler } from './server/backupService.ts';
 import { createLanController, httpsPortNum, tlsDirPath } from './server/network/lan.ts';
@@ -67,6 +68,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(compressedStatic(distDir)); // Brotli/gzip for the built client (node:zlib, cached in memory; POMS_STATIC_COMPRESS=off disables)
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));

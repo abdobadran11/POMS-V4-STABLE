@@ -19,22 +19,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { ChartSlot, LazyMinistriesBarChart, LazyStatusPieChart, LazyTrendLineChart } from './charts.lazy';
 import { apiRequest } from '../../lib/api';
+import { listUrl, type ListParams } from '../../lib/serverList';
 import { AppSection, Employee, Ministry, REQUEST_STATUSES, RequestRecord } from '../../types/poms';
 import { formatBytesLabel, formatDateDMY, formatDateTimeDMY } from '../../utils/formatters';
 import { useChat } from '../chat/ChatContext';
@@ -89,7 +76,6 @@ function loadLayout(): { order: CardId[]; hidden: CardId[] } {
 const DONE = ['مكتمل', 'مرفوض'];
 
 interface Props {
-  requests: RequestRecord[];
   employees: Employee[];
   ministries: Ministry[];
   onNavigate: (s: AppSection) => void;
@@ -99,7 +85,7 @@ interface Props {
   fallback?: React.ReactNode;
 }
 
-export function ExecutiveDashboard({ requests, employees, ministries, onNavigate, onQuickCreateRequest, onQuickCreateCitizen, fallback }: Props) {
+export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickCreateRequest, onQuickCreateCitizen, fallback }: Props) {
   const chat = useChat();
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +93,7 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
   const [filters, setFilters] = useState({ from: '', to: '', employeeUid: '', ministryId: '', status: '' });
   const [layout, setLayout] = useState(loadLayout);
   const [customizing, setCustomizing] = useState(false);
-  const [detail, setDetail] = useState<{ title: string; rows: RequestRecord[] } | null>(null);
+  const [detail, setDetail] = useState<{ title: string; rows: RequestRecord[]; total: number; loading: boolean } | null>(null);
   const [liveActivity, setLiveActivity] = useState<DashboardData['activity']>([]);
   const refetchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -170,24 +156,14 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
   const toggle = (id: CardId) =>
     saveLayout({ ...layout, hidden: layout.hidden.includes(id) ? layout.hidden.filter((h) => h !== id) : [...layout.hidden, id] });
 
-  // Client-side drill-down over the same filters (each request once, even if it went to several ministries).
-  const filtered = useMemo(() => {
-    const multi = new Set<string>();
-    return requests.filter((r) => {
-      if (multi.has(r.id)) return false;
-      multi.add(r.id);
-      const created = (r.createdAt || r.submissionDate || '').slice(0, 10);
-      if (filters.from && created < filters.from) return false;
-      if (filters.to && created > filters.to) return false;
-      if (filters.employeeUid && r.assignedToUid !== filters.employeeUid && r.createdByUid !== filters.employeeUid) return false;
-      if (filters.ministryId && r.ministryId !== filters.ministryId) return false;
-      if (filters.status && r.status !== filters.status) return false;
-      return true;
-    });
-  }, [requests, filters]);
   const isOverdue = (r: RequestRecord) =>
     !DONE.includes(r.status) && ((r.deadlineDate && r.deadlineDate < new Date().toISOString().slice(0, 10)) || Date.now() - new Date(r.createdAt || r.submissionDate).getTime() > 7 * 86_400_000);
-  const drill = (title: string, pred: (r: RequestRecord) => boolean) => setDetail({ title, rows: filtered.filter(pred) });
+  // Drill-down: the database lists the requests behind a figure, with the same filters as the figures themselves (each request once, whatever number of ministries it went to).
+  const drill = (title: string, extra: ListParams = {}) => {
+    setDetail({ title, rows: [], total: 0, loading: true });
+    const params: ListParams = { from: filters.from, to: filters.to, employeeUid: filters.employeeUid, ministryId: filters.ministryId, status: filters.status, sort: 'created', dir: 'desc', pageSize: 200, ...extra };
+    apiRequest<{ items: RequestRecord[]; total: number }>(listUrl('/api/lists/requests', params)).then((r) => setDetail((d) => (d && d.title === title ? { title, rows: r.items, total: r.total, loading: false } : d))).catch(() => setDetail((d) => (d && d.title === title ? { ...d, loading: false } : d)));
+  };
 
   if (!data && !error) return <div className="p-8 text-sm text-slate-500">جارٍ تحميل لوحة القيادة...</div>;
   if (!data) return fallback ? <>{fallback}</> : <div className="p-8 text-sm text-red-700">{error}</div>;
@@ -215,16 +191,16 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
     kpis: card(
       'kpis',
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-        {tile('الطلبات', k.total, `اليوم ${k.today} · الأسبوع ${k.week} · الشهر ${k.month}`, Inbox, 'border-slate-200 text-[#0F2C59]', () => drill('كل الطلبات', () => true))}
-        {tile('جديدة', k.new_count, 'بحالة «جديد»', FileText, 'border-sky-200 bg-sky-50 text-sky-900', () => drill('الطلبات الجديدة', (r) => r.status === 'جديد'))}
-        {tile('منجزة', k.completed, `نسبة الإنجاز ${k.completion_rate}%`, CheckCircle2, 'border-emerald-200 bg-emerald-50 text-emerald-900', () => drill('الطلبات المنجزة', (r) => r.status === 'مكتمل'))}
-        {tile('متأخرة', k.overdue, 'تجاوزت الموعد أو 7 أيام', Clock, 'border-amber-200 bg-amber-50 text-amber-900', () => drill('الطلبات المتأخرة', isOverdue))}
-        {tile('عاجلة', k.urgent, 'عاجل / طارئ مفتوحة', Zap, 'border-rose-200 bg-rose-50 text-rose-900', () => drill('الطلبات العاجلة', (r) => !DONE.includes(r.status) && r.priority !== 'عادي'))}
+        {tile('الطلبات', k.total, `اليوم ${k.today} · الأسبوع ${k.week} · الشهر ${k.month}`, Inbox, 'border-slate-200 text-[#0F2C59]', () => drill('كل الطلبات'))}
+        {tile('جديدة', k.new_count, 'بحالة «جديد»', FileText, 'border-sky-200 bg-sky-50 text-sky-900', () => drill('الطلبات الجديدة', { status: 'جديد' }))}
+        {tile('منجزة', k.completed, `نسبة الإنجاز ${k.completion_rate}%`, CheckCircle2, 'border-emerald-200 bg-emerald-50 text-emerald-900', () => drill('الطلبات المنجزة', { status: 'مكتمل' }))}
+        {tile('متأخرة', k.overdue, 'تجاوزت الموعد أو 7 أيام', Clock, 'border-amber-200 bg-amber-50 text-amber-900', () => drill('الطلبات المتأخرة', { preset: 'overdue' }))}
+        {tile('عاجلة', k.urgent, 'عاجل / طارئ مفتوحة', Zap, 'border-rose-200 bg-rose-50 text-rose-900', () => drill('الطلبات العاجلة', { preset: 'urgent' }))}
         {tile('متوسط المعالجة', k.avg_days === null ? 'لا يوجد بعد' : `${k.avg_days} يوم`, k.avg_days === null ? 'يظهر بعد إنجاز أول طلب' : 'للطلبات المكتملة', Activity, 'border-slate-200 text-slate-800')}
         {tile('المواطنون', data.citizens.total, `اليوم ${data.citizens.today} · الشهر ${data.citizens.month}`, Users, 'border-slate-200 text-slate-800', () => onNavigate('citizens'))}
         {tile('الوزارات والجهات', data.counts.ministries_active, `من ${data.counts.ministries} مسجلة`, FileText, 'border-slate-200 text-slate-800', () => onNavigate('ministries'))}
         {tile('الوارد / الصادر', `${data.byDirection.find((d) => d.key === 'وارد')?.value || 0} / ${data.byDirection.find((d) => d.key === 'صادر')?.value || 0}`, 'وارد / صادر', Inbox, 'border-slate-200 text-slate-800', () => onNavigate('requests'))}
-        {tile('التزكيات', k.tazkiyat, 'طلبات من نوع تزكية', FileText, 'border-slate-200 text-slate-800', () => drill('التزكيات', (r) => r.requestType === 'تزكية'))}
+        {tile('التزكيات', k.tazkiyat, 'طلبات من نوع تزكية', FileText, 'border-slate-200 text-slate-800', () => drill('التزكيات', { type: 'تزكية' }))}
         {tile('الأرشيف', data.counts.archive_total, `هذا الشهر ${data.counts.archive_month}`, Database, 'border-slate-200 text-slate-800', () => onNavigate('archive'))}
         {tile('غير مقروء', data.unread.chat + data.unread.notifications, `رسائل ${data.unread.chat} · إشعارات ${data.unread.notifications}`, Bell, 'border-emerald-200 bg-emerald-50 text-emerald-900', () => chat.setQuickOpen(true))}
       </div>,
@@ -270,17 +246,7 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
         <p className="py-10 text-center text-xs text-slate-500" data-testid="dash-empty-trend">لا توجد حركة طلبات خلال آخر 30 يوماً.</p>
       ) : (
       <div className="h-56" dir="ltr">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data.trend.map((t) => ({ ...t, label: t.day.slice(5) }))}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={4} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={28} />
-            <Tooltip />
-            <Legend formatter={(v) => (v === 'created' ? 'مسجلة' : 'منجزة')} />
-            <Line type="monotone" dataKey="created" stroke="#0F2C59" strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="completed" stroke="#128C7E" strokeWidth={2} dot={false} />
-          </LineChart>
-        </ResponsiveContainer>
+        <ChartSlot><LazyTrendLineChart data={data.trend.map((t) => ({ ...t, label: t.day.slice(5) }))} /></ChartSlot>
       </div>
       )
     ),
@@ -291,18 +257,11 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
       ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div className="h-48">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={data.byStatus} dataKey="value" nameKey="key" innerRadius={40} outerRadius={70} onClick={(d) => drill(`حالة: ${d.key}`, (r) => r.status === d.key)}>
-                {data.byStatus.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} className="cursor-pointer" />)}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
+          <ChartSlot><LazyStatusPieChart data={data.byStatus} colors={COLORS} onSlice={(key) => drill(`حالة: ${key}`, { status: key })} /></ChartSlot>
         </div>
         <div className="space-y-1 text-xs">
           {data.byStatus.map((s, i) => (
-            <button key={s.key} type="button" onClick={() => drill(`حالة: ${s.key}`, (r) => r.status === s.key)} className="w-full flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-50 rounded px-1">
+            <button key={s.key} type="button" onClick={() => drill(`حالة: ${s.key}`, { status: s.key })} className="w-full flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-50 rounded px-1">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: COLORS[i % COLORS.length] }} />{s.key}</span><b className="font-mono-num">{s.value}</b>
             </button>
           ))}
@@ -317,24 +276,14 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
         <p className="text-xs text-slate-500">لا توجد طلبات مرسلة لوزارات ضمن الفلاتر الحالية.</p>
       ) : (
         <div className="h-60" dir="ltr">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data.ministriesTop} layout="vertical" margin={{ left: 10 }}>
-              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
-              <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 10 }} orientation="right" />
-              <Tooltip />
-              <Legend formatter={(v) => (v === 'requests' ? 'الطلبات' : v === 'completed' ? 'أُنجزت' : 'بانتظار الرد')} />
-              <Bar dataKey="requests" fill="#0F2C59" />
-              <Bar dataKey="completed" fill="#128C7E" />
-              <Bar dataKey="waiting" fill="#C5A253" />
-            </BarChart>
-          </ResponsiveContainer>
+          <ChartSlot><LazyMinistriesBarChart data={data.ministriesTop} /></ChartSlot>
         </div>
       )
     ),
     employees: card(
       'employees',
       <div className="overflow-x-auto">
-        <table className="w-full text-right text-xs">
+        <table className="w-full text-right text-xs" aria-label="أداء الموظفين">
           <thead className="text-slate-500"><tr><th className="py-1.5">الموظف</th><th>الحالة / آخر نشاط</th><th>مفتوحة</th><th>منجزة</th><th>متأخرة</th><th>ضغط العمل</th><th></th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {data.employees.map((e) => {
@@ -449,7 +398,7 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
         <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 overflow-y-auto">
           <div className="bg-white rounded-xl w-full max-w-2xl p-4 space-y-3 my-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0F2C59]">{detail.title} ({detail.rows.length})</h3>
+              <h3 className="text-sm font-bold text-[#0F2C59]">{detail.title} ({detail.total.toLocaleString('en-US')}{detail.total > detail.rows.length ? ` — يُعرض أحدث ${detail.rows.length}` : ''})</h3>
               <button type="button" onClick={() => setDetail(null)} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button>
             </div>
             <div className="max-h-[65vh] overflow-y-auto divide-y divide-slate-100 text-xs">
@@ -459,7 +408,8 @@ export function ExecutiveDashboard({ requests, employees, ministries, onNavigate
                   <span className="shrink-0 text-slate-600">{r.status} · {formatDateDMY(r.submissionDate)}{isOverdue(r) ? ' · متأخر' : ''}</span>
                 </div>
               ))}
-              {detail.rows.length === 0 && <p className="py-6 text-center text-slate-500">لا توجد طلبات.</p>}
+              {detail.loading && <p className="py-6 text-center text-slate-500">جارٍ التحميل…</p>}
+              {!detail.loading && detail.rows.length === 0 && <p className="py-6 text-center text-slate-500">لا توجد طلبات.</p>}
             </div>
             <button type="button" onClick={() => { setDetail(null); onNavigate('requests'); }} className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer">فتح شاشة الطلبات</button>
           </div>
