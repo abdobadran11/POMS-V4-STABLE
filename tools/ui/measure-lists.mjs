@@ -24,7 +24,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const inpOf = (arr) => { const s = [...arr].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * 0.98))] : 0; };
 
 async function once([name, hash, prep, searchHint]) {
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, locale: 'ar-EG', serviceWorkers: 'block', reducedMotion: 'reduce' }); await ctx.addCookies(cookies);
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, locale: 'ar-EG', serviceWorkers: 'block', reducedMotion: process.env.MEASURE_MOTION ?? 'reduce' }); await ctx.addCookies(cookies);
   const page = await ctx.newPage(); const cdp = await ctx.newCDPSession(page); await cdp.send('Performance.enable');
   await page.goto('about:blank'); await page.goto(BASE + '/' + hash); await page.locator('#main-content').waitFor({ timeout: 40000 });
   await page.waitForFunction(() => document.querySelector('#main-content')?.innerText.length > 50, null, { timeout: 40000 });

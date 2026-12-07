@@ -3,11 +3,10 @@ import { Trash2 } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import { apiRequest } from '../../../lib/api';
 import { MinistryDispatchStatus, MinistryRequestLink, RequestRecord } from '../../../types/poms';
-import { Button, ConfirmDialog, Field, IconButton, Modal, Select, Textarea } from '../../../ui';
+import { Button, ConfirmDialog, Field, IconButton, Modal, Select, Textarea, useDiscardGuard } from '../../../ui';
 import { formatBytesLabel, readArchiveFileAsDataUrl } from '../../../utils/formatters';
 import { EntityWhatsAppButton } from '../../whatsapp/MinistryWhatsAppButton';
 import { DISPATCH_STATUS_LABELS, type FollowUp } from './shared';
-import { useDiscardGuard } from './useDiscardGuard';
 
 type ReplyFile = { fileName: string; dataUrl: string; fileSize: number };
 

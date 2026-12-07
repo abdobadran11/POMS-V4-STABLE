@@ -1,16 +1,14 @@
 # إشعارات المكوّنات الخارجية / Third-party notices — مسودة للمراجعة (DRAFT)
 
-> مسودة أُعدّت بفحص آلي لـ `package.json` و`node_modules` (الإنتاج: 840 حزمة) ولملفات المشروع. **لا تُعتمد قبل مراجعة المالك**، ولا تُعدّ استشارة قانونية.
+> مسودة أُعدّت بفحص آلي لـ `package.json` و`node_modules` (الإنتاج: 655 حزمة بعد حذف التبعيات غير المستخدمة، المرحلة 8) ولملفات المشروع. **لا تُعتمد قبل مراجعة المالك**، ولا تُعدّ استشارة قانونية.
 > القائمة الكاملة لكل حزمة (الاسم/الترخيص/المستودع): `docs/legal/third-party-packages.csv`.
 
-## 1) ملخص التراخيص (شجرة الإنتاج الكاملة، 840 حزمة)
-MIT 649 · Apache-2.0 75 · ISC 46 · BSD-3-Clause 23 · BSD-2-Clause 21 · BlueOak-1.0.0 12 · 0BSD 4 · وأخرى (انظر 3). كلها تراخيص متساهلة تسمح بالاستخدام ضمن برنامج مغلق **بشرط إبقاء إشعار حقوق النشر ونص الترخيص** عند التوزيع (MIT/BSD/ISC) وإشعار NOTICE عند وجوده (Apache-2.0).
+## 1) ملخص التراخيص (شجرة الإنتاج الكاملة، 655 حزمة)
+MIT 539 · ISC 39 · Apache-2.0 25 · BSD-2-Clause 16 · BSD-3-Clause 11 · BlueOak-1.0.0 9 · 0BSD 5 · MPL-2.0 3 · وأخرى (انظر 3). كلها تراخيص متساهلة تسمح بالاستخدام ضمن برنامج مغلق **بشرط إبقاء إشعار حقوق النشر ونص الترخيص** عند التوزيع (MIT/BSD/ISC) وإشعار NOTICE عند وجوده (Apache-2.0).
 
 ## 2) المكوّنات المباشرة (dependencies في package.json)
 | الحزمة | الإصدار | الترخيص |
 |---|---|---|
-| @firebase/eslint-plugin-security-rules | 0.0.2 | Apache-2.0 |
-| @google/genai | 2.32.0 | Apache-2.0 |
 | @kenjiuno/msgreader | 1.29.0 | Apache-2.0 |
 | @napi-rs/canvas | 1.2.1 | MIT |
 | @pdf-lib/fontkit | 1.1.1 | MIT |
@@ -24,17 +22,13 @@ MIT 649 · Apache-2.0 75 · ISC 46 · BSD-3-Clause 23 · BSD-2-Clause 21 · Blue
 | dotenv | 17.4.2 | BSD-2-Clause |
 | drizzle-kit | 0.31.11 | MIT |
 | drizzle-orm | 0.45.4 | Apache-2.0 |
-| eslint | 10.15.0 | MIT |
 | express | 4.22.3 | MIT |
-| firebase-admin | 14.5.1 | Apache-2.0 |
 | jszip | 3.10.2 | (MIT OR GPL-3.0-or-later) |
 | lucide-react | 0.546.0 | ISC |
 | mailparser | 3.15.1 | MIT |
 | mammoth | 1.13.0 | BSD-2-Clause |
-| motion | 12.43.0 | MIT |
 | pdf-lib | 1.17.1 | MIT |
 | pdfjs-dist | 6.5.438 | Apache-2.0 |
-| pdfkit | 0.21.0 | MIT |
 | pg | 8.23.1 | MIT |
 | pptx-preview | 1.0.7 | ISC |
 | qrcode | 1.5.4 | MIT |
@@ -47,13 +41,12 @@ MIT 649 · Apache-2.0 75 · ISC 46 · BSD-3-Clause 23 · BSD-2-Clause 21 · Blue
 | utif | 3.1.0 | MIT |
 | vite | 8.4.0 | MIT |
 | vite-plugin-pwa | 2.0.0 | MIT |
-| vitest | 5.1.2 | MIT |
 | word-extractor | 1.0.4 | MIT |
 | ws | 8.23.0 | MIT |
 | xlsx | 0.18.5 | Apache-2.0 |
 | zod | 4.6.7 | MIT |
 
-(حزم `@types/*` للتطوير فقط وغير مدرجة.) الحزمة `firebase-admin` و`@google/genai` و`@firebase/eslint-plugin-security-rules` مدرجة كتبعيات لكن المشروع لا يرسل بيانات لخدمات خارجية — قرار حذف غير المستخدم منها خطوة منفصلة معلّقة (انظر `docs/ui/02`/`05`).
+(حزم `@types/*` للتطوير فقط وغير مدرجة.) حُذفت في المرحلة 8 التبعيات غير المستخدمة (`firebase-admin`، `@google/genai`، `@firebase/eslint-plugin-security-rules`، `pdfkit` و`@types/pdfkit`، `vitest`، `eslint`، `autoprefixer`، `motion`) بعد التحقق من أنها غير مستعملة في التشغيل أو البناء أو الاختبارات (انظر `docs/ui/28-PHASE8-FINAL-REPORT.md`). القائمة تُولَّد آليًا: `node tools/legal/license-inventory.mjs`.
 
 ## 3) تراخيص تتطلب انتباهًا
 | المكوّن | الترخيص | الملاحظة / المقترح |
@@ -83,6 +76,9 @@ MIT 649 · Apache-2.0 75 · ISC 46 · BSD-3-Clause 23 · BSD-2-Clause 21 · Blue
 | `public/assets/aistudio/Gemini_Generated_Image_…jpeg` | صورة **مولّدة بأداة ذكاء اصطناعي** (اسم الملف يدل على ذلك) وتظهر في ورقة الخطاب. تأكّد من شروط استخدام الأداة وحقوق النشر عليها، ومن أن صورة الشخص المعروضة مرخّصة/مأذون بها. |
 | `public/assets/aistudio/portrait-440.webp`, `emblem-160.webp` | صورة النائب وشعاره: الحقوق لأصحابها؛ يلزم إذنهم الكتابي للتوزيع خارج مكتبه. |
 | `public/assets/aistudio/Screenshot_________________Chrome_97ed1d9d.jpg` (150,399 بايت) | لقطة شاشة هاتف شخصي لصفحة خطأ (تُظهر أيقونات تطبيقات الجهاز). تأكدتُ أنها غير مستخدمة في الكود أو الاختبارات أو الإعدادات، **فحُذفت من النسخة الحالية** (6 ديسمبر 2026). **ما زالت موجودة في تاريخ Git** (في الـcommit الأساسي `a680b48` الموجود على كل الفروع، ومنها المرفوع)؛ حذفها من التاريخ يحتاج إعادة كتابة تاريخ وموافقتك الصريحة. |
+| `src/assets/images/office_portal_banner_960.webp` (المستعمل في شاشة الدخول) وأصلاه `office_portal_banner_*.jpg` و`parliament_emblem_*.jpg` (1.4 MB، **غير مستعملين في الكود**) | مصدر الصور وحق استخدامها غير موثّق (الأسماء بطابع زمني تدل على أداة توليد/تنزيل). الأصلان غير مستعملين: حذفهما قرار المالك (يبقيان في تاريخ Git على أي حال). |
+| `public/pwa-*.png`, `apple-touch-icon.png`, `app-icon.ico`, `favicon-64x64.png`, `icon.svg` | أيقونات التطبيق: وثّق من صمّمها (المالك أم أداة)؛ إن كانت مولّدة بأداة فتحقق من شروطها. |
+| `server/dms/fonts/DejaVuSans.ttf` (759 KB) | **خط DejaVu** (رخصة Bitstream Vera + نطاق عام للتعديلات): يُستعمل لتوليد PDF قابل للبحث في الأرشيف (`server/dms/pdfocr.ts`). **لم يكن مذكورًا في هذا الملف** — يلزم شحن نص رخصته مع أي توزيع (أضيف هنا في المرحلة 8). |
 
 ## 7) المطلوب قبل اعتماد الترخيص النهائي
 1. تأكيد صيغة `LICENSE` والبنود الثلاثة المفتوحة فيه (الاستخدام التجريبي، القانون الحاكم، جهة الاتصال).

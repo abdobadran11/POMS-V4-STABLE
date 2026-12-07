@@ -13,3 +13,4 @@ export { PasswordInput } from './PasswordInput';
 export { DataTable, Pagination, type Column, type DataTableProps, type PaginationProps } from './DataTable';
 export { useFieldErrors } from './useFieldErrors';
 export { Combobox, type ComboOption } from './Combobox';
+export { useDiscardGuard, useDirty } from './useDiscardGuard';

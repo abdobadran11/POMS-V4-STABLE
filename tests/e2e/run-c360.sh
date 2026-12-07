@@ -65,6 +65,7 @@ SQL
 start_server 3236 $DB 127.0.0.1 POMS_LOGIN_RATE_MAX=300   # the UI suites sign in many times from one address
 PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
 node "$E2E/test-c360.mjs" http://127.0.0.1:3236 "$PGURL" "$WORK/c360-state.json" > "$OUT/c360.txt" 2>&1 || rc=1
+[[ -f "$E2E/test-route-auth.mjs" ]] && { node "$E2E/test-route-auth.mjs" http://127.0.0.1:3236 > "$OUT/route-auth.txt" 2>&1 || rc=1; }   # phase 8: every API route refuses anonymous requests except the documented public list
 [[ -f "$E2E/pw-c360.mjs" ]] && { node "$E2E/pw-c360.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-c360.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-register.mjs" ]] && { node "$E2E/pw-register.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-register.txt" 2>&1 || rc=1; }
 [[ -f "$E2E/pw-theme.mjs" ]] && { node "$E2E/pw-theme.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" > "$OUT/pw-theme.txt" 2>&1 || rc=1; }
@@ -75,6 +76,6 @@ node "$E2E/test-c360.mjs" http://127.0.0.1:3236 "$PGURL" "$WORK/c360-state.json"
 [[ -f "$E2E/test-lists.mjs" ]] && { node "$E2E/test-lists.mjs" http://127.0.0.1:3236 "$PGURL" "$WORK/c360-state.json" > "$OUT/lists.txt" 2>&1 || rc=1; }   # server-side lists API (phase 3.5): totals, search, permissions, injection
 [[ -f "$E2E/pw-admin.mjs" ]] && { node "$E2E/pw-admin.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" "$PGURL" > "$OUT/pw-admin.txt" 2>&1 || rc=1; }   # phase 5b: WhatsApp, employees/sessions, settings (real Chrome, nothing is sent)
 [[ -f "$E2E/pw-lists.mjs" ]] && { node "$E2E/pw-lists.mjs" http://127.0.0.1:3236 "$OUT/screenshots" "$WORK/c360-state.json" "$PGURL" > "$OUT/pw-lists.txt" 2>&1 || rc=1; }   # last: it adds thousands of synthetic rows
-for f in c360 pw-c360 pw-register pw-theme pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+for f in c360 route-auth pw-c360 pw-register pw-theme pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"
 exit $rc

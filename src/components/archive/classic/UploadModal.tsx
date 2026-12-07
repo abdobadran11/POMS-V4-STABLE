@@ -4,10 +4,9 @@ import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
 import { apiRequest } from '../../../lib/api';
 import { ArchiveDocument, Ministry, REQUEST_TYPES, RequestRecord } from '../../../types/poms';
-import { Button, Combobox, ConfirmDialog, Field, Input, Modal, Select } from '../../../ui';
+import { Button, Combobox, ConfirmDialog, Field, Input, Modal, Select, useDiscardGuard } from '../../../ui';
 import { readArchiveFileAsDataUrl } from '../../../utils/formatters';
 import { syncArchiveFileToPCFolder } from '../../../utils/localFolderSync';
-import { useDiscardGuard } from './useDiscardGuard';
 
 type PickedFile = { fileName: string; fileFormat: 'pdf' | 'docx' | 'image' | 'video'; mimeType: string; fileSize: number; dataUrl: string };
 

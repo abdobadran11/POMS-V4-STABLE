@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Save } from 'lucide-react';
-import { Button, Field, Input, Modal, Select, Textarea } from '../../ui';
+import { Button, ConfirmDialog, Field, Input, Modal, Select, Textarea, useDirty, useDiscardGuard } from '../../ui';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
 import {
@@ -63,6 +63,8 @@ export function WhatsAppGroupFormModal({ ministries, prefill, editing, onClose, 
   const [isDefault, setIsDefault] = useState(editing ? editing.isDefault : false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // typed work is protected: Esc and «إلغاء» ask before discarding a changed form
+  const guard = useDiscardGuard(useDirty(true, [name, groupType, ministryId, entityName, purpose, requestType, description, inviteUrl, notes, isActive, isDefault]), saving, onClose);
 
   const sortedMinistries = useMemo(
     () => [...ministries].sort((a, b) => a.name.localeCompare(b.name, 'ar')),
@@ -127,7 +129,8 @@ export function WhatsAppGroupFormModal({ ministries, prefill, editing, onClose, 
 
   const linkError = linkLooksValid ? undefined : 'الرابط غير صالح. يُقبل فقط رابط دعوة واتساب الرسمي.';
   return (
-    <Modal open onClose={onClose} title={editing ? 'تعديل مجموعة واتساب' : 'إضافة مجموعة واتساب'} className="max-w-2xl" dismissOnBackdrop={false}>
+    <>
+    <Modal open onClose={guard.requestClose} title={editing ? 'تعديل مجموعة واتساب' : 'إضافة مجموعة واتساب'} className="max-w-2xl" dismissOnBackdrop={false}>
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="اسم المجموعة" required>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />}</Field>
@@ -204,10 +207,12 @@ export function WhatsAppGroupFormModal({ ministries, prefill, editing, onClose, 
         {error && <p role="alert" className="rounded-ui-md border border-ui-danger bg-ui-danger-soft p-2 text-xs text-ui-danger">{error}</p>}
 
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>إلغاء</Button>
+          <Button variant="secondary" disabled={saving} onClick={guard.requestClose}>إلغاء</Button>
           <Button type="submit" loading={saving} icon={<Save className="size-4" aria-hidden="true" />}>{saving ? 'جارٍ الحفظ...' : 'حفظ المجموعة'}</Button>
         </div>
       </form>
     </Modal>
+    <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={guard.discard} danger title="إغلاق دون حفظ؟" message="لم تُحفظ بيانات هذه المجموعة بعد. إن أغلقتَ النافذة الآن فستضيع التعديلات." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
+    </>
   );
 }

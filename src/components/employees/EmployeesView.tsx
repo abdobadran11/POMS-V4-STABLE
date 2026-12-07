@@ -34,7 +34,7 @@ import {
   UserSession,
 } from '../../types/poms';
 import { StatusTag } from '../common/StatusTag';
-import { Button, ConfirmDialog, DataTable, Field, Input, Modal, PasswordInput, Tabs, useFieldErrors, type Column } from '../../ui';
+import { Button, ConfirmDialog, DataTable, Field, Input, Modal, PasswordInput, Tabs, useDirty, useDiscardGuard, useFieldErrors, type Column } from '../../ui';
 import { DateInputDMY } from '../common/DateInputDMY';
 import { SendTaskModal } from '../common/SendTaskModal';
 import {
@@ -93,6 +93,8 @@ export function EmployeesView({
   const [permissions, setPermissions] = useState<string[]>(ROLE_DEFAULT_PERMISSIONS.employee);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  // typed work is protected: Esc, the backdrop and «إلغاء» ask before discarding a changed form (nothing is saved until the form is submitted)
+  const guard = useDiscardGuard(useDirty(showModal, [username, password, fullName, email, phone, nationalId, jobTitle, department, secretariatId, role, permissions, notes]), saving, () => setShowModal(false));
   const { errors, setErrors, clear, reset: resetErrors, focusFirst } = useFieldErrors();
 
   const [dateFrom, setDateFrom] = useState('');
@@ -602,7 +604,8 @@ export function EmployeesView({
       )}
 
       {/* Add / Edit Employee Modal */}
-      <Modal open={showModal} onClose={() => setShowModal(false)} title={editingEmp ? `تعديل الموظف: ${editingEmp.fullName}` : 'إضافة موظف جديد (POMS V4 RBAC)'} className="max-w-3xl" dismissOnBackdrop={false}>
+      <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={() => { guard.stopAsking(); guard.discard(); }} danger title="إغلاق دون حفظ؟" message="لم تُحفظ بيانات هذا الحساب بعد. إن أغلقتَ النافذة الآن فستضيع التعديلات." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
+      <Modal open={showModal} onClose={guard.requestClose} title={editingEmp ? `تعديل الموظف: ${editingEmp.fullName}` : 'إضافة موظف جديد (POMS V4 RBAC)'} className="max-w-3xl" dismissOnBackdrop={false}>
             <form onSubmit={handleSaveEmployee} noValidate className="space-y-4" data-testid="employee-form">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="الاسم الكامل للموظف" required error={errors.fullName}>
@@ -721,7 +724,7 @@ export function EmployeesView({
               </div>
 
               <div className="flex justify-end gap-2 border-t border-ui-border pt-3">
-                <Button variant="secondary" onClick={() => setShowModal(false)}>إلغاء</Button>
+                <Button variant="secondary" disabled={saving} onClick={guard.requestClose}>إلغاء</Button>
                 <Button type="submit" loading={saving}>{saving ? 'جارٍ الحفظ...' : editingEmp ? 'حفظ التعديلات' : 'إنشاء حساب الموظف'}</Button>
               </div>
             </form>

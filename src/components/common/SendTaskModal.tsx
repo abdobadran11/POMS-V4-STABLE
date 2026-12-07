@@ -3,7 +3,7 @@ import { Send } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { AppSection, Employee, RequestPriority, REQUEST_PRIORITIES } from '../../types/poms';
-import { Button, Field, Input, Modal, Select, Textarea } from '../../ui';
+import { Button, ConfirmDialog, Field, Input, Modal, Select, Textarea, useDiscardGuard } from '../../ui';
 
 interface SendTaskModalProps {
   isOpen: boolean;
@@ -48,6 +48,8 @@ export function SendTaskModal({
   const [title, setTitle] = useState(defaultTitle || '');
   const [message, setMessage] = useState(defaultMessage || '');
   const [sending, setSending] = useState(false);
+  // a typed title / message / reference is protected: Esc, the backdrop and «إلغاء» ask before discarding it
+  const guard = useDiscardGuard(isOpen && (title !== (defaultTitle || '') || message !== (defaultMessage || '') || targetRef !== defaultRef), sending, onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -90,9 +92,10 @@ export function SendTaskModal({
   };
 
   return (
-    <Modal open={isOpen} onClose={onClose} title="إرسال تكليف وإشعار عمل لموظف" description="يصل الإشعار فوراً للموظف مع تفاصيل المهمة والقسم المطلوب العمل فيه" className="w-[min(100%-2rem,34rem)]" testId="send-task-dialog"
+    <>
+    <Modal open={isOpen} onClose={guard.requestClose} title="إرسال تكليف وإشعار عمل لموظف" description="يصل الإشعار فوراً للموظف مع تفاصيل المهمة والقسم المطلوب العمل فيه" className="w-[min(100%-2rem,34rem)]" testId="send-task-dialog"
       footer={<>
-        <Button variant="secondary" onClick={onClose}>إلغاء</Button>
+        <Button variant="secondary" disabled={sending} onClick={guard.requestClose}>إلغاء</Button>
         <Button type="submit" form="send-task-form" disabled={sending} icon={<Send className="size-3.5" />}>{sending ? 'جارٍ الإرسال...' : 'إرسال الإشعار للموظف'}</Button>
       </>}>
       <form id="send-task-form" onSubmit={handleSubmit} className="space-y-4">
@@ -125,5 +128,7 @@ export function SendTaskModal({
         </Field>
       </form>
     </Modal>
+    <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={guard.discard} danger title="إغلاق دون إرسال؟" message="لم يُرسل هذا التكليف بعد. إن أغلقتَ النافذة الآن فسيضيع ما كتبتَه." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
+    </>
   );
 }

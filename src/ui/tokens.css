@@ -82,6 +82,12 @@
       --ui-shadow-2: 0 12px 32px rgb(0 0 0 / 0.55);
     }
   }
+
+  /* prefers-contrast: more — borders and secondary text move toward the text colour (still the same tokens, so every component follows) */
+  @media screen and (prefers-contrast: more) {
+    :root { --ui-border: #475569; --ui-border-strong: #1E293B; --ui-muted: #1E293B; }
+    :root[data-poms-theme="dark"] { --ui-border: #8FA3C4; --ui-border-strong: #C9D5E6; --ui-muted: #D3DEEE; }
+  }
 }
 
 @theme inline {
@@ -132,10 +138,12 @@
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ui-spin { to { transform: rotate(360deg); } }
 .ui-spin { animation: ui-spin .7s linear infinite; }
-/* People who ask for less motion get none anywhere in the app (Tailwind utilities, the legacy c3 and gs screens and the kit alike); only spinners keep turning because they are the "busy" signal. */
+/* People who ask for less motion get none anywhere in the app. Only the classes that actually animate are listed: a universal `*, ::before, ::after` rule made every style recalculation measurably slower
+   (phase 8). Spinners keep turning on purpose (the "busy" signal). tests/e2e/pw-a11y.mjs scans real screens for any element that still animates or transitions, so a new class that escapes this list fails the gate. */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto !important; }
-  *:where(:not(.ui-spin, .animate-spin, .gs-spin)), *:where(:not(.ui-spin, .animate-spin, .gs-spin))::before, *:where(:not(.ui-spin, .animate-spin, .gs-spin))::after { animation: none !important; transition: none !important; }
+  .ui-motion, .animate-pulse, .animate-bounce, .animate-ping, .gs-pulse, .gs-mic.on { animation: none !important; }
+  .ui-motion, .transition, .transition-all, .transition-colors, .transition-opacity, .transition-shadow, .transition-transform, .transition-\[width\] { transition: none !important; }
 }
 
 /* Touch screens (coarse primary pointer): every control is at least 44×44 CSS px (WCAG 2.5.5 / Apple HIG). Mouse users are unaffected. Opt out with .ui-compact only where a smaller target is a deliberate trade-off (documented in docs/ui/27). */
@@ -162,3 +170,15 @@ dialog.ui-drawer-start[open] { animation: ui-slide-in-start 200ms var(--ui-ease)
 @media (prefers-reduced-motion: reduce) {
   dialog.ui-dialog[open], dialog.ui-dialog::backdrop, dialog.ui-drawer[open], dialog.ui-drawer-start[open] { animation: none; }
 }
+
+/* Windows high contrast (forced-colors): the browser drops backgrounds, so a filled button would look like plain text and the current page/tab would be unmarked. Give them edges that survive. */
+@media (forced-colors: active) {
+  button[class*="bg-ui-"], a[class*="bg-ui-"][class*="inline-flex"] { border: 1px solid ButtonText; }
+  [aria-current=page], [aria-selected=true], [aria-pressed=true] { outline: 3px solid Highlight; outline-offset: -3px; }
+  .ui-focus:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+}
+
+/* Visually-hidden text INSIDE a table scroller (caption, hidden column headers such as «إجراء»). `sr-only` is position:absolute, and an absolute element whose containing block is the page is NOT clipped by the
+   scroller, so on a phone it can sit beyond the page edge and make the whole page scroll sideways. Making the scroller `relative` fixed that but made typing after a sort 8x slower (phase 8: INP 104 → 824 ms),
+   so these items are pinned to the viewport corner instead (fixed, 1px, clipped by .sr-only). */
+.ui-table-scroll .sr-only { position: fixed; top: 0; inset-inline-start: 0; }

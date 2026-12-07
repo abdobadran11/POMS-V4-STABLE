@@ -26,7 +26,14 @@ try {
     check('reduced motion: an opening dialog does not animate', m.dialog === 'none', m); check('reduced motion: the dialog backdrop does not fade', m.backdrop === 'none', m);
     check('reduced motion: skeleton pulse is off', m.pulse.anim === 'none', m.pulse); check('reduced motion: button colour transitions are off', /^0s(, 0s)*$/.test(m.btnTr ?? ''), m.btnTr); check('reduced motion: smooth scrolling is off', m.scroll === 'auto', m.scroll);
     check('reduced motion: spinners keep turning (they are the busy signal)', m.spin.anim !== 'none' && m.uiSpin.anim !== 'none', { spin: m.spin, uiSpin: m.uiSpin });
-    await page.keyboard.press('Escape'); await ctx.close(); }
+    // …and on the real screens: no element at all may animate or transition (spinners excepted) — this is what protects against a class that escapes the CSS rule
+    await page.keyboard.press('Escape'); const moving = [];
+    for (const hash of ['dashboard', 'citizens360', 'requests', 'archive', 'letters', 'employees', 'settings', 'messenger']) {
+      await go(page, hash); await page.waitForTimeout(300);
+      moving.push(...await page.evaluate((h) => [...document.querySelectorAll('*')].filter((e) => { if (e.matches('.ui-spin,.animate-spin,.gs-spin') || e.closest('.ui-spin,.animate-spin,.gs-spin')) return false; const c = getComputedStyle(e); return c.animationName !== 'none' || c.transitionDuration.split(',').some((d) => parseFloat(d) > 0); }).slice(0, 4).map((e) => `${h}:${e.tagName.toLowerCase()}.${String(e.className).slice(0, 50)}`), hash));
+    }
+    check('reduced motion: on 8 real screens no element animates or transitions (spinners excepted)', moving.length === 0, moving.slice(0, 6));
+    await ctx.close(); }
   { const { ctx, page, st } = await mk({ viewport: { width: 1366, height: 900 }, reducedMotion: 'no-preference' });
     check('admin login (normal-motion context)', st === 200); await go(page, 'employees'); await page.getByRole('button', { name: 'تكليف موظف', exact: true }).click(); await page.locator('dialog[open]').waitFor();
     const m = await page.evaluate(() => { const d = document.querySelector('dialog[open]'); const e = document.createElement('div'); e.className = 'animate-pulse'; document.body.append(e); const p = getComputedStyle(e).animationName; e.remove(); const b = document.querySelector('button.transition-colors'); return { dialog: getComputedStyle(d).animationName, pulse: p, btnTr: getComputedStyle(b).transitionDuration }; });
@@ -94,6 +101,36 @@ try {
     for (let i = 0; i < 14; i++) await page.keyboard.press('Tab'); check('keyboard · dialog: 14 Tabs never leave it', await page.evaluate(() => !!document.activeElement?.closest('dialog[open]')));
     await page.keyboard.press('Escape'); check('keyboard · dialog: Esc closes it', (await page.locator('dialog[open]').count()) === 0);
     check('keyboard · dialog: focus returns to the button that opened it', await opener.evaluate((e) => e === document.activeElement));
+    await ctx.close(); }
+  // ================= 4) page zoom 200% / 400% (WCAG 1.4.4 / 1.4.10), forced colours (Windows high contrast), prefers-contrast =================
+  // Page zoom is simulated exactly as the browser does it: the CSS viewport shrinks (1366 → 683 / 341 px) while pixels are doubled / quadrupled.
+  for (const [label, vp, dsf] of [['zoom 200%', { width: 683, height: 400 }, 2], ['zoom 400% (reflow)', { width: 341, height: 200 }, 4]]) {
+    const { ctx, page, st } = await mk({ viewport: vp, deviceScaleFactor: dsf, reducedMotion: 'reduce' }); check(`${label}: admin login`, st === 200);
+    for (const [hash, name] of SCREENS) {
+      await go(page, hash); if (hash === 'archive') await page.waitForTimeout(500);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); const sq = await squeezed(page); const menu = await page.locator('button[aria-label="فتح القائمة"]').count();
+      check(`${label} · ${name}: no horizontal page scroll, nothing squeezed, the menu button is reachable`, over <= 2 && sq.length === 0 && menu === 1, { over, squeezed: sq.slice(0, 3), menu });
+    }
+    if (dsf === 2) { await go(page, 'requests'); await page.screenshot({ path: path.join(OUT, 'a11y-zoom200-requests.png') }); }
+    await ctx.close(); }
+  { const { ctx, page, st } = await mk({ viewport: { width: 1366, height: 800 }, reducedMotion: 'reduce', forcedColors: 'active' }); check('forced colours: admin login', st === 200);
+    check('the context really reports forced-colors: active', await page.evaluate(() => matchMedia('(forced-colors: active)').matches));
+    for (const [hash, name] of [['dashboard', 'لوحة التحكم'], ['requests', 'الطلبات'], ['archive', 'الأرشيف'], ['citizens360', 'Citizen 360'], ['letters', 'الخطابات']]) {
+      await go(page, hash); if (hash === 'archive') await page.waitForTimeout(500);
+      const m = await page.evaluate(() => {
+        const filled = [...document.querySelectorAll('button[class*="bg-ui-"], a[class*="bg-ui-"][class*="inline-flex"]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && !e.closest('[hidden],[inert]'); });
+        const noEdge = filled.filter((e) => { const c = getComputedStyle(e); return !['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(c['border' + s + 'Width']) >= 1 && c['border' + s + 'Style'] !== 'none'); }).map((e) => (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 20));
+        const cur = [...document.querySelectorAll('[aria-current=page], [role=tab][aria-selected=true]')].filter((e) => e.getBoundingClientRect().width > 1); const noMark = cur.filter((e) => { const c = getComputedStyle(e); return !(c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2); }).map((e) => e.textContent.trim().slice(0, 20));
+        return { filled: filled.length, noEdge, cur: cur.length, noMark };
+      });
+      check(`forced colours · ${name}: every filled button has an edge and the current page/tab is marked (${m.filled} buttons, ${m.cur} current items)`, m.noEdge.length === 0 && m.noMark.length === 0 && m.cur >= 1, m);
+    }
+    await go(page, 'dashboard'); const w = await tabWalk(page, 40); check('forced colours: every Tab stop still shows a focus indicator', w.noRing.length === 0 && w.distinct >= 8, { noRing: w.noRing.slice(0, 3).map((s) => s.id), distinct: w.distinct });
+    await page.screenshot({ path: path.join(OUT, 'a11y-forced-colors-dashboard.png') }); await ctx.close(); }
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, page } = await mk({ viewport: { width: 1366, height: 800 }, reducedMotion: 'reduce', colorScheme: scheme }); await page.emulateMedia({ contrast: 'more', colorScheme: scheme }); await page.evaluate((m) => localStorage.setItem('poms_theme', m), scheme); await go(page, 'requests');
+    const t = await page.evaluate(() => { const cs = getComputedStyle(document.documentElement); return { more: matchMedia('(prefers-contrast: more)').matches, border: cs.getPropertyValue('--ui-border').trim().toLowerCase(), muted: cs.getPropertyValue('--ui-muted').trim().toLowerCase(), theme: document.documentElement.getAttribute('data-poms-theme') }; });
+    check(`prefers-contrast: more (${scheme}): borders and secondary text use the stronger tokens`, t.more && t.theme === scheme && (scheme === 'light' ? t.border === '#475569' && t.muted === '#1e293b' : t.border === '#8fa3c4' && t.muted === '#d3deee'), t);
     await ctx.close(); }
   check('no external requests during the suite', external.length === 0, external.slice(0, 3)); check('no uncaught page errors during the suite', errors.length === 0, errors.slice(0, 3));
 } catch (e) { check(`suite crashed: ${String(e).slice(0, 300)}`, false); }

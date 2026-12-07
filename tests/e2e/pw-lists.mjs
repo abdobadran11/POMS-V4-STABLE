@@ -197,6 +197,12 @@ try {
   await page.evaluate(() => { window.__ev = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__ev.push(e.duration); }).observe({ type: 'event', durationThreshold: 16 }); });
   await page.getByLabel(/^بحث بالاسم/).click(); await page.keyboard.type('اصطناعي', { delay: 100 }); await nap(800); const ev = await page.evaluate(() => [...window.__ev].sort((a, b) => a - b)); const inp = ev.length ? ev[Math.min(ev.length - 1, Math.floor(ev.length * 0.98))] : 0;
   check(`typing in the search of a ${NC}-record list stays responsive on a 4x slower CPU (INP ${Math.round(inp)} ms ≤ 1000; this is the slow development build, the production figure is measured by tools/ui/measure-lists.mjs)`, inp <= 1000, { ev: ev.slice(-3) });
+  // the same guard on a server-side table (requests), before and right after a sort. Phase 8: a `relative` scroller around the table made typing after a sort 8x slower (104 → 824 ms) and the 1000 ms limit above did not notice.
+  await open('requests'); const RT2 = page.getByTestId('requests-table'); await RT2.waitFor({ timeout: 30000 });
+  await page.evaluate(() => { window.__ev = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__ev.push(e.duration); }).observe({ type: 'event', durationThreshold: 16 }); });
+  const typeInp = async (term) => { await page.evaluate(() => { window.__ev.length = 0; }); const sb = mainSearch(); await sb.click(); await page.keyboard.type(term, { delay: 100 }); await nap(800); const e = await page.evaluate(() => [...window.__ev].sort((a, b) => a - b)); await sb.fill(''); await nap(600); return e.length ? e[Math.min(e.length - 1, Math.floor(e.length * 0.98))] : 0; };
+  const plainInp = await typeInp('REQ-SYN-'); await RT2.locator('thead th button[aria-label^="ترتيب حسب"]').nth(1).click(); await nap(1200); const sortedInp = await typeInp('REQ-SYN-');
+  check(`requests: typing right after a sort is as responsive as before it (INP ${Math.round(sortedInp)} ms after vs ${Math.round(plainInp)} ms before; limit max(400 ms, 3× the unsorted figure))`, sortedInp <= Math.max(400, plainInp * 3), { plainInp, sortedInp });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 
   await db.end();

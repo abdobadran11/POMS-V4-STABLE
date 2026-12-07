@@ -21,7 +21,7 @@ import { fetchAllIds, fetchAllRows, useServerList, type ListParams } from '../..
 import { exportRowsToExcel, toIsoDate } from '../../utils/formatters';
 import { exportTableToArabicPdf } from '../../utils/pdfExport';
 import { StatusTag } from '../common/StatusTag';
-import { DataTable, Field, Input, useFieldErrors, type Column, Button, Modal } from '../../ui';
+import { ConfirmDialog, DataTable, Field, Input, useDirty, useDiscardGuard, useFieldErrors, type Column, Button, Modal } from '../../ui';
 import { MinistryWhatsAppPanelButton } from '../whatsapp/MinistryWhatsAppPanel';
 
 /** A ministry with its request totals, computed by the database. */
@@ -65,6 +65,8 @@ export function MinistriesView({
   const [departmentsText, setDepartmentsText] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  // typed work is protected: Esc, the backdrop and «إلغاء» ask before discarding a changed form (nothing is saved until the form is submitted)
+  const guard = useDiscardGuard(useDirty(showModal, [name, code, sector, contactPerson, phone, email, address, departmentsText, notes]), saving, () => setShowModal(false));
   const { errors, setErrors, clear, reset: resetErrors, focusFirst } = useFieldErrors();
   const [seedingOfficial, setSeedingOfficial] = useState(false);
 
@@ -463,7 +465,8 @@ export function MinistriesView({
         )}
       </div>
 
-      <Modal open={showModal} onClose={() => setShowModal(false)} title={editing ? `تعديل: ${editing.name}` : 'إضافة وزارة أو جهة حكومية'} className="max-w-xl" dismissOnBackdrop={false}>
+      <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={() => { guard.stopAsking(); guard.discard(); }} danger title="إغلاق دون حفظ؟" message="لم تُحفظ بيانات هذه الجهة بعد. إن أغلقتَ النافذة الآن فستضيع التعديلات." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
+      <Modal open={showModal} onClose={guard.requestClose} title={editing ? `تعديل: ${editing.name}` : 'إضافة وزارة أو جهة حكومية'} className="max-w-xl" dismissOnBackdrop={false}>
             <form onSubmit={handleSave} noValidate className="space-y-4" data-testid="ministry-form">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="اسم الوزارة / الجهة" required error={errors.name} className="sm:col-span-2">
@@ -486,7 +489,7 @@ export function MinistriesView({
                 </Field>
               </div>
               <div className="flex justify-end gap-3 border-t border-ui-border pt-4">
-                <Button variant="secondary" onClick={() => setShowModal(false)}>إلغاء</Button>
+                <Button variant="secondary" disabled={saving} onClick={guard.requestClose}>إلغاء</Button>
                 <Button type="submit" loading={saving}>{saving ? 'جارٍ الحفظ...' : 'حفظ الوزارة'}</Button>
               </div>
             </form>

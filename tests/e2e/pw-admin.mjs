@@ -174,6 +174,26 @@ try {
     check('send-task: Esc closes the dialog without sending', await eventually(async () => await heading.count() === 0));
     await ctx.close();
   }
+  // unsaved-input protection on the form dialogs (phase 8): a changed form asks before Esc / «إلغاء» discards it; an untouched form closes at once; nothing is sent while discarding
+  { const { ctx, page } = await pageFor(boss); let writes = 0; page.on('request', (r) => { if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method()) && /\/api\/(employees|ministries|whatsapp-groups|notifications\/send)/.test(r.url())) writes++; });
+    const forms = () => page.locator('dialog[open]').filter({ hasNot: page.getByRole('heading', { name: /إغلاق دون/ }) });
+    const guardFlow = async (name, hash, openIt) => {
+      await open(page, hash); await openIt(); await forms().first().waitFor({ timeout: 8000 }); await page.keyboard.press('Escape');
+      check(`${name}: an untouched form closes at once with Esc`, await eventually(async () => (await page.locator('dialog[open]').count()) === 0));
+      await openIt(); await forms().first().waitFor({ timeout: 8000 }); const field = () => forms().first().locator('input[type=text], textarea').first(); await field().fill('نص غير محفوظ'); await page.keyboard.press('Escape');
+      check(`${name}: a changed form asks «إغلاق دون…؟» instead of closing`, await eventually(async () => (await page.locator('dialog[open]').count()) === 2 && (await page.getByRole('heading', { name: /إغلاق دون/ }).count()) === 1));
+      check(`${name}: «متابعة التعبئة» returns to the form with the typed text`, await (async () => { await page.getByRole('button', { name: 'متابعة التعبئة' }).click(); return eventually(async () => (await page.locator('dialog[open]').count()) === 1 && (await field().inputValue()) === 'نص غير محفوظ'); })());
+      await forms().first().getByRole('button', { name: 'إلغاء' }).last().click(); await page.getByRole('button', { name: 'إغلاق وتجاهل' }).click(); // the form's own «إلغاء» is the last one in its dialog (the employee form has another «إلغاء» inside it)
+      check(`${name}: «إغلاق وتجاهل» closes both dialogs`, await eventually(async () => (await page.locator('dialog[open]').count()) === 0));
+      await openIt(); await forms().first().waitFor({ timeout: 8000 }); check(`${name}: re-opening starts clean (the discarded text is gone)`, (await field().inputValue()) !== 'نص غير محفوظ'); await page.keyboard.press('Escape'); await eventually(async () => (await page.locator('dialog[open]').count()) === 0);
+    };
+    await guardFlow('employees form', 'employees', () => page.getByRole('button', { name: 'إضافة موظف' }).click());
+    await guardFlow('ministries form', 'ministries', () => page.getByRole('button', { name: 'إضافة وزارة / جهة' }).first().click());
+    await guardFlow('whatsapp group form', 'whatsapp', () => page.getByRole('button', { name: /إضافة مجموعة جديدة/ }).first().click());
+    await guardFlow('send-task form', 'employees', () => page.getByRole('button', { name: 'تكليف موظف', exact: true }).click());
+    check('discarding any of the four forms sent nothing to the server', writes === 0, writes);
+    await ctx.close();
+  }
   // employees: password reset from the screen, date-range performance, account deletion (administrator)
   { const { ctx, page } = await pageFor(boss); await open(page, 'employees'); const rowOf = (name) => page.locator('tr[data-row]').filter({ hasText: name }).first();
     { const sbox = page.locator('main input[type=text][placeholder*="بحث"], main input[type=search]').first(); if (await sbox.count()) await sbox.fill(SFX); }

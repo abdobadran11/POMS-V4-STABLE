@@ -26,7 +26,7 @@ const SCREENS = [
 async function once() {
   const { ms: loginApiMs, r } = await login();
   const cookies = r.headers.getSetCookie().map((c) => c.split(';')[0].split('=')).map(([name, ...v]) => ({ name, value: v.join('='), url: BASE }));
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, locale: 'ar-EG', serviceWorkers: 'block', reducedMotion: 'reduce' }); await ctx.addCookies(cookies);
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, locale: 'ar-EG', serviceWorkers: 'block', reducedMotion: process.env.MEASURE_MOTION ?? 'reduce' }); await ctx.addCookies(cookies);
   const page = await ctx.newPage(); const cdp = await ctx.newCDPSession(page);
   await cdp.send('Performance.enable'); await cdp.send('Network.enable');
   let bytes = 0, reqs = 0, biggest = 0, biggestUrl = ''; const sizes = new Map();

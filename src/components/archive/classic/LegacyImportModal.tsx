@@ -3,10 +3,9 @@ import { AlertCircle, CheckCircle2, FolderUp, Trash2, Upload } from 'lucide-reac
 import { useToast } from '../../../context/ToastContext';
 import { apiRequest } from '../../../lib/api';
 import { ArchiveDocument, Ministry, REQUEST_TYPES } from '../../../types/poms';
-import { Button, ConfirmDialog, Field, IconButton, Input, Modal, Select } from '../../../ui';
+import { Button, ConfirmDialog, Field, IconButton, Input, Modal, Select, useDiscardGuard } from '../../../ui';
 import { formatBytesLabel, readArchiveFileAsDataUrl } from '../../../utils/formatters';
 import { syncLegacyArchiveFileToPCFolder } from '../../../utils/localFolderSync';
-import { useDiscardGuard } from './useDiscardGuard';
 
 interface StagedLegacyFile {
   id: string;
