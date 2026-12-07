@@ -3,6 +3,7 @@
 // EFORMS_VAULT_KEY set and POMS_EFORMS_TICK_MS small so the scheduler can be observed)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { MAPS, mkSa } from './lib/eforms-fixtures.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { Client } = require('pg');
 const [BASE, PGURL, MOCK, LOG] = process.argv.slice(2);
@@ -24,14 +25,9 @@ await mkU('mview', [E + 'memberships.view']); await mkU('mrev', [E + 'membership
 const typeIds = { graduates: 'ef_type_graduates', complaints: 'ef_type_complaints', memberships: 'ef_type_memberships' };
 
 // ---- RSA service accounts (two different Google "projects"), registered with the mock so it can verify the JWT signature
-const mkSa = (email) => { const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }); const priv = privateKey.export({ type: 'pkcs8', format: 'pem' }); const pub = publicKey.export({ type: 'spki', format: 'pem' }); return { email, pub, priv, json: JSON.stringify({ type: 'service_account', project_id: 'poms-test', private_key_id: 'k1', private_key: priv, client_email: email, client_id: '1', token_uri: 'https://evil.example/token' }) }; };
+
 const SA1 = mkSa('poms-reader@poms-test.iam.gserviceaccount.com'); const SA2 = mkSa('poms-reader-2@poms-test2.iam.gserviceaccount.com'); const SA_REVOKE = mkSa('poms-temp@poms-test.iam.gserviceaccount.com');
 await mock('reset'); for (const sa of [SA1, SA2, SA_REVOKE]) await mock('account', { email: sa.email, publicKeyPem: sa.pub });
-const MAPS = {
-  graduates: [{ key: 'ts', label: 'الطابع الزمني', header: 'Timestamp', type: 'date', id: true, semantic: 'timestamp' }, { key: 'name', label: 'الاسم', header: 'الاسم الرباعي', type: 'text', list: true, title: true, semantic: 'name' }, { key: 'nid', label: 'الرقم القومي', header: 'الرقم القومي', type: 'nid', id: true, list: true, semantic: 'nid' }, { key: 'phone', label: 'الهاتف', header: 'الهاتف', type: 'phone', list: true, semantic: 'phone' }, { key: 'college', label: 'الكلية', header: 'الكلية', type: 'text', list: true }, { key: 'year', label: 'سنة التخرج', header: 'سنة التخرج', type: 'number', list: true }, { key: 'gov', label: 'المحافظة', header: 'المحافظة', type: 'text' }, { key: 'consent', label: 'الموافقة', header: 'أوافق على جمع بياناتي', type: 'yesno', semantic: 'consent' }],
-  complaints: [{ key: 'ts', label: 'الطابع الزمني', header: 'Timestamp', type: 'date', id: true, semantic: 'timestamp' }, { key: 'name', label: 'الاسم', header: 'الاسم', type: 'text', list: true, semantic: 'name' }, { key: 'nid', label: 'الرقم القومي', header: 'الرقم القومي', type: 'nid', id: true, list: true, semantic: 'nid' }, { key: 'phone', label: 'الهاتف', header: 'الهاتف', type: 'phone', semantic: 'phone' }, { key: 'subject', label: 'عنوان الشكوى', header: 'عنوان الشكوى', type: 'text', list: true, title: true }, { key: 'details', label: 'التفاصيل', header: 'تفاصيل الشكوى', type: 'longtext' }, { key: 'against', label: 'الجهة المشكو منها', header: 'الجهة المشكو منها', type: 'text', list: true }, { key: 'consent', label: 'الموافقة', header: 'أوافق على استخدام بياناتي', type: 'yesno', semantic: 'consent' }],
-  memberships: [{ key: 'ts', label: 'الطابع الزمني', header: 'Timestamp', type: 'date', id: true, semantic: 'timestamp' }, { key: 'name', label: 'الاسم', header: 'الاسم الكامل', type: 'text', list: true, title: true, semantic: 'name' }, { key: 'nid', label: 'الرقم القومي', header: 'الرقم القومي', type: 'nid', id: true, sensitive: true, semantic: 'nid' }, { key: 'phone', label: 'الهاتف', header: 'الهاتف', type: 'phone', sensitive: true, semantic: 'phone' }, { key: 'email', label: 'البريد', header: 'البريد الإلكتروني', type: 'email', sensitive: true }, { key: 'gov', label: 'المحافظة', header: 'المحافظة', type: 'text', list: true }, { key: 'job', label: 'المهنة', header: 'المهنة', type: 'text', list: true }, { key: 'consent', label: 'الموافقة', header: 'أوافق على الشروط والخصوصية', type: 'yesno', semantic: 'consent' }],
-};
 const url = (id) => `https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`;
 const SID = { grad: 'GRAD' + 'x'.repeat(30), comp: 'COMP' + 'x'.repeat(30), memb: 'MEMB' + 'x'.repeat(30), cust: 'CUST' + 'x'.repeat(30) };
 

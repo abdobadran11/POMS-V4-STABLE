@@ -1,8 +1,10 @@
-import { Archive, BarChart2, Building2, FileText, LayoutDashboard, MessageCircle, MessageSquare, Printer, Send, ServerCog, Settings, ShieldAlert, ShieldCheck, Trash2, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { Archive, BarChart2, Building2, ClipboardList, FileText, LayoutDashboard, MessageCircle, MessageSquare, Printer, Send, ServerCog, Settings, ShieldAlert, ShieldCheck, Trash2, UserCog, Users, type LucideIcon } from 'lucide-react';
 import type { AppSection } from '../../types/poms';
 
-export interface NavItemDef { id: AppSection; label: string; icon: LucideIcon; permission?: string; superAdminOnly?: boolean }
+export interface NavItemDef { id: AppSection; label: string; icon: LucideIcon; permission?: string; /** visible when ANY of these is granted */ anyPermission?: string[]; superAdminOnly?: boolean }
 export interface NavGroupDef { title: string | null; items: NavItemDef[] }
+
+const EFORMS_ANY = ['eforms.manage', 'eforms.graduates.view', 'eforms.complaints.view', 'eforms.memberships.view', 'eforms.custom.view'];
 
 /**
  * The sidebar, grouped. Same entries, labels and visibility rules as before the redesign (permission strings are enforced here only for what to SHOW; the server stays the authority).
@@ -25,6 +27,12 @@ export const NAV_GROUPS: NavGroupDef[] = [
       { id: 'directory', label: 'دليل المؤسسات والخدمات', icon: Building2, permission: 'directory.view' },
       { id: 'health', label: 'الخدمات الصحية', icon: ShieldAlert, permission: 'health.view' },
       { id: 'ministries', label: 'الوزارات والجهات', icon: Building2, permission: 'ministries.view' },
+    ],
+  },
+  {
+    title: 'الاستمارات',
+    items: [
+      { id: 'eforms', label: 'الاستمارات الإلكترونية', icon: ClipboardList, anyPermission: EFORMS_ANY },
     ],
   },
   {

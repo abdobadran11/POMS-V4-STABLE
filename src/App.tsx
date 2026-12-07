@@ -31,6 +31,7 @@ const ReportsView = lazy(() => import('./components/reports/ReportsView').then((
 const TrashView = lazy(() => import('./components/trash/TrashView').then((m) => ({ default: m.TrashView })));
 const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })));
 const WhatsAppSettingsView = lazy(() => import('./components/whatsapp/WhatsAppSettingsView').then((m) => ({ default: m.WhatsAppSettingsView })));
+const EformsView = lazy(() => import('./components/eforms/EformsView').then((m) => ({ default: m.EformsView })));
 const ChatReviewView = lazy(() => import('./components/chat/ChatReviewView').then((m) => ({ default: m.ChatReviewView })));
 const RegisterWizard = lazy(() => import('./components/c360/RegisterWizard').then((m) => ({ default: m.RegisterWizard })));
 const SystemCenter = lazy(() => import('./components/system/SystemCenter').then((m) => ({ default: m.SystemCenter })));
@@ -63,6 +64,7 @@ const VALID_SECTIONS: AppSection[] = [
   'whatsapp',
   'messenger',
   'chat_review',
+  'eforms',
   'settings',
 ];
 
@@ -439,6 +441,8 @@ function PomsAppContent() {
       {activeSection === 'messenger' && (
         <ChatWindow employees={data.employees} requests={data.requests} archiveDocs={data.archiveDocs} secretariats={data.secretariats} />
       )}
+
+      {activeSection === 'eforms' && <EformsView />}
 
       {activeSection === 'chat_review' && <ChatReviewView employees={data.employees} requests={data.requests} />}
 

@@ -764,4 +764,5 @@ export type AppSection =
   | 'whatsapp'
   | 'messenger'
   | 'chat_review'
+  | 'eforms'
   | 'settings';
