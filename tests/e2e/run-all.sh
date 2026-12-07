@@ -4,6 +4,8 @@
 # (persistence), runs the two-browser UI test, then tears everything down.
 # Usage: tests/e2e/run-all.sh [results-dir]      Needs: PostgreSQL server binaries, python3, node, google-chrome.
 set -uo pipefail
+# a developer's .env must never leak into test/preview servers (dotenv would fill secrets, ADMIN_PASSCODE, FORCE_HTTPS… the script does not set): ignore it
+export DOTENV_CONFIG_PATH=/dev/null
 
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 E2E="$APP/tests/e2e"

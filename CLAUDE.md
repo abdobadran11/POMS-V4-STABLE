@@ -1,6 +1,8 @@
 # POMS Enterprise — instructions for Claude / Codex (keep this file short)
 Office-management system for MP Mohamed Kleib. React 19 + Vite + Tailwind · Express + WebSocket · PostgreSQL (drizzle SQL migrations). Arabic/RTL UI. Works offline on the LAN.
 
+New machine / clean clone: `docs/DEV-SETUP-AR.md` (Arabic guide) · `npm run doctor` checks prerequisites · `npm run setup` creates a safe `.env`.
+
 ## Read first (in this order, stop when you have enough)
 1. `docs/PROJECT-MAP.md` — layout, API routes, tables, permissions (regenerate: `node tools/dev/gen-map.mjs`)
 2. `COORDINATION.md` (outside the repo: `~/Desktop/POMS-WINDOWS-INSTALLER/`) — claims and handoffs between Claude and Codex

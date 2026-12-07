@@ -3,6 +3,8 @@
 # and the stand-alone updater (swap, migrate, health check, rollback). A fake `tailscale` and a fake GitHub are used; nothing leaves this machine.
 # Usage: tests/e2e/run-system.sh [results-dir]      Needs: PostgreSQL server binaries, node.
 set -uo pipefail
+# a developer's .env must never leak into test/preview servers (dotenv would fill secrets, ADMIN_PASSCODE, FORCE_HTTPS… the script does not set): ignore it
+export DOTENV_CONFIG_PATH=/dev/null
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 E2E="$APP/tests/e2e"; OUT="${1:-$(mktemp -d)}"; WORK="$(mktemp -d)"
 PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"; PGPORT=55496; PORT=3238; GHPORT=4599

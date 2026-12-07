@@ -2,6 +2,8 @@
 # Citizen 360 + Service Directory + health + correspondence suites on a throwaway database (legacy rows are created BEFORE migration 0009 to prove they survive).
 # Usage: tests/e2e/run-c360.sh [results-dir]      Needs: PostgreSQL server binaries, python3, node, google-chrome.
 set -uo pipefail
+# a developer's .env must never leak into test/preview servers (dotenv would fill secrets, ADMIN_PASSCODE, FORCE_HTTPS… the script does not set): ignore it
+export DOTENV_CONFIG_PATH=/dev/null
 
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 E2E="$APP/tests/e2e"

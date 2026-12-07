@@ -2,6 +2,8 @@
 # UI preview server: THIS worktree against a separate SYNTHETIC database (poms_ui_preview) inside the dev PostgreSQL cluster.
 # Never touches poms_dev, the live system (:3000) or PostgreSQL :5432. Usage: tools/ui/preview-run.sh [port, default 3110] [development|production]  (production serves the built dist/ for load-speed measurements)
 set -euo pipefail
+# a developer's .env must never leak into test/preview servers (dotenv would fill secrets, ADMIN_PASSCODE, FORCE_HTTPS… the script does not set): ignore it
+export DOTENV_CONFIG_PATH=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../dev/common.sh"
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PORT="${1:-3110}"; MODE="${2:-development}"; PDB="${POMS_PREVIEW_DB:-poms_ui_preview}"   # POMS_PREVIEW_DB=poms_ui_50k … for the scale databases

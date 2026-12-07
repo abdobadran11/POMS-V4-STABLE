@@ -2,6 +2,8 @@
 # Runs THIS worktree as a development server against the isolated dev database and storage.
 # Usage: tools/dev/dev-run.sh [port] [name]     (default port 3100; extra worktrees need their own port, e.g. 3101)
 set -euo pipefail
+# a developer's .env must never leak into test/preview servers (dotenv would fill secrets, ADMIN_PASSCODE, FORCE_HTTPS… the script does not set): ignore it
+export DOTENV_CONFIG_PATH=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PORT="${1:-3100}"; NAME="${2:-$(basename "$APP")}"
