@@ -27,7 +27,7 @@
 - `/api/employees`: POST , PUT /:id, POST /:id/suspend, POST /:id/reset-password, DELETE /:id
 - `/api/audit-logs`: GET 
 - `/api/trash`: GET , POST /:id/restore, DELETE /:id, DELETE 
-- `/api/backups`: GET , POST , POST /:id/verify, POST /:id/restore, GET /:id/download
+- `/api/backups`: GET , POST , GET /key-status, POST /:id/verify, POST /:id/restore, GET /:id/download
 - `/api/settings`: PUT 
 - `/api/local-storage`: GET /tree, POST /sync, GET /export-zip, GET /download, GET /excel/:kind
 - `/api/system`: GET /network-info, GET /download-project-zip

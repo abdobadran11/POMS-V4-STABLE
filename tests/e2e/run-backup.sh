@@ -10,7 +10,7 @@ OUT="${1:-$(mktemp -d)}"; WORK="$(mktemp -d)"; PGBIN="$(ls -d /usr/lib/postgresq
 OLD_REF="${POMS_BACKUP_OLD_REF:-9787c20}"      # develop before this fix: its code writes format-v1 backups
 mkdir -p "$OUT"; PIDS=()
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
-kill_ports() { local p pid; for p in 3243 3244 3245 3246 3247 3248; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do kill "$pid" 2>/dev/null; done; done; }
+kill_ports() { local p pid; for p in 3243 3244 3245 3246 3247 3248 3249 3250; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do kill "$pid" 2>/dev/null; done; done; }
 cleanup() { kill_ports; for p in "${PIDS[@]}"; do killtree "$p"; done; "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT; kill_ports
 openssl rand -hex 16 > "$WORK/su"; APPPW="$(openssl rand -hex 12)"; BKKEY="$(openssl rand -hex 16)"
@@ -30,7 +30,7 @@ start_server() { # code-dir port db office [ENV=VALUE ...]   (NOKEY=1 starts it 
   echo "server $port did not start"; tail -20 "$WORK/server-$port.log"; return 1
 }
 stop_port() { local pid; for pid in $(ss -ltnp 2>/dev/null | grep ":$1 " | grep -o "pid=[0-9]*" | cut -d= -f2); do kill "$pid" 2>/dev/null; done; sleep 1; }
-rc=0; ONLY="${BK_ONLY:-all}"   # BK_ONLY=core|v1|hardening|policy|keys|pw runs one stage
+rc=0; ONLY="${BK_ONLY:-all}"   # BK_ONLY=core|v1|hardening|policy|keys|creds|pw runs one stage
 want() { [[ $ONLY == all || $ONLY == $1 ]]; }
 # 1) current format
 if want core; then start_server "$APP" 3243 poms_bk_a "$WORK/office-a" || exit 1; start_server "$APP" 3244 poms_bk_b "$WORK/office-b" || exit 1
@@ -71,10 +71,21 @@ if want keys && [[ -f "$E2E/test-backup-keys.mjs" ]]; then
   node "$E2E/test-backup-keys.mjs" verify http://127.0.0.1:3248 "$(url poms_bk_k)" "$WORK/office-k" "$WORK/keys-state.json" "$WORK/keys-k" >> "$OUT/backup-keys.txt" 2>&1 || rc=1
   stop_port 3248
 fi
+# 3d) Google credentials (ef_credentials: insert-missing policy): master key present / absent, rotated / revoked / lost / same-e-mail accounts — local Google mock only
+if want creds && [[ -f "$E2E/test-backup-credentials.mjs" ]]; then
+  node "$E2E/lib/google-mock.mjs" 3250 > "$WORK/mock.log" 2>&1 & PIDS+=($!); for _ in $(seq 1 20); do curl -s -o /dev/null "http://127.0.0.1:3250/" && break; sleep 0.3; done
+  GENV=(POMS_GOOGLE_TOKEN_URL="http://127.0.0.1:3250/token" POMS_GOOGLE_SHEETS_BASE="http://127.0.0.1:3250/v4"); VK1="$(openssl rand -hex 32)"; VK2="$(openssl rand -hex 32)"
+  start_server "$APP" 3249 poms_bk_g "$WORK/office-g" EFORMS_VAULT_KEY="$VK1" "${GENV[@]}" || exit 1
+  POMS_TEST_OFFICE="$WORK/office-g" node "$E2E/test-backup-credentials.mjs" a http://127.0.0.1:3249 "$(url poms_bk_g)" http://127.0.0.1:3250 "$WORK/cred-state.json" > "$OUT/backup-credentials.txt" 2>&1 || rc=1
+  stop_port 3249
+  start_server "$APP" 3249 poms_bk_g "$WORK/office-g" EFORMS_VAULT_KEY="$VK2" "${GENV[@]}" || exit 1       # the SAME database and backups, another vault key = «master key absent»
+  POMS_TEST_OFFICE="$WORK/office-g" node "$E2E/test-backup-credentials.mjs" b http://127.0.0.1:3249 "$(url poms_bk_g)" http://127.0.0.1:3250 "$WORK/cred-state.json" >> "$OUT/backup-credentials.txt" 2>&1 || rc=1
+  stop_port 3249
+fi
 # 4) the restore dialog in real Chrome
 if want pw && [[ -f "$E2E/pw-backup.mjs" ]]; then
   start_server "$APP" 3246 poms_bk_d "$WORK/office-d" POMS_BACKUP_MAX_FILE_MB=8 POMS_BACKUP_INLINE_FILE_MB=1 || exit 1; mkdir -p "$OUT/screenshots"
   node "$E2E/pw-backup.mjs" http://127.0.0.1:3246 "$OUT/screenshots" "$(url poms_bk_d)" "$WORK/office-d" > "$OUT/pw-backup.txt" 2>&1 || rc=1; cp "$WORK/server-3246.log" "$OUT/pw-backup-server.log" 2>/dev/null
 fi
-for f in backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys pw-backup; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+for f in backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys backup-credentials pw-backup; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"; exit $rc

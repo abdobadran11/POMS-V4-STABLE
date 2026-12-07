@@ -20,7 +20,7 @@ import crypto from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { AppError } from './pgStore.ts';
 
-export type TablePolicy = { kind: 'replace' } | { kind: 'merge'; updateColumns: string[] | 'all' } | { kind: 'insertMissing' } | { kind: 'never' };
+export type TablePolicy = { kind: 'replace' } | { kind: 'merge'; updateColumns: string[] | 'all' } | { kind: 'insertMissing'; /** columns set on the rows that were actually INSERTED by a restore (never on rows that already existed), e.g. «not verified on this machine yet» */ markInserted?: Record<string, string | null> } | { kind: 'never' };
 
 /** Policies kept in code for tables created before the comment convention existed. A new module should use the COMMENT form instead. */
 export const BACKUP_POLICY: Record<string, TablePolicy> = {
@@ -28,6 +28,10 @@ export const BACKUP_POLICY: Record<string, TablePolicy> = {
   office_settings: { kind: 'merge', updateColumns: ['office_name', 'deputy_name', 'governorate', 'address', 'phone', 'email', 'default_footer', 'custom_districts'] },
   chat_settings: { kind: 'merge', updateColumns: 'all' },
   account_recovery_keys: { kind: 'insertMissing' },
+  // Google service-account keys of the e-forms module (sealed with a master key that is NOT in the database). A restore must never replace a CURRENT valid credential (rotated since the backup) nor
+  // resurrect one that was deliberately revoked, and never delete one: rows missing here are inserted from the backup, rows that exist stay exactly as they are. Inserted rows are flagged
+  // «not verified» because on another machine the master key may be absent (the key must then be uploaded again). See docs/BACKUP-RESTORE.md, «بيانات اعتماد Google».
+  ef_credentials: { kind: 'insertMissing', markInserted: { last_verified_at: null, last_verify_error: 'مستعاد من نسخة احتياطية: اضغط «تحقق»؛ إن فشل التحقق على هذا الجهاز فارفع ملف مفتاح حساب الخدمة من جديد.' } },
   sessions: { kind: 'never' },            // the signed-in administrator must stay signed in; revoked sessions must not come back
   sys_idempotency: { kind: 'never' },
   backup_records: { kind: 'never' },      // the catalogue of backup files lives outside the snapshot
@@ -142,7 +146,7 @@ export function v1ToGeneric(tables: Record<string, unknown>): Record<string, Rec
 
 // ------------------------------------------------------------------------------------------------ plan
 export interface Collateral { table: string; rows: number; effect: 'delete' | 'nullify'; via: string }
-export interface Exposure { table: string; kind: 'replace' | 'merge'; currentRows: number; backupRows: number; willLose: number | null; willAppear: number | null; willOverwrite?: number }
+export interface Exposure { table: string; kind: 'replace' | 'merge' | 'insertMissing'; currentRows: number; backupRows: number; willLose: number | null; willAppear: number | null; willOverwrite?: number; /** insertMissing: rows of the backup whose key already exists now — the CURRENT row stays, it is not replaced */ keepExisting?: number }
 export interface FilesExposure { inBackup: number; willOverwrite: number; missingFromMirror: number; notRecoverable: number }
 export interface RestorePlan {
   replace: { table: string; backupRows: number; currentRows: number }[];
@@ -223,6 +227,11 @@ export async function planRestore(c: PoolClient, snap: Record<string, Record<str
       WHERE (${upd.map((k) => `t.${qid(k)}`).join(', ')}) IS DISTINCT FROM (${upd.map((k) => decodeExpr(info(k), opts.lossless)).join(', ')})`, [JSON.stringify(rows)])).rows[0].n);
     plan.exposure.push({ table: m, kind: 'merge', currentRows: await cnt(m), backupRows: rows.length, willLose: 0, willAppear: null, willOverwrite: over });
   }
+  for (const t of missT) {   // «insert missing» tables: what stays exactly as it is now
+    const pk = catalog.primaryKey.get(t) ?? []; const rows = snap[t]; let keep = 0;
+    if (pk.length && rows.length) keep = Number((await c.query(`SELECT count(*)::bigint AS n FROM ${qid(t)} t JOIN jsonb_populate_recordset(null::${qid(t)}, $1::jsonb) r ON ${pk.map((k) => `t.${qid(k)} = r.${qid(k)}`).join(' AND ')}`, [JSON.stringify(rows.map((r) => Object.fromEntries(pk.map((k) => [k, r[k]]))))])).rows[0].n);
+    plan.exposure.push({ table: t, kind: 'insertMissing', currentRows: await cnt(t), backupRows: rows.length, willLose: 0, willAppear: null, keepExisting: keep });
+  }
   plan.planToken = planTokenOf(plan, opts.extraTokenParts ?? []);
   return { plan, cat: catalog };
 }
@@ -276,12 +285,18 @@ export async function executeRestore(c: PoolClient, snap: Record<string, Record<
       // merge / insertMissing never delete. Existing rows (same primary key) are updated in the allowed columns only (merge); every other row is inserted, and a row that would break ANOTHER unique rule
       // (e.g. a different local account already uses that username) is skipped instead of aborting the whole restore.
       const upd = policy.kind === 'merge' ? (policy.updateColumns === 'all' ? keys.filter((k) => !pk.includes(k)) : policy.updateColumns.filter((k) => keys.includes(k))) : [];
+      let alreadyThere = 0; const insertedKeys: unknown[] = []; const mark = policy.kind === 'insertMissing' ? policy.markInserted : undefined; const single = pk.length === 1 && keys.includes(pk[0]);
       for (const part of parts) {
+        if (policy.kind === 'insertMissing' && pk.length && pk.every((k) => keys.includes(k))) alreadyThere += Number((await c.query(`SELECT count(*)::bigint AS n FROM ${qid(t)} t JOIN jsonb_populate_recordset(null::${qid(t)}, $1::jsonb) r ON ${pk.map((k) => `t.${qid(k)} = r.${qid(k)}`).join(' AND ')}`, [JSON.stringify(part)])).rows[0].n);
         if (upd.length && pk.length && pk.every((k) => keys.includes(k))) done += (await c.query(`UPDATE ${qid(t)} AS t SET ${upd.map((k) => `${qid(k)} = ${decodeExpr(info(k), opts.lossless)}`).join(', ')} FROM jsonb_populate_recordset(null::${qid(t)}, $1::jsonb) AS r WHERE ${pk.map((k) => `t.${qid(k)} = r.${qid(k)}`).join(' AND ')}`, [JSON.stringify(part)])).rowCount ?? 0;
-        done += (await c.query(`INSERT INTO ${qid(t)} (${keys.map(qid).join(', ')}) ${selectSql} ON CONFLICT DO NOTHING`, [JSON.stringify(part)])).rowCount ?? 0;
+        const ins = await c.query(`INSERT INTO ${qid(t)} (${keys.map(qid).join(', ')}) ${selectSql} ON CONFLICT DO NOTHING${mark && single ? ` RETURNING ${qid(pk[0])}` : ''}`, [JSON.stringify(part)]);
+        done += ins.rowCount ?? 0; if (mark && single) insertedKeys.push(...ins.rows.map((r) => r[pk[0]]));
       }
+      // only the rows this restore actually inserted get the «not verified yet» marks; rows that already existed are never touched
+      if (mark && single && insertedKeys.length) { const cols = Object.keys(mark); await c.query(`UPDATE ${qid(t)} SET ${cols.map((k, i) => `${qid(k)} = $${i + 2}`).join(', ')} WHERE ${qid(pk[0])} = ANY($1::text[])`, [insertedKeys, ...cols.map((k) => mark[k])]); }
       (policy.kind === 'merge' ? report.merged : report.insertedMissing)[t] = done;
-      const conflicted = rows.length - done; if (policy.kind === 'merge' && conflicted > 0) report.skippedRows[t] = conflicted;
+      // a row that was neither updated/inserted nor already present was refused by ANOTHER rule (e.g. a local account owns that username): reported, never silent
+      const conflicted = rows.length - done - (policy.kind === 'insertMissing' ? alreadyThere : 0); if (conflicted > 0) report.skippedRows[t] = conflicted;
     }
   }
   // 3) sequences stay ahead of restored rows

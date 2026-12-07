@@ -44,7 +44,7 @@ const A_ctx = await setup(A, 'A', pgA); const B_ctx = await setup(B, 'B', pgB, {
 await pgA.query(FUTURE_DDL); await pgB.query(FUTURE_DDL);
 const cat = await loadCatalog(pgA);
 const dataTables = cat.tables.filter((t) => !NEVER.has(t) && !isDms(t));
-const replaceTables = dataTables.filter((t) => !(t in MERGE) && t !== 'account_recovery_keys' && t !== 'chat_settings');
+const replaceTables = dataTables.filter((t) => !(t in MERGE) && t !== 'account_recovery_keys' && t !== 'chat_settings' && t !== 'ef_credentials');   // «insert missing» tables: never replaced (ef_credentials: see test-backup-credentials.mjs)
 check('the schema under test has many tables and includes the simulated future module', cat.tables.length >= 70 && ['hr_synth_profiles', 'hr_synth_leaves', 'hr_synth_about_citizens', 'hr_synth_tree', 'hr_synth_serial'].every((t) => cat.tables.includes(t)), cat.tables.length);
 
 // ---------------------------------------------------------------- A) fill EVERY table, then back up
@@ -144,6 +144,8 @@ check('into an empty database there is no collateral', dryB.status === 200 && dr
 const okB = await B('POST', '/api/backups/bk-from-a/restore', {}, B_ctx.token);
 const fpB = await fingerprint(pgB, replaceTables); const wrongB = diffFingerprints(fp0, fpB);
 check('restoring on another machine (empty database): every table equals the original, row by row', okB.status === 200 && wrongB.length === 0, [okB.status, okB.data?.error, wrongB]);
+const CRED_COLS = ['id', 'label', 'client_email', 'project_id', 'encrypted_key', 'key_fingerprint', 'created_by_uid', 'created_by_name', 'created_at', 'rotated_at', 'revoked_at'];   // everything except the two «not verified yet» marks a restore sets on inserted rows
+check('Google credentials (insert-missing policy) arrive on the empty machine unchanged apart from the «not verified yet» mark', diffFingerprints(await fingerprint(pgA, ['ef_credentials'], { ef_credentials: CRED_COLS }), await fingerprint(pgB, ['ef_credentials'], { ef_credentials: CRED_COLS })).length === 0 && Number((await q(pgB, "SELECT count(*)::int n FROM ef_credentials WHERE last_verified_at IS NULL AND last_verify_error <> ''"))[0].n) === Number((await q(pgA, 'SELECT count(*)::int n FROM ef_credentials'))[0].n));
 check('…the accounts of the source machine arrive and the local administrator is kept (and stays signed in)', Number((await q(pgB, "SELECT count(*)::int n FROM employees WHERE username IN ('boss','emp2','localboss','localemp')"))[0].n) === 4 && (await B('GET', '/api/auth/me', undefined, B_ctx.token)).status === 200);
 // an account of the backup whose USERNAME is already used by a different local account must not abort the restore
 await pgB.query("DELETE FROM hr_synth_profiles"); await pgB.query("UPDATE employees SET username = 'emp2-gone' WHERE username = 'emp2'");

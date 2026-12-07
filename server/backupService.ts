@@ -276,7 +276,7 @@ export async function restoreFromEncryptedBackup(params: {
 
   // The database transaction above is ATOMIC and already COMMITTED. Everything below is NOT part of it (files and the Smart Archive have their own steps), so each step is isolated and any problem is
   // reported instead of being hidden behind a success message: «restored» only when every file and every verification came back clean (see docs/BACKUP-RESTORE.md, «حدود الذرّية»).
-  const problems: RestoreProblems = { missingFiles: [], failedFiles: [], dmsUnrecoverable: 0, stageErrors: [], skippedRows: Object.fromEntries(Object.entries(outcome.report.skippedRows).filter(([t]) => outcome.plan.replace.some((x) => x.table === t))) };
+  const problems: RestoreProblems = { missingFiles: [], failedFiles: [], dmsUnrecoverable: 0, stageErrors: [], skippedRows: Object.fromEntries(Object.entries(outcome.report.skippedRows).filter(([t]) => outcome.plan.replace.some((x) => x.table === t) || outcome.plan.insertMissing.some((x) => x.table === t))) };
   let filesReport: Awaited<ReturnType<typeof restoreFiles>> = { written: 0, missing: [], failed: [] };
   try { filesReport = await restoreFiles(snapshot.files, snapshot.fileManifest); problems.missingFiles = filesReport.missing; problems.failedFiles = filesReport.failed; }
   catch (err) { problems.stageErrors.push('files'); console.error('[POMS-Backup] restoring office files failed after the database was restored:', String((err as Error)?.message ?? err).slice(0, 200)); }
