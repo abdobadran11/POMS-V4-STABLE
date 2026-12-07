@@ -39,7 +39,7 @@ interface DashboardData {
   counts: Record<string, number>;
   employees: Array<{ uid: string; full_name: string; job_title: string; last_activity_at: string | null; active_seconds: number; open: number; completed: number; overdue: number; created: number; online: boolean }>;
   activity: Array<{ id: string; actor_name: string; action: string; module: string; details: string; created_at: string }>;
-  system: { database: string; dbBytes: number; lastBackup: string | null; backups: number; chatToday: number; storage: { totalFiles: number; totalSizeBytes: number } | null; uptimeSeconds: number; onlineSockets: number };
+  system: { database: string; dbBytes: number; lastBackup: string | null; lastBackupStatus?: string | null; backups: number; chatToday: number; storage: { totalFiles: number; totalSizeBytes: number } | null; uptimeSeconds: number; onlineSockets: number };
   unread: { notifications: number; chat: number };
 }
 
@@ -342,7 +342,10 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
       'system',
       <div className="grid grid-cols-2 gap-2 text-xs">
         <p><span className="text-slate-500">قاعدة البيانات:</span> <b className="text-emerald-700">تعمل</b> ({formatBytesLabel(data.system.dbBytes)})</p>
-        <p><span className="text-slate-500">آخر نسخة احتياطية:</span> <b>{data.system.lastBackup ? formatDateTimeDMY(data.system.lastBackup) : 'لا يوجد'}</b></p>
+        <p><span className="text-slate-500">آخر نسخة احتياطية كاملة:</span> <b>{data.system.lastBackup ? formatDateTimeDMY(data.system.lastBackup) : 'لا يوجد'}</b></p>
+        {data.system.lastBackupStatus && data.system.lastBackupStatus !== 'verified' && (
+          <p role="alert" className="font-bold text-red-700" data-testid="dash-backup-warning">⚠ أحدث نسخة غير كاملة أو غير سليمة ({data.system.lastBackupStatus === 'partial' ? 'ينقصها ملفات أو جداول' : data.system.lastBackupStatus}) — راجع الإعدادات ← النسخ الاحتياطي.</p>
+        )}
         <p><span className="text-slate-500">التخزين:</span> <b>{data.system.storage ? `${data.system.storage.totalFiles} ملف · ${formatBytesLabel(data.system.storage.totalSizeBytes)}` : '—'}</b></p>
         <p><span className="text-slate-500">تشغيل الخادم:</span> <b>{Math.floor(data.system.uptimeSeconds / 3600)} ساعة</b></p>
         <p><span className="text-slate-500">متصلون بالدردشة:</span> <b>{data.system.onlineSockets}</b></p>

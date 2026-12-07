@@ -2,158 +2,63 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { desc, eq, sql } from 'drizzle-orm';
-import { db } from '../src/db/index.ts';
-import {
-  archiveDocs,
-  auditLogs,
-  backupRecords,
-  citizenDocs,
-  citizens,
-  employees,
-  letterTemplates,
-  ministries,
-  notifications,
-  officeSettings,
-  printedDocs,
-  requestHistory,
-  requestMinistries,
-  requests,
-  secretariats,
-  trashItems,
-  whatsappGroups,
-  whatsappTemplates,
-  chatAnnouncementAcks,
-  chatConversations,
-  chatMembers,
-  chatMessageEdits,
-  chatMessages,
-  chatSettings,
-} from '../src/db/schema.ts';
-import {
-  AppError,
-  appendAuditPg,
-  getOrCreateRuntimeSecret,
-  isDbActive,
-  syncLocalOfficeMirrorFromPg,
-} from './pgStore.ts';
+import { desc, eq } from 'drizzle-orm';
+import { createPool, db } from '../src/db/index.ts';
+import { backupRecords, officeSettings } from '../src/db/schema.ts';
+import { AppError, appendAuditPg, isDbActive, syncLocalOfficeMirrorFromPg } from './pgStore.ts';
 import { snapshotDms, verifyMirror, restoreDms, type DmsSnapshot } from './dms/backup.ts';
+import { ENCODING, executeRestore, planRestore, RestoreNeedsAcceptance, snapshotDatabase, v1ToGeneric, type RestorePlan, type RestoreReport } from './backupCore.ts';
+import { activeKey, decryptWithRing, describeKeyStatus, encryptWithKey, isSeparated } from './backupKeys.ts';
+import { collectFiles, filesExposure, restoreFiles, verifyMirroredFiles, type FileManifest, type InlineFile } from './backupFiles.ts';
 import { OFFICE_BASE_DIR, resolveInsideOffice } from './storage.ts';
 
 const BACKUP_DIR_REL = path.join('.system_db', 'encrypted_backups');
+export { describeKeyStatus };
 
-function getBackupAesKey(): Buffer {
-  const rawSecret = getOrCreateRuntimeSecret('.backup_key', process.env.BACKUP_ENCRYPTION_KEY);
-  return crypto.createHash('sha256').update(rawSecret, 'utf-8').digest();
-}
-
-function collectOfficeFilesForBackup(): Array<{ relPath: string; base64: string }> {
-  const collected: Array<{ relPath: string; base64: string }> = [];
-  const walk = (absDir: string, relPrefix: string) => {
-    if (!fs.existsSync(absDir)) return;
-    const entries = fs.readdirSync(absDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name.startsWith('.system_db')) continue;
-      if (entry.name.endsWith('.xlsx') && !relPrefix.includes('الأرشيف')) continue;
-      const full = path.join(absDir, entry.name);
-      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
-        walk(full, rel);
-      } else if (entry.isFile()) {
-        const stat = fs.statSync(full);
-        // Back up uploaded docs/scans/ID cards/letters (skip huge transient files > 25MB)
-        if (stat.size <= 25 * 1024 * 1024) {
-          collected.push({
-            relPath: rel.replace(/\\/g, '/'),
-            base64: fs.readFileSync(full).toString('base64'),
-          });
-        }
-      }
-    }
-  };
-  walk(OFFICE_BASE_DIR, '');
-  return collected;
-}
-
+export interface Completeness { complete: boolean; issues: { kind: 'files_not_covered' | 'tables_excluded_unclassified' | 'key_not_separated'; detail: string }[] }
+/** Format v2 (current): every table of the database, taken from the catalog (server/backupCore.ts), in `db.tables`. Format v1 (older files): 22 hand-listed camelCase tables in `tables`; still restorable (converted on the fly). */
 export interface BackupSnapshotPayload {
   format: 'POMS_V4_BACKUP';
-  version: 1;
+  version: 1 | 2;
   createdAt: string;
   backupType: 'manual' | 'daily' | 'weekly' | 'pre_restore';
-  tables: {
-    secretariats: unknown[];
-    employees: unknown[];
-    citizens: unknown[];
-    citizenDocs: unknown[];
-    ministries: unknown[];
-    requests: unknown[];
-    requestMinistries?: unknown[];
-    requestHistory: unknown[];
-    archiveDocs: unknown[];
-    letterTemplates: unknown[];
-    printedDocs: unknown[];
-    notifications: unknown[];
-    trashItems: unknown[];
-    officeSettings: unknown[];
-    // Absent in backups made before the WhatsApp settings phase.
-    whatsappGroups?: unknown[];
-    whatsappTemplates?: unknown[];
-    // Absent in backups made before the internal messenger existed.
-    // Smart Archive metadata; absent in backups made before it existed (the current archive is then left untouched).
-    dms?: DmsSnapshot;
-    chat?: {
-      conversations: unknown[];
-      members: unknown[];
-      messages: unknown[];
-      edits: unknown[];
-      acks: unknown[];
-      settings: unknown[];
-    };
-  };
-  files: Array<{ relPath: string; base64: string }>;
+  tables: { dms?: DmsSnapshot } & Record<string, unknown>;
+  db?: { tables: Record<string, Record<string, unknown>[]>; skipped: string[]; encoding?: string; unclassified?: string[]; excludedUnclassified?: { table: string; columns: string[] }[] };
+  files: InlineFile[];
+  fileManifest?: FileManifest;       // large files live in the mirror folder and are listed here (see server/backupFiles.ts)
+  completeness?: Completeness;       // v2: whether everything necessary is covered; an incomplete backup is never presented as complete
 }
+/** The tables of a snapshot in generic (snake_case) form, whatever its format version. */
+const genericTables = (snap: BackupSnapshotPayload): Record<string, Record<string, unknown>[]> => (snap.version === 2 && snap.db ? snap.db.tables : v1ToGeneric(snap.tables));
+const isLossless = (snap: BackupSnapshotPayload) => snap.version === 2 && snap.db?.encoding === ENCODING;
 
-function encryptPayload(plainJson: string): { cipherBuffer: Buffer; sha256Plain: string; sha256Cipher: string } {
-  const key = getBackupAesKey();
-  const iv = crypto.randomBytes(12);
+function encryptPayload(plainJson: string): { cipherBuffer: Buffer; sha256Plain: string; sha256Cipher: string; key: ReturnType<typeof activeKey> } {
+  const key = activeKey();   // environment key, else the key directory OUTSIDE the office folder (see backupKeys.ts)
   const compressed = zlib.gzipSync(Buffer.from(plainJson, 'utf-8'));
   const sha256Plain = crypto.createHash('sha256').update(compressed).digest('hex');
-
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const encrypted = Buffer.concat([cipher.update(compressed), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-
-  // Envelope: magic(8) + iv(12) + tag(16) + encrypted(...)
-  const magic = Buffer.from('POMSV4BK', 'ascii');
-  const cipherBuffer = Buffer.concat([magic, iv, authTag, encrypted]);
-  const sha256Cipher = crypto.createHash('sha256').update(cipherBuffer).digest('hex');
-  return { cipherBuffer, sha256Plain, sha256Cipher };
+  const cipherBuffer = encryptWithKey(compressed, key);
+  return { cipherBuffer, sha256Plain, sha256Cipher: crypto.createHash('sha256').update(cipherBuffer).digest('hex'), key };
 }
 
-function decryptPayload(cipherBuffer: Buffer): { snapshot: BackupSnapshotPayload; sha256Plain: string } {
-  if (cipherBuffer.length < 36 || cipherBuffer.subarray(0, 8).toString('ascii') !== 'POMSV4BK') {
-    throw new AppError('ملف النسخة الاحتياطية تالف أو غير صالح.', 400);
-  }
-  const key = getBackupAesKey();
-  const iv = cipherBuffer.subarray(8, 20);
-  const authTag = cipherBuffer.subarray(20, 36);
-  const encrypted = cipherBuffer.subarray(36);
-
+function decryptPayload(cipherBuffer: Buffer): { snapshot: BackupSnapshotPayload; sha256Plain: string; key: ReturnType<typeof decryptWithRing>['key'] } {
+  const { compressed, key } = decryptWithRing(cipherBuffer);   // throws a precise AppError (damaged file / key not on this machine)
   try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(authTag);
-    const compressed = Buffer.concat([decipher.update(encrypted), decipher.final()]);
     const sha256Plain = crypto.createHash('sha256').update(compressed).digest('hex');
-    const plainJson = zlib.gunzipSync(compressed).toString('utf-8');
-    const parsed = JSON.parse(plainJson) as BackupSnapshotPayload;
-    if (parsed.format !== 'POMS_V4_BACKUP' || !parsed.tables) {
-      throw new Error('Invalid snapshot structure');
-    }
-    return { snapshot: parsed, sha256Plain };
+    const parsed = JSON.parse(zlib.gunzipSync(compressed).toString('utf-8')) as BackupSnapshotPayload;
+    if (parsed.format !== 'POMS_V4_BACKUP' || !parsed.tables) throw new Error('Invalid snapshot structure');
+    return { snapshot: parsed, sha256Plain, key };
   } catch {
-    throw new AppError('تعذر فك تشفير النسخة الاحتياطية — قد يكون المفتاح مختلفاً أو الملف تالفاً.', 400);
+    throw new AppError('تعذر قراءة النسخة الاحتياطية — الملف تالف.', 400);
   }
 }
+
+const completenessOf = (manifest: FileManifest, ex: { table: string; columns: string[] }[], key: { separated: boolean }): Completeness => {
+  const issues: Completeness['issues'] = []; const bad = (['too_large', 'unreadable', 'mirror_failed'] as const).filter((r) => (manifest.excludedCount[r] ?? 0) > 0);
+  if (bad.length) issues.push({ kind: 'files_not_covered', detail: bad.map((r) => `${manifest.excludedCount[r]} ملفًا (${r === 'too_large' ? `أكبر من ${manifest.limits.maxFileMb}MB` : r === 'unreadable' ? 'تعذّرت قراءته' : 'فشل نسخه'})`).join('، ') });
+  if (ex.length) issues.push({ kind: 'tables_excluded_unclassified', detail: `جداول مستبعدة لأن فيها أعمدة تبدو أسرارًا/خاصة بالجهاز ولم تُحدَّد لها سياسة نسخ: ${ex.map((x) => `${x.table} (${x.columns.join('، ')})`).join('، ')}` });
+  if (!key.separated) issues.push({ kind: 'key_not_separated', detail: 'مفتاح التشفير بجوار النسخ (تعذّر إنشاء مجلد مفاتيح مستقل)؛ اضبط POMS_KEY_DIR أو BACKUP_ENCRYPTION_KEY.' });
+  return { complete: !issues.some((i) => i.kind !== 'key_not_separated'), issues };
+};
 
 export async function createEncryptedBackup(params: {
   backupType: 'manual' | 'daily' | 'weekly' | 'pre_restore';
@@ -165,101 +70,36 @@ export async function createEncryptedBackup(params: {
     throw new AppError('النسخ الاحتياطي المشفر يتطلب اتصالاً بقاعدة بيانات PostgreSQL.', 503);
   }
 
-  const [
-    secRows,
-    empRows,
-    citRows,
-    citDocRows,
-    minRows,
-    reqRows,
-    reqMinRows,
-    histRows,
-    archRows,
-    tplRows,
-    printRows,
-    notifRows,
-    trashRows,
-    settingsRows,
-    waGroupRows,
-    waTemplateRows,
-    chatConvRows,
-    chatMemberRows,
-    chatMessageRows,
-    chatEditRows,
-    chatAckRows,
-    chatSettingRows,
-  ] = await Promise.all([
-    db.select().from(secretariats),
-    db.select().from(employees),
-    db.select().from(citizens),
-    db.select().from(citizenDocs),
-    db.select().from(ministries),
-    db.select().from(requests),
-    db.select().from(requestMinistries),
-    db.select().from(requestHistory),
-    db.select().from(archiveDocs),
-    db.select().from(letterTemplates),
-    db.select().from(printedDocs),
-    db.select().from(notifications),
-    db.select().from(trashItems),
-    db.select().from(officeSettings),
-    db.select().from(whatsappGroups),
-    db.select().from(whatsappTemplates),
-    db.select().from(chatConversations),
-    db.select().from(chatMembers),
-    db.select().from(chatMessages),
-    db.select().from(chatMessageEdits),
-    db.select().from(chatAnnouncementAcks),
-    db.select().from(chatSettings),
-  ]);
-
+  // every table, from one consistent read-only transaction; tables added by future migrations are included automatically
+  const dbSnap = await snapshotDatabase(createPool());
   const dmsSnapshot = await snapshotDms().catch((err) => { console.warn('[POMS-Backup] Smart Archive not included:', err?.message ?? err); return undefined; });
-  const files = collectOfficeFilesForBackup();
+  const { inline: files, manifest } = await collectFiles();   // small files inside, large ones streamed to the mirror, anything not covered is listed
   const nowIso = new Date().toISOString();
+  const keyInfo = activeKey();
+  const completeness = completenessOf(manifest, dbSnap.excludedUnclassified, keyInfo);
   const payload: BackupSnapshotPayload = {
     format: 'POMS_V4_BACKUP',
-    version: 1,
+    version: 2,
     createdAt: nowIso,
     backupType: params.backupType,
-    tables: {
-      secretariats: secRows,
-      employees: empRows,
-      citizens: citRows,
-      citizenDocs: citDocRows,
-      ministries: minRows,
-      requests: reqRows,
-      requestMinistries: reqMinRows,
-      requestHistory: histRows,
-      archiveDocs: archRows,
-      letterTemplates: tplRows,
-      printedDocs: printRows,
-      notifications: notifRows,
-      trashItems: trashRows,
-      officeSettings: settingsRows,
-      whatsappGroups: waGroupRows,
-      whatsappTemplates: waTemplateRows,
-      chat: {
-        conversations: chatConvRows,
-        members: chatMemberRows,
-        messages: chatMessageRows,
-        edits: chatEditRows,
-        acks: chatAckRows,
-        settings: chatSettingRows,
-      },
-      dms: dmsSnapshot,
-    },
+    tables: { dms: dmsSnapshot },
+    db: { tables: dbSnap.tables, skipped: dbSnap.skipped, encoding: dbSnap.encoding, unclassified: dbSnap.unclassified, excludedUnclassified: dbSnap.excludedUnclassified },
     files,
+    fileManifest: manifest,
+    completeness,
   };
+  const citRows = dbSnap.tables.citizens ?? []; const reqRows = dbSnap.tables.requests ?? [];
 
   const { cipherBuffer, sha256Cipher } = encryptPayload(JSON.stringify(payload));
   const absBackupDir = path.join(OFFICE_BASE_DIR, BACKUP_DIR_REL);
   fs.mkdirSync(absBackupDir, { recursive: true });
 
   const stamp = nowIso.replace(/[:.]/g, '-').slice(0, 19);
-  const fileName = `poms_v4_${params.backupType}_${stamp}.pomsbak`;
+  // two backups can start within the same second (a restore takes its safety backup right after the one being used…): a random suffix and an exclusive write mean one can NEVER overwrite another
+  const fileName = `poms_v4_${params.backupType}_${stamp}_${crypto.randomBytes(3).toString('hex')}.pomsbak`;
   const relFilePath = path.join(BACKUP_DIR_REL, fileName).replace(/\\/g, '/');
   const absFilePath = resolveInsideOffice(relFilePath);
-  fs.writeFileSync(absFilePath, cipherBuffer, { mode: 0o600 });
+  fs.writeFileSync(absFilePath, cipherBuffer, { mode: 0o600, flag: 'wx' });
 
   const id = crypto.randomUUID();
   const [record] = await db
@@ -272,12 +112,13 @@ export async function createEncryptedBackup(params: {
       sizeBytes: cipherBuffer.length,
       checksumSha256: sha256Cipher,
       encrypted: true,
-      status: 'verified',
+      status: completeness.complete ? 'verified' : 'partial',
       createdByUid: params.actorUid,
       createdByName: params.actorName,
       notes:
-        params.notes ||
-        `نسخة مشفرة AES-256-GCM (${citRows.length} مواطن، ${reqRows.length} طلب، ${files.length} ملف مرفق)`,
+        (params.notes ||
+        `نسخة مشفرة AES-256-GCM (${Object.keys(dbSnap.tables).length} جدولًا، ${citRows.length} مواطن، ${reqRows.length} طلب، ${files.length} ملف داخل النسخة، ${manifest.mirrored.length} ملف كبير في مرآة الملفات)`) +
+        (completeness.complete ? '' : ` — ⚠ نسخة غير كاملة: ${completeness.issues.filter((i) => i.kind !== 'key_not_separated').map((i) => i.detail).join(' | ')}`),
     })
     .returning();
 
@@ -288,13 +129,14 @@ export async function createEncryptedBackup(params: {
     module: 'backup',
     targetType: 'backup',
     targetId: record.id,
-    details: `${fileName} (${cipherBuffer.length} bytes)`,
-    newValues: { fileName, checksumSha256: sha256Cipher, sizeBytes: cipherBuffer.length },
+    details: `${fileName} (${cipherBuffer.length} bytes)${completeness.complete ? '' : ' · غير كاملة'}`,
+    newValues: { fileName, checksumSha256: sha256Cipher, sizeBytes: cipherBuffer.length, complete: completeness.complete, keyId: keyInfo.id, keySeparated: keyInfo.separated },
   });
 
   return {
     ...record,
     createdAt: record.createdAt.toISOString(),
+    completeness,
   };
 }
 
@@ -321,25 +163,45 @@ export async function verifyBackupIntegrity(backupId: string) {
     await db.update(backupRecords).set({ status: 'corrupted' }).where(eq(backupRecords.id, backupId));
     throw new AppError('فشل التحقق من البصمة الرقمية (SHA-256) — الملف قد يكون معدلاً أو تالفاً.', 422);
   }
-  const { snapshot } = decryptPayload(cipherBuffer);
+  const { snapshot, key } = decryptPayload(cipherBuffer);
   const dms = snapshot.tables.dms ? await verifyMirror(snapshot.tables.dms, false) : null;
   if (dms && (dms.missing.length || dms.corrupt.length)) throw new AppError(`ملفات الأرشيف الذكي ناقصة أو تالفة في مرآة النسخ الاحتياطي (${dms.missing.length} مفقود، ${dms.corrupt.length} تالف).`, 422);
+  const mirror = await verifyMirroredFiles(snapshot.fileManifest);
+  const generic = genericTables(snapshot); const rows = (t: string) => (generic[t] ?? []).length;
+  const completeness: Completeness = snapshot.completeness ?? { complete: true, issues: [] };
+  const manifest = snapshot.fileManifest;
   return {
     verified: true,
+    /** false when something necessary is NOT covered or cannot be returned (large files missing from the mirror, files over the limit, tables excluded for lack of a policy). */
+    complete: completeness.complete && mirror.missing.length === 0 && mirror.corrupt.length === 0,
+    completeness,
     backupId: record.id,
     fileName: record.fileName,
     checksumSha256: actualSha,
+    formatVersion: snapshot.version,
+    key: { id: key.id, source: key.source, separatedFromBackups: isSeparated(key) },
+    tableCount: Object.keys(generic).length,
+    tables: Object.fromEntries(Object.entries(generic).map(([t, r]) => [t, r.length])),
+    files: {
+      inline: snapshot.files.length,
+      mirrored: manifest?.mirrored.length ?? 0,
+      mirroredBytes: manifest?.summary.mirroredBytes ?? 0,
+      notCovered: Object.fromEntries(Object.entries(manifest?.excludedCount ?? {}).filter(([k, n]) => n && ['too_large', 'unreadable', 'mirror_failed'].includes(k))),
+      notNeeded: Object.fromEntries(Object.entries(manifest?.excludedCount ?? {}).filter(([k, n]) => n && !['too_large', 'unreadable', 'mirror_failed'].includes(k))),
+      missingFromMirror: [...mirror.missing, ...mirror.corrupt].slice(0, 50),
+      missingFromMirrorCount: mirror.missing.length + mirror.corrupt.length,
+    },
     counts: {
-      employees: snapshot.tables.employees.length,
-      citizens: snapshot.tables.citizens.length,
-      requests: snapshot.tables.requests.length,
-      requestMinistries: (snapshot.tables.requestMinistries ?? []).length,
-      ministries: snapshot.tables.ministries.length,
-      archiveDocs: snapshot.tables.archiveDocs.length,
-      whatsappGroups: (snapshot.tables.whatsappGroups ?? []).length,
-      whatsappTemplates: (snapshot.tables.whatsappTemplates ?? []).length,
-      chatMessages: (snapshot.tables.chat?.messages ?? []).length,
-      files: snapshot.files.length,
+      employees: rows('employees'),
+      citizens: rows('citizens'),
+      requests: rows('requests'),
+      requestMinistries: rows('request_ministries'),
+      ministries: rows('ministries'),
+      archiveDocs: rows('archive_docs'),
+      whatsappGroups: rows('whatsapp_groups'),
+      whatsappTemplates: rows('whatsapp_templates'),
+      chatMessages: rows('chat_messages'),
+      files: snapshot.files.length + (manifest?.mirrored.length ?? 0),
       dmsDocuments: (snapshot.tables.dms?.tables.dms_documents ?? []).length,
       dmsFolders: (snapshot.tables.dms?.tables.dms_folders ?? []).length,
       dmsFilesInMirror: dms?.listed ?? 0,
@@ -347,25 +209,42 @@ export async function verifyBackupIntegrity(backupId: string) {
   };
 }
 
-function reviveDates<T extends Record<string, unknown>>(rows: T[], dateFields: string[]): T[] {
-  return rows.map((r) => {
-    const copy = { ...r } as Record<string, unknown>;
-    for (const f of dateFields) {
-      const val = copy[f];
-      if (typeof val === 'string' && val) {
-        const d = new Date(val);
-        copy[f] = Number.isNaN(d.getTime()) ? new Date() : d;
-      }
-    }
-    return copy as T;
-  });
+/** What did NOT come back clean after the database was restored. Empty = everything verified. */
+export interface RestoreProblems { missingFiles: string[]; failedFiles: string[]; dmsUnrecoverable: number; stageErrors: ('files' | 'smart-archive')[]; /** rows of the backup that could NOT be restored (their parent record no longer exists), per table */ skippedRows: Record<string, number> }
+export type RestoreOutcome = Awaited<ReturnType<typeof verifyBackupIntegrity>> & { dms: Awaited<ReturnType<typeof restoreDms>> | null; plan: RestorePlan; report: RestoreReport; preRestoreBackupId: string; filesReport: Awaited<ReturnType<typeof restoreFiles>>;
+  /** `restored` only when every file and verification is clean; otherwise `restored_with_problems` (the database part IS restored — see problems). */
+  outcome: 'restored' | 'restored_with_problems'; restoreComplete: boolean; problems: RestoreProblems };
+export interface RestorePreview { dryRun: true; verification: Awaited<ReturnType<typeof verifyBackupIntegrity>>; plan: RestorePlan }
+
+/** The plan for a backup against the CURRENT database (no changes): tables, data at risk, collateral, files, and the token that an acceptance must quote. */
+async function buildPlan(snapshot: BackupSnapshotPayload) {
+  const generic = genericTables(snapshot); const lossless = isLossless(snapshot);
+  const mirror = await verifyMirroredFiles(snapshot.fileManifest); const missingFiles = [...mirror.missing, ...mirror.corrupt];
+  const extra = missingFiles.length ? ['missing-mirrored-files'] : [];
+  const c = await createPool().connect();
+  try {
+    const { plan } = await planRestore(c, generic, { lossless, extraTokenParts: extra });
+    const fx = await filesExposure(snapshot.files, snapshot.fileManifest);
+    plan.files = { inBackup: fx.inBackup, willOverwrite: fx.willOverwrite + fx.unknown, missingFromMirror: missingFiles.length, notRecoverable: Object.entries(snapshot.fileManifest?.excludedCount ?? {}).filter(([k]) => ['too_large', 'unreadable', 'mirror_failed'].includes(k)).reduce((a, [, n]) => a + (n ?? 0), 0) };
+    return { plan, generic, lossless, extra };
+  } finally { c.release(); }
+}
+
+/** Read-only: what a restore would do (tables replaced, merged, left alone, data at risk, collateral needing explicit acceptance, files). Nothing is changed. */
+export async function previewRestore(backupId: string): Promise<RestorePreview> {
+  const verification = await verifyBackupIntegrity(backupId);
+  const [record] = await db.select().from(backupRecords).where(eq(backupRecords.id, backupId)).limit(1);
+  const { snapshot } = decryptPayload(fs.readFileSync(resolveInsideOffice(record!.relFilePath)));
+  return { dryRun: true, verification, plan: (await buildPlan(snapshot)).plan };
 }
 
 export async function restoreFromEncryptedBackup(params: {
   backupId: string;
   actorUid: string;
   actorName: string;
-}) {
+  /** the planToken shown by the dry run: the acceptance is valid ONLY for that plan (anything new that appeared since is refused) */
+  acceptPlan?: string;
+}): Promise<RestoreOutcome> {
   const verification = await verifyBackupIntegrity(params.backupId);
   const [record] = await db.select().from(backupRecords).where(eq(backupRecords.id, params.backupId)).limit(1);
   if (!record) throw new AppError('النسخة الاحتياطية غير موجودة.', 404);
@@ -374,285 +253,53 @@ export async function restoreFromEncryptedBackup(params: {
   const cipherBuffer = fs.readFileSync(absPath);
   const { snapshot } = decryptPayload(cipherBuffer);
 
-  await db.transaction(async (tx) => {
-    // WhatsApp groups reference ministries, so they are removed first and re-inserted after the ministries.
-    // Backups made before WhatsApp settings existed don't contain them: keep the current rows in that case.
-    const groupsToRestore = (snapshot.tables.whatsappGroups ??
-      (await tx.select().from(whatsappGroups))) as Array<Record<string, unknown>>;
-    const templatesToRestore = snapshot.tables.whatsappTemplates as Array<Record<string, unknown>> | undefined;
-    await tx.delete(whatsappGroups);
-    if (templatesToRestore) await tx.delete(whatsappTemplates);
-    // Chat rows reference requests / ministries / employees: take them out first and put them back at the end.
-    // Older backups have no chat section, so the current conversations are kept in that case.
-    const chatToRestore = snapshot.tables.chat ?? {
-      conversations: await tx.select().from(chatConversations),
-      members: await tx.select().from(chatMembers),
-      messages: await tx.select().from(chatMessages),
-      edits: await tx.select().from(chatMessageEdits),
-      acks: await tx.select().from(chatAnnouncementAcks),
-      settings: await tx.select().from(chatSettings),
-    };
-    await tx.delete(chatAnnouncementAcks);
-    await tx.delete(chatMessageEdits);
-    await tx.delete(chatMessages);
-    await tx.delete(chatMembers);
-    await tx.delete(chatConversations);
-    await tx.delete(requestHistory);
-    await tx.delete(citizenDocs);
-    await tx.delete(requestMinistries);
-    await tx.delete(requests);
-    await tx.delete(citizens);
-    await tx.delete(archiveDocs);
-    await tx.delete(letterTemplates);
-    await tx.delete(printedDocs);
-    await tx.delete(notifications);
-    await tx.delete(trashItems);
-    await tx.delete(ministries);
-    await tx.delete(secretariats);
+  // refuse BEFORE touching anything when the restore would delete data the backup does not contain (or cannot return files) and the administrator has not accepted THIS plan
+  const first = await buildPlan(snapshot); const { generic, lossless, extra } = first;
+  if ((first.plan.collateral.length || extra.length) && params.acceptPlan !== first.plan.planToken) throw new RestoreNeedsAcceptance(first.plan, params.acceptPlan ? 'plan_changed' : first.plan.collateral.length ? 'collateral' : 'missing_files');
+  // a restore is itself reversible: the current state is saved first, and a failure to save it stops the restore
+  let pre: Awaited<ReturnType<typeof createEncryptedBackup>>;
+  try { pre = await createEncryptedBackup({ backupType: 'pre_restore', actorUid: params.actorUid, actorName: params.actorName, notes: `نسخة أمان تلقائية قبل استعادة ${record.fileName}` }); }
+  catch { throw new AppError('تعذّر أخذ نسخة أمان قبل الاستعادة، فلم تبدأ الاستعادة ولم يُغيَّر شيء.', 500); }
 
-    if (snapshot.tables.secretariats.length > 0) {
-      await tx.insert(secretariats).values(
-        reviveDates(snapshot.tables.secretariats as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof secretariats.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.employees.length > 0) {
-      for (const emp of reviveDates(
-        snapshot.tables.employees as Array<Record<string, unknown>>,
-        ['lockedUntil', 'lastLoginAt', 'lastActivityAt', 'createdAt', 'updatedAt']
-      ) as Array<typeof employees.$inferInsert>) {
-        await tx
-          .insert(employees)
-          .values(emp)
-          .onConflictDoUpdate({
-            target: employees.id,
-            set: {
-              fullName: emp.fullName,
-              role: emp.role,
-              permissions: emp.permissions,
-              status: emp.status,
-              department: emp.department,
-              secretariatId: emp.secretariatId,
-              jobTitle: emp.jobTitle,
-              updatedAt: new Date(),
-            },
-          });
-      }
-    }
-    if (snapshot.tables.ministries.length > 0) {
-      await tx.insert(ministries).values(
-        reviveDates(snapshot.tables.ministries as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof ministries.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.citizens.length > 0) {
-      await tx.insert(citizens).values(
-        reviveDates(snapshot.tables.citizens as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof citizens.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.citizenDocs.length > 0) {
-      await tx.insert(citizenDocs).values(
-        reviveDates(snapshot.tables.citizenDocs as Array<Record<string, unknown>>, ['createdAt']) as Array<
-          typeof citizenDocs.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.requests.length > 0) {
-      await tx.insert(requests).values(
-        reviveDates(snapshot.tables.requests as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof requests.$inferInsert
-        >
-      );
-    }
-    const restoredRequestMinistries = snapshot.tables.requestMinistries ?? [];
-    if (restoredRequestMinistries.length > 0) {
-      const restoreRows = restoredRequestMinistries as Array<Record<string, unknown>>;
-      const restoredRequestsById = new Map(
-        (snapshot.tables.requests as Array<Record<string, unknown>>).map((r) => [
-          String(r.id), String(r.requestNumber || '')
-        ])
-      );
-      const legacyGroups = new Map<string, Array<Record<string, unknown>>>();
-      const usedMinistryNumbers = new Set(
-        restoreRows
-          .map((row) => String(row.ministryRequestNumber || '').trim())
-          .filter(Boolean)
-      );
+  // all database changes happen in ONE transaction: any failure rolls everything back; the plan is computed AGAIN under table locks and must still match what was accepted
+  const pool = createPool(); const client = await pool.connect(); let outcome: Awaited<ReturnType<typeof executeRestore>>;
+  try {
+    await client.query('BEGIN');
+    outcome = await executeRestore(client, generic, { lossless, extraTokenParts: extra, acceptPlan: params.acceptPlan });
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (err instanceof AppError) throw err;
+    console.error('[POMS-Backup] restore failed and was rolled back:', String((err as Error)?.message ?? err).replace(/\d{14}/g, '<id>').slice(0, 300));
+    throw new AppError('فشلت الاستعادة وأُلغيت بالكامل؛ بيانات النظام كما كانت قبل المحاولة.', 500);
+  } finally { client.release(); }
 
-      for (const row of restoreRows) {
-        if (typeof row.ministryRequestNumber === 'string' && row.ministryRequestNumber.trim()) continue;
-        const requestId = String(row.requestId || '');
-        const group = legacyGroups.get(requestId) || [];
-        group.push(row);
-        legacyGroups.set(requestId, group);
-      }
-
-      for (const [requestId, rows] of legacyGroups) {
-        const parentNumber = restoredRequestsById.get(requestId);
-        if (!parentNumber) throw new AppError('تعذر استعادة رقم الطلب الأصلي لأحد روابط الوزارات.', 422);
-
-        rows.sort((a, b) =>
-          String(a.ministryName || '').localeCompare(String(b.ministryName || ''), 'ar') ||
-          String(a.id || '').localeCompare(String(b.id || ''))
-        );
-
-        let suffix = 1;
-        for (const row of rows) {
-          let candidate = '';
-          do {
-            candidate = `${parentNumber}-${String(suffix).padStart(2, '0')}`;
-            suffix += 1;
-          } while (usedMinistryNumbers.has(candidate));
-
-          row.ministryRequestNumber = candidate;
-          usedMinistryNumbers.add(candidate);
-        }
-      }
-      await tx.insert(requestMinistries).values(
-        reviveDates(restoreRows, ['sentAt', 'createdAt', 'updatedAt']) as Array<typeof requestMinistries.$inferInsert>
-      );
-    }
-    if (snapshot.tables.requestHistory.length > 0) {
-      await tx.insert(requestHistory).values(
-        reviveDates(snapshot.tables.requestHistory as Array<Record<string, unknown>>, ['createdAt']) as Array<
-          typeof requestHistory.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.archiveDocs.length > 0) {
-      await tx.insert(archiveDocs).values(
-        reviveDates(snapshot.tables.archiveDocs as Array<Record<string, unknown>>, ['createdAt']) as Array<
-          typeof archiveDocs.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.letterTemplates.length > 0) {
-      await tx.insert(letterTemplates).values(
-        reviveDates(snapshot.tables.letterTemplates as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof letterTemplates.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.printedDocs.length > 0) {
-      await tx.insert(printedDocs).values(
-        reviveDates(snapshot.tables.printedDocs as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof printedDocs.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.notifications.length > 0) {
-      await tx.insert(notifications).values(
-        reviveDates(snapshot.tables.notifications as Array<Record<string, unknown>>, ['readAt', 'createdAt']) as Array<
-          typeof notifications.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.trashItems.length > 0) {
-      await tx.insert(trashItems).values(
-        reviveDates(snapshot.tables.trashItems as Array<Record<string, unknown>>, ['deletedAt']) as Array<
-          typeof trashItems.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.officeSettings.length > 0) {
-      for (const s of reviveDates(snapshot.tables.officeSettings as Array<Record<string, unknown>>, ['updatedAt']) as Array<
-        typeof officeSettings.$inferInsert
-      >) {
-        await tx
-          .insert(officeSettings)
-          .values(s)
-          .onConflictDoUpdate({
-            target: officeSettings.id,
-            set: {
-              officeName: s.officeName,
-              deputyName: s.deputyName,
-              governorate: s.governorate,
-              address: s.address,
-              phone: s.phone,
-              email: s.email,
-              defaultFooter: s.defaultFooter,
-              customDistricts: s.customDistricts,
-              updatedAt: new Date(),
-            },
-          });
-      }
-    }
-    if (groupsToRestore.length > 0) {
-      const restoredMinistryIds = new Set(
-        (snapshot.tables.ministries as Array<{ id?: string }>).map((m) => m.id).filter(Boolean)
-      );
-      const rows = reviveDates(groupsToRestore, ['createdAt', 'updatedAt']).map((g) => ({
-        ...g,
-        ministryId: g.ministryId && restoredMinistryIds.has(String(g.ministryId)) ? g.ministryId : null,
-      }));
-      await tx.insert(whatsappGroups).values(rows as Array<typeof whatsappGroups.$inferInsert>);
-    }
-    if (templatesToRestore && templatesToRestore.length > 0) {
-      await tx
-        .insert(whatsappTemplates)
-        .values(
-          reviveDates(templatesToRestore, ['createdAt', 'updatedAt']) as Array<typeof whatsappTemplates.$inferInsert>
-        );
-    }
-    {
-      const restoredRequestIds = new Set((snapshot.tables.requests as Array<{ id?: string }>).map((r) => r.id));
-      const restoredMinistryIds = new Set((snapshot.tables.ministries as Array<{ id?: string }>).map((m) => m.id));
-      const employeeUids = new Set((await tx.select({ uid: employees.uid }).from(employees)).map((e) => e.uid));
-      const convs = reviveDates(chatToRestore.conversations as Array<Record<string, unknown>>, ['lastMessageAt', 'createdAt', 'updatedAt']).map((c): Record<string, unknown> => ({
-        ...c,
-        requestId: c.requestId && restoredRequestIds.has(String(c.requestId)) ? c.requestId : null,
-        ministryId: c.ministryId && restoredMinistryIds.has(String(c.ministryId)) ? c.ministryId : null,
-      }));
-      const convIds = new Set(convs.map((c) => String(c.id)));
-      const members = reviveDates(chatToRestore.members as Array<Record<string, unknown>>, ['joinedAt']).filter(
-        (m) => convIds.has(String(m.conversationId)) && employeeUids.has(String(m.employeeUid))
-      );
-      const msgs = reviveDates(chatToRestore.messages as Array<Record<string, unknown>>, ['editedAt', 'deletedAt', 'createdAt']).filter((m) =>
-        convIds.has(String(m.conversationId))
-      );
-      const msgIds = new Set(msgs.map((m) => String(m.id)));
-      const edits = reviveDates(chatToRestore.edits as Array<Record<string, unknown>>, ['createdAt']).filter((e) => msgIds.has(String(e.messageId)));
-      const acks = reviveDates(chatToRestore.acks as Array<Record<string, unknown>>, ['ackedAt']).filter((a) => msgIds.has(String(a.messageId)));
-      const chunks = <T,>(list: T[], size = 500) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
-      for (const part of chunks(convs)) await tx.insert(chatConversations).values(part as Array<typeof chatConversations.$inferInsert>);
-      for (const part of chunks(members)) await tx.insert(chatMembers).values(part as Array<typeof chatMembers.$inferInsert>);
-      for (const part of chunks(msgs)) await tx.insert(chatMessages).values(part as Array<typeof chatMessages.$inferInsert>);
-      for (const part of chunks(edits)) await tx.insert(chatMessageEdits).values(part as Array<typeof chatMessageEdits.$inferInsert>);
-      for (const part of chunks(acks)) await tx.insert(chatAnnouncementAcks).values(part as Array<typeof chatAnnouncementAcks.$inferInsert>);
-      for (const st of reviveDates(chatToRestore.settings as Array<Record<string, unknown>>, ['updatedAt']) as Array<typeof chatSettings.$inferInsert>) {
-        await tx.insert(chatSettings).values(st).onConflictDoUpdate({ target: chatSettings.id, set: { settings: st.settings, updatedAt: new Date() } });
-      }
-      // Keep the message sequence ahead of the restored rows so new messages never collide.
-      await tx.execute(sql`select setval(pg_get_serial_sequence('chat_messages', 'seq'), greatest(coalesce((select max(seq) from chat_messages), 0), 1))`);
-    }
-  });
-
-  // Restore physical files safely inside OFFICE_BASE_DIR
-  for (const file of snapshot.files) {
-    const absTarget = resolveInsideOffice(file.relPath);
-    fs.mkdirSync(path.dirname(absTarget), { recursive: true });
-    fs.writeFileSync(absTarget, Buffer.from(file.base64, 'base64'));
+  // The database transaction above is ATOMIC and already COMMITTED. Everything below is NOT part of it (files and the Smart Archive have their own steps), so each step is isolated and any problem is
+  // reported instead of being hidden behind a success message: «restored» only when every file and every verification came back clean (see docs/BACKUP-RESTORE.md, «حدود الذرّية»).
+  const problems: RestoreProblems = { missingFiles: [], failedFiles: [], dmsUnrecoverable: 0, stageErrors: [], skippedRows: Object.fromEntries(Object.entries(outcome.report.skippedRows).filter(([t]) => outcome.plan.replace.some((x) => x.table === t))) };
+  let filesReport: Awaited<ReturnType<typeof restoreFiles>> = { written: 0, missing: [], failed: [] };
+  try { filesReport = await restoreFiles(snapshot.files, snapshot.fileManifest); problems.missingFiles = filesReport.missing; problems.failedFiles = filesReport.failed; }
+  catch (err) { problems.stageErrors.push('files'); console.error('[POMS-Backup] restoring office files failed after the database was restored:', String((err as Error)?.message ?? err).slice(0, 200)); }
+  let dmsReport: Awaited<ReturnType<typeof restoreDms>> | null = null;
+  if (snapshot.tables.dms) {
+    try { dmsReport = await restoreDms(snapshot.tables.dms); problems.dmsUnrecoverable = dmsReport.unrecoverable.length; }
+    catch (err) { problems.stageErrors.push('smart-archive'); console.error('[POMS-Backup] restoring the Smart Archive failed after the database was restored:', String((err as Error)?.message ?? err).slice(0, 200)); }
   }
-
-  // Smart Archive: metadata back in one transaction, original files verified and returned from the mirror, indexes rebuilt in the background.
-  const dmsReport = snapshot.tables.dms ? await restoreDms(snapshot.tables.dms) : null;
+  const clean = !problems.missingFiles.length && !problems.failedFiles.length && !problems.dmsUnrecoverable && !problems.stageErrors.length && !Object.keys(problems.skippedRows).length;
+  const verdict: RestoreOutcome['outcome'] = clean ? 'restored' : 'restored_with_problems';
 
   await appendAuditPg({
     actorUid: params.actorUid,
     actorName: params.actorName,
-    action: 'استعادة النظام من نسخة احتياطية مشفرة',
+    action: clean ? 'استعادة النظام من نسخة احتياطية مشفرة' : 'استعادة النظام من نسخة احتياطية مشفرة — مع مشاكل',
     module: 'backup',
     targetType: 'backup',
     targetId: record.id,
-    details: `${record.fileName} (${verification.counts.citizens} مواطن، ${verification.counts.requests} طلب${dmsReport ? `، ${dmsReport.documents} مستند أرشيف` : ''})`,
+    details: `${record.fileName} · ${outcome.plan.replace.length} جدولًا مستعادًا${Object.keys(outcome.report.cleared).length ? ` · مسح ${Object.keys(outcome.report.cleared).length} جدولًا تابعًا بموافقة صريحة` : ''} · ${filesReport.written} ملفًا${clean ? '' : ` · مشاكل: ${problems.missingFiles.length} ملف مفقود، ${problems.failedFiles.length} ملف تالف/فشل، ${problems.dmsUnrecoverable} ملف أرشيف غير قابل للاسترجاع${Object.keys(problems.skippedRows).length ? `، ${Object.values(problems.skippedRows).reduce((a, b) => a + b, 0)} سجلًا لم يُستعد` : ''}${problems.stageErrors.length ? `، فشل مرحلة: ${problems.stageErrors.join('+')}` : ''}`} · نسخة الأمان ${pre.fileName}${dmsReport ? ` · ${dmsReport.documents} مستند أرشيف` : ''}`,
   });
 
   await syncLocalOfficeMirrorFromPg();
-  return { ...verification, dms: dmsReport };
+  return { ...verification, dms: dmsReport, plan: outcome.plan, report: outcome.report, preRestoreBackupId: pre.id, filesReport, outcome: verdict, restoreComplete: clean, problems };
 }
 
 export function getBackupAbsolutePath(relFilePath: string): string {
@@ -692,4 +339,3 @@ export function startAutomatedBackupScheduler(): void {
   }
 }
 
-export { auditLogs };

@@ -86,11 +86,14 @@ import {
 } from './pgStore.ts';
 import {
   createEncryptedBackup,
+  describeKeyStatus,
   getBackupAbsolutePath,
   listBackupsPg,
+  previewRestore,
   restoreFromEncryptedBackup,
   verifyBackupIntegrity,
 } from './backupService.ts';
+import { RestoreNeedsAcceptance } from './backupCore.ts';
 import {
   OFFICE_BASE_DIR,
   buildFolderTree,
@@ -5200,6 +5203,16 @@ export function createPomsApp() {
     })
   );
 
+  // where the key of NEW backups lives (never the key itself): the screen warns when it sits next to the backups
+  app.get(
+    '/api/backups/key-status',
+    requireAuth,
+    requireAnyPerm(['backups.manage', 'settings.manage']),
+    asyncHandler(async (_req, res) => {
+      res.json(describeKeyStatus());
+    })
+  );
+
   app.post(
     '/api/backups/:id/verify',
     requireAuth,
@@ -5215,12 +5228,24 @@ export function createPomsApp() {
     requireAuth,
     requireSuperAdmin,
     asyncHandler(async (req, res) => {
-      const result = await restoreFromEncryptedBackup({
-        backupId: String(req.params.id),
-        actorUid: req.employee!.uid,
-        actorName: req.employee!.fullName,
-      });
-      res.json({ ok: true, verification: result });
+      // dryRun: returns what the restore WOULD do (tables replaced / merged, and the collateral that needs explicit acceptance) without changing anything
+      if (req.body?.dryRun === true) {
+        res.json(await previewRestore(String(req.params.id)));
+        return;
+      }
+      try {
+        const result = await restoreFromEncryptedBackup({
+          backupId: String(req.params.id),
+          actorUid: req.employee!.uid,
+          actorName: req.employee!.fullName,
+          acceptPlan: typeof req.body?.acceptPlan === 'string' ? req.body.acceptPlan : undefined,
+        });
+        // ok:true only means the request was processed; `complete` / `outcome` say whether everything came back clean (missing / damaged files and failed verifications are NEVER reported as plain success)
+        res.json({ ok: true, complete: result.restoreComplete, outcome: result.outcome, problems: result.problems, verification: result });
+      } catch (err) {
+        if (err instanceof RestoreNeedsAcceptance) { res.status(409).json({ error: err.message, code: err.reason === 'plan_changed' ? 'restore_plan_changed' : err.reason === 'missing_files' ? 'restore_missing_files' : 'restore_collateral', collateral: err.plan.collateral, files: err.plan.files, planToken: err.plan.planToken }); return; }
+        throw err;
+      }
     })
   );
 

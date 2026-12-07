@@ -120,7 +120,8 @@ export function registerDashboardRoutes(app: Express, ctx: ChatContext) {
         db.execute(sql`select id, actor_name, action, module, details, created_at from audit_logs order by created_at desc limit 30`),
         db.execute(sql`
           select pg_database_size(current_database())::bigint as db_bytes,
-            (select max(created_at) from backup_records where status <> 'corrupted') as last_backup,
+            (select max(created_at) from backup_records where status = 'verified') as last_backup,
+            (select status from backup_records order by created_at desc limit 1) as last_backup_status,
             (select count(*)::int from backup_records) as backups,
             (select count(*)::int from chat_messages where created_at >= current_date) as chat_today`),
         db.execute(sql`
@@ -168,6 +169,7 @@ export function registerDashboardRoutes(app: Express, ctx: ChatContext) {
           database: 'ok',
           dbBytes: Number(sys.db_bytes),
           lastBackup: sys.last_backup,
+          lastBackupStatus: sys.last_backup_status ?? null,
           backups: Number(sys.backups),
           chatToday: Number(sys.chat_today),
           storage,

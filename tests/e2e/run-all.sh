@@ -11,6 +11,7 @@ APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 E2E="$APP/tests/e2e"
 OUT="${1:-$(mktemp -d)}"
 WORK="$(mktemp -d)"
+export POMS_KEY_DIR="${POMS_KEY_DIR:-$WORK/poms-keys}"   # test servers never write backup keys into the real home folder (~/.local/share/poms/keys)
 PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"
 PGPORT=55499
 LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
@@ -20,7 +21,7 @@ TEST_HTTPS_PORT="${POMS_TEST_HTTPS_PORT:-3443}"   # set POMS_TEST_HTTPS_PORT=344
 
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 # test servers are killed by process tree AND by listening port (only processes started from this worktree), so none can outlive a run
-kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3232 3233 3234 3235 3236 3238 3239 3240 3241 3242 3399 3443 $TEST_HTTPS_PORT 3578; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
+kill_ports() { local p pid; for p in 3227 3228 3229 3230 3231 3232 3233 3234 3235 3236 3238 3239 3240 3241 3242 3243 3244 3245 3246 3247 3248 3399 3443 $TEST_HTTPS_PORT 3578; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
 cleanup() {
   kill_ports
   for p in "${PIDS[@]}"; do killtree "$p"; done
@@ -127,10 +128,13 @@ bash "$E2E/run-eforms.sh" "$OUT/eforms-run" > "$OUT/eforms-run.log" 2>&1 || rc=1
 for f in eforms pw-eforms pw-eforms-perf; do cp -f "$OUT/eforms-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 cp -f "$OUT/eforms-run/screenshots/eforms-perf.json" "$OUT/eforms-perf.json" 2>/dev/null
 
+bash "$E2E/run-backup.sh" "$OUT/backup-run" > "$OUT/backup-run.log" 2>&1 || rc=1 # Backup / restore integrity: every table, row-by-row restore, all-or-nothing, previous-release (v1) file, restore dialog in Chrome (own throwaway cluster)
+for f in backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys pw-backup; do cp -f "$OUT/backup-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
+
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
-for f in whatsapp auth chat chat-restart ui pw-comms archive ui-archive completion pw-archive pw-classic nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 eforms pw-eforms pw-eforms-perf route-auth pw-portal portal-security pw-c360 pw-register pw-theme pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
+for f in whatsapp auth chat chat-restart ui pw-comms archive ui-archive completion pw-archive pw-classic nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 eforms pw-eforms pw-eforms-perf route-auth pw-portal portal-security pw-c360 pw-register pw-theme backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys pw-backup pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "-- search timings (limit 1500 ms) --"
