@@ -146,7 +146,7 @@ export function ErpShell({
   const adminAlertsCount = notifications.filter((n) => (n.category === 'admin_edit_alert' || n.category === 'admin_delete_alert') && !n.isRead).length;
 
   const groups = useMemo(
-    () => NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => (item.superAdminOnly ? isSuperAdmin : !item.permission || hasPermission(item.permission))) })).filter((g) => g.items.length > 0),
+    () => NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => (item.superAdminOnly ? isSuperAdmin : (item.anyPermission ? item.anyPermission.some((p) => hasPermission(p)) : !item.permission || hasPermission(item.permission)))) })).filter((g) => g.items.length > 0),
     [isSuperAdmin, hasPermission],
   );
   const badges: Partial<Record<AppSection, number>> = {

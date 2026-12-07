@@ -35,6 +35,10 @@ const ALL_SCREENS = [
   ['citizen360-profile', '#citizens360', async (p) => { await p.locator('[data-row], tr.click, tbody tr').first().click().catch(() => {}); }],
   ['letters', '#letters'], ['employees', '#employees'], ['reports', '#reports'], ['trash', '#trash'], ['messenger', '#messenger'], ['chat-review', '#chat_review'],
   ['whatsapp', '#whatsapp'], ['settings', '#settings'], ['system', '#system'],
+  ['eforms-overview', '#eforms'], ['eforms-graduates', '#eforms', async (p) => { await p.locator('[data-testid=eforms-tab-graduates]').click().catch(() => {}); await nap(1200); }],
+  ['eforms-detail', '#eforms', async (p) => { await p.locator('[data-testid=eforms-tab-graduates]').click().catch(() => {}); await nap(1200); await p.locator('[data-testid=eforms-row]').first().click().catch(() => {}); await nap(900); }],
+  ['eforms-complaints', '#eforms', async (p) => { await p.locator('[data-testid=eforms-tab-complaints]').click().catch(() => {}); await nap(1200); }],
+  ['eforms-manage', '#eforms', async (p) => { await p.locator('[data-testid=eforms-tab-manage]').click().catch(() => {}); await nap(1500); }],
   ['search', '#dashboard', async (p) => { const i = p.getByRole('combobox', { name: 'بحث شامل' }); await i.click().catch(() => {}); await i.fill('تجريبي').catch(() => {}); await nap(1500); }],
 ];
 const SCREENS = ALL_SCREENS.filter(([n]) => !ONLY || ONLY.test(n));

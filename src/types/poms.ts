@@ -77,6 +77,20 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
   { key: 'chat.review', label: 'مراجعة سجل المراسلات (إداري)', group: 'الدردشة الداخلية' },
   { key: 'chat.export', label: 'تصدير سجل المراسلات', group: 'الدردشة الداخلية' },
   { key: 'chat.settings', label: 'إعدادات الدردشة الداخلية', group: 'الدردشة الداخلية' },
+  { key: 'eforms.graduates.view', label: 'الاستمارات: عرض تسجيل الخريجين', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.graduates.review', label: 'الاستمارات: مراجعة الخريجين وتحديث حالة الطلب', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.graduates.export', label: 'الاستمارات: تصدير بيانات الخريجين', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.complaints.view', label: 'الاستمارات: عرض الشكاوى', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.complaints.review', label: 'الاستمارات: مراجعة الشكاوى واعتمادها', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.complaints.convert', label: 'الاستمارات: تحويل الشكوى المعتمدة إلى طلب رسمي', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.complaints.export', label: 'الاستمارات: تصدير الشكاوى', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.memberships.view', label: 'الاستمارات: عرض طلبات العضوية (بيانات مقيّدة)', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.memberships.review', label: 'الاستمارات: مراجعة طلبات العضوية', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.memberships.export', label: 'الاستمارات: تصدير طلبات العضوية', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.custom.view', label: 'الاستمارات: عرض الاستمارات المضافة (أنواع جديدة)', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.custom.review', label: 'الاستمارات: مراجعة الاستمارات المضافة', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.custom.export', label: 'الاستمارات: تصدير الاستمارات المضافة', group: 'الاستمارات الإلكترونية' },
+  { key: 'eforms.manage', label: 'الاستمارات: إدارة الاتصال بـGoogle والحسابات والمزامنة والأنواع', group: 'الاستمارات الإلكترونية' },
 ];
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
@@ -750,4 +764,5 @@ export type AppSection =
   | 'whatsapp'
   | 'messenger'
   | 'chat_review'
+  | 'eforms'
   | 'settings';
