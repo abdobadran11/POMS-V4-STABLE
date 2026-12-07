@@ -93,12 +93,12 @@ bash "$E2E/run-c360.sh" "$OUT/c360-run" > "$OUT/c360-run.log" 2>&1 || rc=1 # Cit
 cp -f "$OUT/c360-run/c360.txt" "$OUT/c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-c360.txt" "$OUT/pw-c360.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-register.txt" "$OUT/pw-register.txt" 2>/dev/null; cp -f "$OUT/c360-run/pw-theme.txt" "$OUT/pw-theme.txt" 2>/dev/null
 
 bash "$E2E/run-backup.sh" "$OUT/backup-run" > "$OUT/backup-run.log" 2>&1 || rc=1 # Backup / restore integrity: every table, row-by-row restore, all-or-nothing, previous-release (v1) file, restore dialog in Chrome (own throwaway cluster)
-for f in backup backup-v1 pw-backup; do cp -f "$OUT/backup-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
+for f in backup backup-v1 backup-hardening backup-policy backup-keys pw-backup; do cp -f "$OUT/backup-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
-for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu search pw-search post network pw-network c360 pw-c360 pw-register pw-theme backup backup-v1 pw-backup system-units system pw-system updater; do
+for f in whatsapp auth chat chat-restart ui archive ui-archive completion pw-archive nlu search pw-search post network pw-network c360 pw-c360 pw-register pw-theme backup backup-v1 backup-hardening backup-policy backup-keys pw-backup system-units system pw-system updater; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "results: $OUT"

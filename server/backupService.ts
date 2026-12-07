@@ -2,55 +2,20 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { createPool, db } from '../src/db/index.ts';
 import { backupRecords, officeSettings } from '../src/db/schema.ts';
-import {
-  AppError,
-  appendAuditPg,
-  getOrCreateRuntimeSecret,
-  isDbActive,
-  syncLocalOfficeMirrorFromPg,
-} from './pgStore.ts';
+import { AppError, appendAuditPg, isDbActive, syncLocalOfficeMirrorFromPg } from './pgStore.ts';
 import { snapshotDms, verifyMirror, restoreDms, type DmsSnapshot } from './dms/backup.ts';
-import { executeRestore, planRestore, RestoreNeedsAcceptance, snapshotDatabase, v1ToGeneric, type RestorePlan, type RestoreReport } from './backupCore.ts';
+import { ENCODING, executeRestore, planRestore, RestoreNeedsAcceptance, snapshotDatabase, v1ToGeneric, type RestorePlan, type RestoreReport } from './backupCore.ts';
+import { activeKey, decryptWithRing, describeKeyStatus, encryptWithKey, isSeparated } from './backupKeys.ts';
+import { collectFiles, filesExposure, restoreFiles, verifyMirroredFiles, type FileManifest, type InlineFile } from './backupFiles.ts';
 import { OFFICE_BASE_DIR, resolveInsideOffice } from './storage.ts';
 
 const BACKUP_DIR_REL = path.join('.system_db', 'encrypted_backups');
+export { describeKeyStatus };
 
-function getBackupAesKey(): Buffer {
-  const rawSecret = getOrCreateRuntimeSecret('.backup_key', process.env.BACKUP_ENCRYPTION_KEY);
-  return crypto.createHash('sha256').update(rawSecret, 'utf-8').digest();
-}
-
-function collectOfficeFilesForBackup(): Array<{ relPath: string; base64: string }> {
-  const collected: Array<{ relPath: string; base64: string }> = [];
-  const walk = (absDir: string, relPrefix: string) => {
-    if (!fs.existsSync(absDir)) return;
-    const entries = fs.readdirSync(absDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name.startsWith('.system_db')) continue;
-      if (entry.name.endsWith('.xlsx') && !relPrefix.includes('الأرشيف')) continue;
-      const full = path.join(absDir, entry.name);
-      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
-        walk(full, rel);
-      } else if (entry.isFile()) {
-        const stat = fs.statSync(full);
-        // Back up uploaded docs/scans/ID cards/letters (skip huge transient files > 25MB)
-        if (stat.size <= 25 * 1024 * 1024) {
-          collected.push({
-            relPath: rel.replace(/\\/g, '/'),
-            base64: fs.readFileSync(full).toString('base64'),
-          });
-        }
-      }
-    }
-  };
-  walk(OFFICE_BASE_DIR, '');
-  return collected;
-}
-
+export interface Completeness { complete: boolean; issues: { kind: 'files_not_covered' | 'tables_excluded_unclassified' | 'key_not_separated'; detail: string }[] }
 /** Format v2 (current): every table of the database, taken from the catalog (server/backupCore.ts), in `db.tables`. Format v1 (older files): 22 hand-listed camelCase tables in `tables`; still restorable (converted on the fly). */
 export interface BackupSnapshotPayload {
   format: 'POMS_V4_BACKUP';
@@ -58,53 +23,42 @@ export interface BackupSnapshotPayload {
   createdAt: string;
   backupType: 'manual' | 'daily' | 'weekly' | 'pre_restore';
   tables: { dms?: DmsSnapshot } & Record<string, unknown>;
-  db?: { tables: Record<string, Record<string, unknown>[]>; skipped: string[] };
-  files: Array<{ relPath: string; base64: string }>;
+  db?: { tables: Record<string, Record<string, unknown>[]>; skipped: string[]; encoding?: string; unclassified?: string[]; excludedUnclassified?: { table: string; columns: string[] }[] };
+  files: InlineFile[];
+  fileManifest?: FileManifest;       // large files live in the mirror folder and are listed here (see server/backupFiles.ts)
+  completeness?: Completeness;       // v2: whether everything necessary is covered; an incomplete backup is never presented as complete
 }
 /** The tables of a snapshot in generic (snake_case) form, whatever its format version. */
 const genericTables = (snap: BackupSnapshotPayload): Record<string, Record<string, unknown>[]> => (snap.version === 2 && snap.db ? snap.db.tables : v1ToGeneric(snap.tables));
+const isLossless = (snap: BackupSnapshotPayload) => snap.version === 2 && snap.db?.encoding === ENCODING;
 
-function encryptPayload(plainJson: string): { cipherBuffer: Buffer; sha256Plain: string; sha256Cipher: string } {
-  const key = getBackupAesKey();
-  const iv = crypto.randomBytes(12);
+function encryptPayload(plainJson: string): { cipherBuffer: Buffer; sha256Plain: string; sha256Cipher: string; key: ReturnType<typeof activeKey> } {
+  const key = activeKey();   // environment key, else the key directory OUTSIDE the office folder (see backupKeys.ts)
   const compressed = zlib.gzipSync(Buffer.from(plainJson, 'utf-8'));
   const sha256Plain = crypto.createHash('sha256').update(compressed).digest('hex');
-
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const encrypted = Buffer.concat([cipher.update(compressed), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-
-  // Envelope: magic(8) + iv(12) + tag(16) + encrypted(...)
-  const magic = Buffer.from('POMSV4BK', 'ascii');
-  const cipherBuffer = Buffer.concat([magic, iv, authTag, encrypted]);
-  const sha256Cipher = crypto.createHash('sha256').update(cipherBuffer).digest('hex');
-  return { cipherBuffer, sha256Plain, sha256Cipher };
+  const cipherBuffer = encryptWithKey(compressed, key);
+  return { cipherBuffer, sha256Plain, sha256Cipher: crypto.createHash('sha256').update(cipherBuffer).digest('hex'), key };
 }
 
-function decryptPayload(cipherBuffer: Buffer): { snapshot: BackupSnapshotPayload; sha256Plain: string } {
-  if (cipherBuffer.length < 36 || cipherBuffer.subarray(0, 8).toString('ascii') !== 'POMSV4BK') {
-    throw new AppError('ملف النسخة الاحتياطية تالف أو غير صالح.', 400);
-  }
-  const key = getBackupAesKey();
-  const iv = cipherBuffer.subarray(8, 20);
-  const authTag = cipherBuffer.subarray(20, 36);
-  const encrypted = cipherBuffer.subarray(36);
-
+function decryptPayload(cipherBuffer: Buffer): { snapshot: BackupSnapshotPayload; sha256Plain: string; key: ReturnType<typeof decryptWithRing>['key'] } {
+  const { compressed, key } = decryptWithRing(cipherBuffer);   // throws a precise AppError (damaged file / key not on this machine)
   try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(authTag);
-    const compressed = Buffer.concat([decipher.update(encrypted), decipher.final()]);
     const sha256Plain = crypto.createHash('sha256').update(compressed).digest('hex');
-    const plainJson = zlib.gunzipSync(compressed).toString('utf-8');
-    const parsed = JSON.parse(plainJson) as BackupSnapshotPayload;
-    if (parsed.format !== 'POMS_V4_BACKUP' || !parsed.tables) {
-      throw new Error('Invalid snapshot structure');
-    }
-    return { snapshot: parsed, sha256Plain };
+    const parsed = JSON.parse(zlib.gunzipSync(compressed).toString('utf-8')) as BackupSnapshotPayload;
+    if (parsed.format !== 'POMS_V4_BACKUP' || !parsed.tables) throw new Error('Invalid snapshot structure');
+    return { snapshot: parsed, sha256Plain, key };
   } catch {
-    throw new AppError('تعذر فك تشفير النسخة الاحتياطية — قد يكون المفتاح مختلفاً أو الملف تالفاً.', 400);
+    throw new AppError('تعذر قراءة النسخة الاحتياطية — الملف تالف.', 400);
   }
 }
+
+const completenessOf = (manifest: FileManifest, ex: { table: string; columns: string[] }[], key: { separated: boolean }): Completeness => {
+  const issues: Completeness['issues'] = []; const bad = (['too_large', 'unreadable', 'mirror_failed'] as const).filter((r) => (manifest.excludedCount[r] ?? 0) > 0);
+  if (bad.length) issues.push({ kind: 'files_not_covered', detail: bad.map((r) => `${manifest.excludedCount[r]} ملفًا (${r === 'too_large' ? `أكبر من ${manifest.limits.maxFileMb}MB` : r === 'unreadable' ? 'تعذّرت قراءته' : 'فشل نسخه'})`).join('، ') });
+  if (ex.length) issues.push({ kind: 'tables_excluded_unclassified', detail: `جداول مستبعدة لأن فيها أعمدة تبدو أسرارًا/خاصة بالجهاز ولم تُحدَّد لها سياسة نسخ: ${ex.map((x) => `${x.table} (${x.columns.join('، ')})`).join('، ')}` });
+  if (!key.separated) issues.push({ kind: 'key_not_separated', detail: 'مفتاح التشفير بجوار النسخ (تعذّر إنشاء مجلد مفاتيح مستقل)؛ اضبط POMS_KEY_DIR أو BACKUP_ENCRYPTION_KEY.' });
+  return { complete: !issues.some((i) => i.kind !== 'key_not_separated'), issues };
+};
 
 export async function createEncryptedBackup(params: {
   backupType: 'manual' | 'daily' | 'weekly' | 'pre_restore';
@@ -119,16 +73,20 @@ export async function createEncryptedBackup(params: {
   // every table, from one consistent read-only transaction; tables added by future migrations are included automatically
   const dbSnap = await snapshotDatabase(createPool());
   const dmsSnapshot = await snapshotDms().catch((err) => { console.warn('[POMS-Backup] Smart Archive not included:', err?.message ?? err); return undefined; });
-  const files = collectOfficeFilesForBackup();
+  const { inline: files, manifest } = await collectFiles();   // small files inside, large ones streamed to the mirror, anything not covered is listed
   const nowIso = new Date().toISOString();
+  const keyInfo = activeKey();
+  const completeness = completenessOf(manifest, dbSnap.excludedUnclassified, keyInfo);
   const payload: BackupSnapshotPayload = {
     format: 'POMS_V4_BACKUP',
     version: 2,
     createdAt: nowIso,
     backupType: params.backupType,
     tables: { dms: dmsSnapshot },
-    db: { tables: dbSnap.tables, skipped: dbSnap.skipped },
+    db: { tables: dbSnap.tables, skipped: dbSnap.skipped, encoding: dbSnap.encoding, unclassified: dbSnap.unclassified, excludedUnclassified: dbSnap.excludedUnclassified },
     files,
+    fileManifest: manifest,
+    completeness,
   };
   const citRows = dbSnap.tables.citizens ?? []; const reqRows = dbSnap.tables.requests ?? [];
 
@@ -153,12 +111,13 @@ export async function createEncryptedBackup(params: {
       sizeBytes: cipherBuffer.length,
       checksumSha256: sha256Cipher,
       encrypted: true,
-      status: 'verified',
+      status: completeness.complete ? 'verified' : 'partial',
       createdByUid: params.actorUid,
       createdByName: params.actorName,
       notes:
-        params.notes ||
-        `نسخة مشفرة AES-256-GCM (${Object.keys(dbSnap.tables).length} جدولًا، ${citRows.length} مواطن، ${reqRows.length} طلب، ${files.length} ملف مرفق)`,
+        (params.notes ||
+        `نسخة مشفرة AES-256-GCM (${Object.keys(dbSnap.tables).length} جدولًا، ${citRows.length} مواطن، ${reqRows.length} طلب، ${files.length} ملف داخل النسخة، ${manifest.mirrored.length} ملف كبير في مرآة الملفات)`) +
+        (completeness.complete ? '' : ` — ⚠ نسخة غير كاملة: ${completeness.issues.filter((i) => i.kind !== 'key_not_separated').map((i) => i.detail).join(' | ')}`),
     })
     .returning();
 
@@ -169,13 +128,14 @@ export async function createEncryptedBackup(params: {
     module: 'backup',
     targetType: 'backup',
     targetId: record.id,
-    details: `${fileName} (${cipherBuffer.length} bytes)`,
-    newValues: { fileName, checksumSha256: sha256Cipher, sizeBytes: cipherBuffer.length },
+    details: `${fileName} (${cipherBuffer.length} bytes)${completeness.complete ? '' : ' · غير كاملة'}`,
+    newValues: { fileName, checksumSha256: sha256Cipher, sizeBytes: cipherBuffer.length, complete: completeness.complete, keyId: keyInfo.id, keySeparated: keyInfo.separated },
   });
 
   return {
     ...record,
     createdAt: record.createdAt.toISOString(),
+    completeness,
   };
 }
 
@@ -202,18 +162,34 @@ export async function verifyBackupIntegrity(backupId: string) {
     await db.update(backupRecords).set({ status: 'corrupted' }).where(eq(backupRecords.id, backupId));
     throw new AppError('فشل التحقق من البصمة الرقمية (SHA-256) — الملف قد يكون معدلاً أو تالفاً.', 422);
   }
-  const { snapshot } = decryptPayload(cipherBuffer);
+  const { snapshot, key } = decryptPayload(cipherBuffer);
   const dms = snapshot.tables.dms ? await verifyMirror(snapshot.tables.dms, false) : null;
   if (dms && (dms.missing.length || dms.corrupt.length)) throw new AppError(`ملفات الأرشيف الذكي ناقصة أو تالفة في مرآة النسخ الاحتياطي (${dms.missing.length} مفقود، ${dms.corrupt.length} تالف).`, 422);
+  const mirror = await verifyMirroredFiles(snapshot.fileManifest);
   const generic = genericTables(snapshot); const rows = (t: string) => (generic[t] ?? []).length;
+  const completeness: Completeness = snapshot.completeness ?? { complete: true, issues: [] };
+  const manifest = snapshot.fileManifest;
   return {
     verified: true,
+    /** false when something necessary is NOT covered or cannot be returned (large files missing from the mirror, files over the limit, tables excluded for lack of a policy). */
+    complete: completeness.complete && mirror.missing.length === 0 && mirror.corrupt.length === 0,
+    completeness,
     backupId: record.id,
     fileName: record.fileName,
     checksumSha256: actualSha,
     formatVersion: snapshot.version,
+    key: { id: key.id, source: key.source, separatedFromBackups: isSeparated(key) },
     tableCount: Object.keys(generic).length,
     tables: Object.fromEntries(Object.entries(generic).map(([t, r]) => [t, r.length])),
+    files: {
+      inline: snapshot.files.length,
+      mirrored: manifest?.mirrored.length ?? 0,
+      mirroredBytes: manifest?.summary.mirroredBytes ?? 0,
+      notCovered: Object.fromEntries(Object.entries(manifest?.excludedCount ?? {}).filter(([k, n]) => n && ['too_large', 'unreadable', 'mirror_failed'].includes(k))),
+      notNeeded: Object.fromEntries(Object.entries(manifest?.excludedCount ?? {}).filter(([k, n]) => n && !['too_large', 'unreadable', 'mirror_failed'].includes(k))),
+      missingFromMirror: [...mirror.missing, ...mirror.corrupt].slice(0, 50),
+      missingFromMirrorCount: mirror.missing.length + mirror.corrupt.length,
+    },
     counts: {
       employees: rows('employees'),
       citizens: rows('citizens'),
@@ -224,7 +200,7 @@ export async function verifyBackupIntegrity(backupId: string) {
       whatsappGroups: rows('whatsapp_groups'),
       whatsappTemplates: rows('whatsapp_templates'),
       chatMessages: rows('chat_messages'),
-      files: snapshot.files.length,
+      files: snapshot.files.length + (manifest?.mirrored.length ?? 0),
       dmsDocuments: (snapshot.tables.dms?.tables.dms_documents ?? []).length,
       dmsFolders: (snapshot.tables.dms?.tables.dms_folders ?? []).length,
       dmsFilesInMirror: dms?.listed ?? 0,
@@ -232,23 +208,37 @@ export async function verifyBackupIntegrity(backupId: string) {
   };
 }
 
-export type RestoreOutcome = Awaited<ReturnType<typeof verifyBackupIntegrity>> & { dms: Awaited<ReturnType<typeof restoreDms>> | null; plan: RestorePlan; report: RestoreReport; preRestoreBackupId: string };
+export type RestoreOutcome = Awaited<ReturnType<typeof verifyBackupIntegrity>> & { dms: Awaited<ReturnType<typeof restoreDms>> | null; plan: RestorePlan; report: RestoreReport; preRestoreBackupId: string; filesReport: Awaited<ReturnType<typeof restoreFiles>> };
 export interface RestorePreview { dryRun: true; verification: Awaited<ReturnType<typeof verifyBackupIntegrity>>; plan: RestorePlan }
 
-/** Read-only: what a restore would do (tables replaced, merged, left alone, and the collateral that needs explicit acceptance). Nothing is changed. */
+/** The plan for a backup against the CURRENT database (no changes): tables, data at risk, collateral, files, and the token that an acceptance must quote. */
+async function buildPlan(snapshot: BackupSnapshotPayload) {
+  const generic = genericTables(snapshot); const lossless = isLossless(snapshot);
+  const mirror = await verifyMirroredFiles(snapshot.fileManifest); const missingFiles = [...mirror.missing, ...mirror.corrupt];
+  const extra = missingFiles.length ? ['missing-mirrored-files'] : [];
+  const c = await createPool().connect();
+  try {
+    const { plan } = await planRestore(c, generic, { lossless, extraTokenParts: extra });
+    const fx = await filesExposure(snapshot.files, snapshot.fileManifest);
+    plan.files = { inBackup: fx.inBackup, willOverwrite: fx.willOverwrite + fx.unknown, missingFromMirror: missingFiles.length, notRecoverable: Object.entries(snapshot.fileManifest?.excludedCount ?? {}).filter(([k]) => ['too_large', 'unreadable', 'mirror_failed'].includes(k)).reduce((a, [, n]) => a + (n ?? 0), 0) };
+    return { plan, generic, lossless, extra };
+  } finally { c.release(); }
+}
+
+/** Read-only: what a restore would do (tables replaced, merged, left alone, data at risk, collateral needing explicit acceptance, files). Nothing is changed. */
 export async function previewRestore(backupId: string): Promise<RestorePreview> {
   const verification = await verifyBackupIntegrity(backupId);
   const [record] = await db.select().from(backupRecords).where(eq(backupRecords.id, backupId)).limit(1);
   const { snapshot } = decryptPayload(fs.readFileSync(resolveInsideOffice(record!.relFilePath)));
-  const c = await createPool().connect();
-  try { return { dryRun: true, verification, plan: (await planRestore(c, genericTables(snapshot))).plan }; } finally { c.release(); }
+  return { dryRun: true, verification, plan: (await buildPlan(snapshot)).plan };
 }
 
 export async function restoreFromEncryptedBackup(params: {
   backupId: string;
   actorUid: string;
   actorName: string;
-  acceptCollateral?: boolean;
+  /** the planToken shown by the dry run: the acceptance is valid ONLY for that plan (anything new that appeared since is refused) */
+  acceptPlan?: string;
 }): Promise<RestoreOutcome> {
   const verification = await verifyBackupIntegrity(params.backupId);
   const [record] = await db.select().from(backupRecords).where(eq(backupRecords.id, params.backupId)).limit(1);
@@ -257,24 +247,20 @@ export async function restoreFromEncryptedBackup(params: {
   const absPath = resolveInsideOffice(record.relFilePath);
   const cipherBuffer = fs.readFileSync(absPath);
   const { snapshot } = decryptPayload(cipherBuffer);
-  const generic = genericTables(snapshot);
 
-  // refuse BEFORE touching anything when the restore would delete data that the backup does not contain
-  const pool = createPool();
-  {
-    const c = await pool.connect();
-    try { const { plan } = await planRestore(c, generic); if (plan.collateral.length && !params.acceptCollateral) throw new RestoreNeedsAcceptance(plan); } finally { c.release(); }
-  }
+  // refuse BEFORE touching anything when the restore would delete data the backup does not contain (or cannot return files) and the administrator has not accepted THIS plan
+  const first = await buildPlan(snapshot); const { generic, lossless, extra } = first;
+  if ((first.plan.collateral.length || extra.length) && params.acceptPlan !== first.plan.planToken) throw new RestoreNeedsAcceptance(first.plan, params.acceptPlan ? 'plan_changed' : first.plan.collateral.length ? 'collateral' : 'missing_files');
   // a restore is itself reversible: the current state is saved first, and a failure to save it stops the restore
   let pre: Awaited<ReturnType<typeof createEncryptedBackup>>;
   try { pre = await createEncryptedBackup({ backupType: 'pre_restore', actorUid: params.actorUid, actorName: params.actorName, notes: `نسخة أمان تلقائية قبل استعادة ${record.fileName}` }); }
   catch { throw new AppError('تعذّر أخذ نسخة أمان قبل الاستعادة، فلم تبدأ الاستعادة ولم يُغيَّر شيء.', 500); }
 
-  // all database changes happen in ONE transaction: any failure rolls everything back
-  const client = await pool.connect(); let outcome: Awaited<ReturnType<typeof executeRestore>>;
+  // all database changes happen in ONE transaction: any failure rolls everything back; the plan is computed AGAIN under table locks and must still match what was accepted
+  const pool = createPool(); const client = await pool.connect(); let outcome: Awaited<ReturnType<typeof executeRestore>>;
   try {
     await client.query('BEGIN');
-    outcome = await executeRestore(client, generic, params.acceptCollateral === true);
+    outcome = await executeRestore(client, generic, { lossless, extraTokenParts: extra, acceptPlan: params.acceptPlan });
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
@@ -283,12 +269,8 @@ export async function restoreFromEncryptedBackup(params: {
     throw new AppError('فشلت الاستعادة وأُلغيت بالكامل؛ بيانات النظام كما كانت قبل المحاولة.', 500);
   } finally { client.release(); }
 
-  // Restore physical files safely inside OFFICE_BASE_DIR
-  for (const file of snapshot.files) {
-    const absTarget = resolveInsideOffice(file.relPath);
-    fs.mkdirSync(path.dirname(absTarget), { recursive: true });
-    fs.writeFileSync(absTarget, Buffer.from(file.base64, 'base64'));
-  }
+  // Office files: small ones from the payload, large ones streamed back from the mirror with their hash re-checked
+  const filesReport = await restoreFiles(snapshot.files, snapshot.fileManifest);
 
   // Smart Archive: metadata back in one transaction, original files verified and returned from the mirror, indexes rebuilt in the background.
   const dmsReport = snapshot.tables.dms ? await restoreDms(snapshot.tables.dms) : null;
@@ -300,11 +282,11 @@ export async function restoreFromEncryptedBackup(params: {
     module: 'backup',
     targetType: 'backup',
     targetId: record.id,
-    details: `${record.fileName} · ${outcome.plan.replace.length} جدولًا مستعادًا${Object.keys(outcome.report.cleared).length ? ` · مسح ${Object.keys(outcome.report.cleared).length} جدولًا تابعًا بموافقة صريحة` : ''} · نسخة الأمان ${pre.fileName}${dmsReport ? ` · ${dmsReport.documents} مستند أرشيف` : ''}`,
+    details: `${record.fileName} · ${outcome.plan.replace.length} جدولًا مستعادًا${Object.keys(outcome.report.cleared).length ? ` · مسح ${Object.keys(outcome.report.cleared).length} جدولًا تابعًا بموافقة صريحة` : ''} · ${filesReport.written} ملفًا${filesReport.missing.length + filesReport.failed.length ? ` (تعذّر ${filesReport.missing.length + filesReport.failed.length})` : ''} · نسخة الأمان ${pre.fileName}${dmsReport ? ` · ${dmsReport.documents} مستند أرشيف` : ''}`,
   });
 
   await syncLocalOfficeMirrorFromPg();
-  return { ...verification, dms: dmsReport, plan: outcome.plan, report: outcome.report, preRestoreBackupId: pre.id };
+  return { ...verification, dms: dmsReport, plan: outcome.plan, report: outcome.report, preRestoreBackupId: pre.id, filesReport };
 }
 
 export function getBackupAbsolutePath(relFilePath: string): string {

@@ -6,13 +6,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const { Client } = require('pg');
-const [BASE, OUT, PGURL] = process.argv.slice(2); fs.mkdirSync(OUT, { recursive: true });
+const [BASE, OUT, PGURL, OFFICE] = process.argv.slice(2); fs.mkdirSync(OUT, { recursive: true });
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 400)}` : ''}`); };
 const api = async (method, p, body, token) => { const r = await fetch(BASE + p, { method, headers: { 'X-Requested-With': 'XMLHttpRequest', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined }); const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; } return { status: r.status, data: d }; };
 const pg = new Client({ connectionString: PGURL }); await pg.connect(); const q = async (t, p) => (await pg.query(t, p)).rows;
 const pass = crypto.randomBytes(8).toString('hex'); await api('POST', '/api/auth/setup-admin', { username: 'boss', password: pass, fullName: 'المدير' }); const T = (await api('POST', '/api/auth/login', { username: 'boss', password: pass })).data.token;
 const cit = await api('POST', '/api/citizens', { fullName: 'مواطن اصطناعي للنسخ', nationalId: '29001010000044', phone: '01000000044', governorate: 'القاهرة', detailedAddress: 'اصطناعي', age: 40 }, T); const cid = cit.data.citizen?.id ?? cit.data.id;
 const bk = await api('POST', '/api/backups', { notes: 'نسخة واجهة' }, T); check('setup: a backup exists', bk.status === 200);
+// a file over the configured limit (the server runs with POMS_BACKUP_MAX_FILE_MB=2): its backup must be shown as INCOMPLETE
+fs.mkdirSync(path.join(OFFICE, 'مرفقات'), { recursive: true }); fs.writeFileSync(path.join(OFFICE, 'مرفقات', 'ملف-كبير.bin'), crypto.randomBytes(3 * 1024 * 1024));
+const partial = await api('POST', '/api/backups', { notes: 'نسخة بملف كبير' }, T); check('setup: a backup that cannot cover a file is created and marked partial', partial.status === 200 && partial.data.backup.status === 'partial', partial.data.backup?.status);
+fs.rmSync(path.join(OFFICE, 'مرفقات', 'ملف-كبير.bin'));
 // data newer than the backup, in a table the backup does not contain
 await pg.query("CREATE TABLE hr_synth_late (id text PRIMARY KEY, citizen_id text NOT NULL REFERENCES citizens(id) ON DELETE RESTRICT)"); await pg.query("INSERT INTO hr_synth_late VALUES ('a', $1), ('b', $1)", [cid]);
 
@@ -24,8 +28,11 @@ try {
     const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
     await page.goto(BASE + '/'); await page.evaluate(async ([u, p]) => { await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: u, password: p }) }); }, ['boss', pass]);
     await page.goto('about:blank'); await page.goto(`${BASE}/#settings`); await page.locator('main').first().waitFor({ timeout: 30000 }); await page.waitForTimeout(1500);
-    const restoreBtn = page.getByRole('button', { name: 'استعادة' }).first(); await restoreBtn.waitFor({ timeout: 20000 }); await restoreBtn.click();
-    await page.locator('[data-testid=restore-plan]').waitFor({ timeout: 15000 });
+    await page.locator('tr', { hasText: 'نسخة واجهة' }).first().waitFor({ timeout: 90000 });   // the list arrives with the settings data; wait for it instead of a fixed pause
+    check(`${label}: the incomplete backup is flagged in the list so nobody relies on it alone`, (await page.locator('[data-testid=backup-partial]').count()) >= 1 && /غير كاملة/.test(await page.locator('[data-testid=backup-partial]').first().innerText()));
+    await page.locator('tr', { hasText: 'نسخة واجهة' }).getByRole('button', { name: 'استعادة' }).first().click();
+    const restoreBtn = page.getByRole('button', { name: 'استعادة' }).first(); await restoreBtn.waitFor({ timeout: 20000 });
+    await page.locator('[data-testid=restore-plan]').waitFor({ timeout: 30000 });
     const txt = await page.locator('[data-testid=restore-plan]').innerText();
     check(`${label}: the dialog shows how many tables will be restored and that it is all-or-nothing with an automatic safety backup`, /جدولًا/.test(txt) && /معاملة واحدة/.test(txt) && /نسخة أمان/.test(txt), txt.slice(0, 200));
     check(`${label}: data that would be lost (a table the backup does not contain) is listed with its row count`, /hr_synth_late/.test(txt) && /2 سجلًا/.test(txt), txt);

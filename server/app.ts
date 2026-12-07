@@ -82,6 +82,7 @@ import {
 } from './pgStore.ts';
 import {
   createEncryptedBackup,
+  describeKeyStatus,
   getBackupAbsolutePath,
   listBackupsPg,
   previewRestore,
@@ -5274,6 +5275,16 @@ export function createPomsApp() {
     })
   );
 
+  // where the key of NEW backups lives (never the key itself): the screen warns when it sits next to the backups
+  app.get(
+    '/api/backups/key-status',
+    requireAuth,
+    requireAnyPerm(['backups.manage', 'settings.manage']),
+    asyncHandler(async (_req, res) => {
+      res.json(describeKeyStatus());
+    })
+  );
+
   app.post(
     '/api/backups/:id/verify',
     requireAuth,
@@ -5299,11 +5310,11 @@ export function createPomsApp() {
           backupId: String(req.params.id),
           actorUid: req.employee!.uid,
           actorName: req.employee!.fullName,
-          acceptCollateral: req.body?.acceptCollateral === true,
+          acceptPlan: typeof req.body?.acceptPlan === 'string' ? req.body.acceptPlan : undefined,
         });
         res.json({ ok: true, verification: result });
       } catch (err) {
-        if (err instanceof RestoreNeedsAcceptance) { res.status(409).json({ error: err.message, code: 'restore_collateral', collateral: err.plan.collateral }); return; }
+        if (err instanceof RestoreNeedsAcceptance) { res.status(409).json({ error: err.message, code: err.reason === 'plan_changed' ? 'restore_plan_changed' : err.reason === 'missing_files' ? 'restore_missing_files' : 'restore_collateral', collateral: err.plan.collateral, files: err.plan.files, planToken: err.plan.planToken }); return; }
         throw err;
       }
     })

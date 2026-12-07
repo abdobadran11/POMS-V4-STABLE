@@ -42,7 +42,7 @@ if (MODE === 'seed') {
   const refused = await api('POST', `/api/backups/${st.backupId}/restore`, {}, token);
   check('without explicit acceptance the restore of the old file is REFUSED (409) — the silent wipe of the old implementation can no longer happen', refused.status === 409 && refused.data.code === 'restore_collateral', refused.data);
   check('…and nothing changed', diffFingerprints(before, await fingerprint(pg, [...V1_REPLACE, 'cz_profile', 'health_requests'])).length === 0);
-  const ok = await api('POST', `/api/backups/${st.backupId}/restore`, { acceptCollateral: true }, token);
+  const ok = await api('POST', `/api/backups/${st.backupId}/restore`, { acceptPlan: dry.data.plan.planToken }, token);
   check('with explicit acceptance the old file restores', ok.status === 200 && ok.data.ok === true, ok.data);
   const wrong = diffFingerprints(st.fp, await fingerprint(pg, V1_REPLACE));
   check(`every table the old release knew is exactly as it was when the OLD code backed it up (${V1_REPLACE.length} tables, row-by-row) — camelCase→column conversion lost nothing`, wrong.length === 0, wrong);

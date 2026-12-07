@@ -109,7 +109,7 @@ export function SettingsView({
   const [restoreConfirmBackup, setRestoreConfirmBackup] = useState<BackupRecord | null>(null);
   const [restoring, setRestoring] = useState(false);
   // what the restore would do, asked from the server BEFORE the administrator confirms (nothing is changed by this request)
-  interface RestorePlanView { replace: { table: string }[]; collateral: { table: string; rows: number; effect: 'delete' | 'nullify' }[] }
+  interface RestorePlanView { planToken: string; replace: { table: string }[]; collateral: { table: string; rows: number; effect: 'delete' | 'nullify' }[]; exposure: { table: string; kind: 'replace' | 'merge'; willLose: number | null; willOverwrite?: number }[]; files?: { inBackup: number; willOverwrite: number; missingFromMirror: number; notRecoverable: number } }
   const [restorePlan, setRestorePlan] = useState<RestorePlanView | null>(null);
   const [restorePlanError, setRestorePlanError] = useState('');
   const [acceptLoss, setAcceptLoss] = useState(false);
@@ -256,7 +256,7 @@ export function SettingsView({
     if (!restoreConfirmBackup || restoring) return;
     setRestoring(true);
     try {
-      await apiRequest(`/api/backups/${restoreConfirmBackup.id}/restore`, { method: 'POST', body: JSON.stringify({ acceptCollateral: acceptLoss }) });
+      await apiRequest(`/api/backups/${restoreConfirmBackup.id}/restore`, { method: 'POST', body: JSON.stringify({ acceptPlan: acceptLoss ? restorePlan?.planToken : undefined }) });
       setRestoreConfirmBackup(null);
       await onRefresh();
       showToast('تمت استعادة البيانات والملفات من النسخة الاحتياطية المشفرة بنجاح.', 'success');
@@ -540,10 +540,11 @@ export function SettingsView({
                     <tr key={b.id} className="hover:bg-slate-50/70">
                       <td className="py-2.5 px-3">
                         <p className="font-mono-num font-bold text-[#0F2C59]">{b.fileName}</p>
+                        {b.status === 'partial' && <p className="text-[11px] font-bold text-red-700" data-testid="backup-partial">⚠ نسخة غير كاملة — لا تعتمد عليها وحدها</p>}
                         {b.notes && <p className="text-[11px] text-slate-500">{b.notes}</p>}
                       </td>
                       <td className="py-2.5 px-3">
-                        {b.backupType === 'daily' ? 'يومي تلقائي' : b.backupType === 'weekly' ? 'أسبوعي' : 'يدوي'}
+                        {b.backupType === 'daily' ? 'يومي تلقائي' : b.backupType === 'weekly' ? 'أسبوعي' : (b.backupType as string) === 'pre_restore' ? 'أمان قبل الاستعادة' : 'يدوي'}
                       </td>
                       <td className="py-2.5 px-3 font-mono-num">{formatBytesLabel(b.sizeBytes)}</td>
                       <td className="py-2.5 px-3 font-mono-num text-[11px] text-slate-500" dir="ltr">
@@ -764,15 +765,31 @@ export function SettingsView({
             {restorePlan && (
               <div className="space-y-2 text-xs" data-testid="restore-plan">
                 <p className="text-slate-700">ستُستعاد <strong className="font-mono-num">{restorePlan.replace.length}</strong> جدولًا إلى حالتها وقت النسخة (كل العمليات في معاملة واحدة: إن فشلت أي خطوة لا يتغيّر شيء)، وتُؤخذ نسخة أمان تلقائية من الوضع الحالي قبل البدء.</p>
-                {restorePlan.collateral.length > 0 && (
+                {restorePlan.exposure.some((x) => (x.willLose ?? 0) > 0 || (x.willOverwrite ?? 0) > 0) && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900" data-testid="restore-exposure">
+                    <p className="font-bold">بيانات موجودة الآن ستتغير:</p>
+                    <ul className="list-disc pr-5">
+                      {restorePlan.exposure.filter((x) => (x.willLose ?? 0) > 0).map((x) => (<li key={x.table}><span className="font-mono-num" dir="ltr">{x.table}</span> — {x.willLose} سجلًا أُنشئ بعد النسخة ولن يوجد بعد الاستعادة</li>))}
+                      {restorePlan.exposure.filter((x) => (x.willOverwrite ?? 0) > 0).map((x) => (<li key={`o-${x.table}`}><span className="font-mono-num" dir="ltr">{x.table}</span> — {x.willOverwrite} حسابًا/سجلًا ستعود حقوله إلى قيم النسخة (كلمات المرور لا تتغير)</li>))}
+                    </ul>
+                  </div>
+                )}
+                {restorePlan.files && (restorePlan.files.willOverwrite > 0 || restorePlan.files.missingFromMirror > 0 || restorePlan.files.notRecoverable > 0) && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900" role={restorePlan.files.missingFromMirror > 0 ? 'alert' : undefined} data-testid="restore-files">
+                    {restorePlan.files.willOverwrite > 0 && <p>سيُستبدل {restorePlan.files.willOverwrite} ملفًا موجودًا الآن بنسخته المحفوظة.</p>}
+                    {restorePlan.files.missingFromMirror > 0 && <p className="font-bold text-red-800">{restorePlan.files.missingFromMirror} ملفًا كبيرًا مفقود من مرآة الملفات ولن يمكن إرجاعه.</p>}
+                    {restorePlan.files.notRecoverable > 0 && <p>{restorePlan.files.notRecoverable} ملفًا لم تشمله النسخة أصلًا (أكبر من الحد أو تعذّرت قراءته).</p>}
+                  </div>
+                )}
+                {(restorePlan.collateral.length > 0 || (restorePlan.files?.missingFromMirror ?? 0) > 0) && (
                   <div className="rounded-lg border border-red-300 bg-red-50 p-3 space-y-2" role="alert">
-                    <p className="font-bold text-red-800">تنبيه: جداول غير موجودة في هذه النسخة ستتأثر:</p>
+                    <p className="font-bold text-red-800">{restorePlan.collateral.length > 0 ? 'تنبيه: جداول غير موجودة في هذه النسخة ستتأثر:' : 'تنبيه: ملفات ناقصة لن تعود:'}</p>
                     <ul className="list-disc pr-5 text-red-900">
                       {restorePlan.collateral.map((c) => (<li key={c.table}><span className="font-mono-num" dir="ltr">{c.table}</span> — {c.rows} سجلًا ({c.effect === 'delete' ? 'سيُحذف' : 'سيُفصل ارتباطه'})</li>))}
                     </ul>
                     <label className="flex items-center gap-2 font-semibold text-red-900">
                       <input type="checkbox" checked={acceptLoss} onChange={(e) => setAcceptLoss(e.target.checked)} data-testid="restore-accept-loss" />
-                      أفهم وأوافق على فقدان هذه السجلات (نسخة الأمان تحفظها)
+                      أفهم وأوافق على هذه الخطة بالضبط (نسخة الأمان تحفظ الوضع الحالي)
                     </label>
                   </div>
                 )}
@@ -789,7 +806,7 @@ export function SettingsView({
               </button>
               <button
                 type="button"
-                disabled={restoring || !restorePlan || (restorePlan.collateral.length > 0 && !acceptLoss)}
+                disabled={restoring || !restorePlan || ((restorePlan.collateral.length > 0 || (restorePlan.files?.missingFromMirror ?? 0) > 0) && !acceptLoss)}
                 onClick={() => void handleRestoreConfirmed()}
                 className="px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
               >

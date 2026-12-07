@@ -16,6 +16,8 @@ const A = mkApi(BASE_A); const B = mkApi(BASE_B);
 const pgA = new Client({ connectionString: PG_A }); await pgA.connect(); const pgB = new Client({ connectionString: PG_B }); await pgB.connect();
 const q = async (pg, t, p) => (await pg.query(t, p)).rows;
 const pw = () => crypto.randomBytes(8).toString('hex');
+// the administrator accepts the plan that was SHOWN: the acceptance is the plan's token
+const accept = async (api, token, id) => ({ acceptPlan: (await api('POST', `/api/backups/${id}/restore`, { dryRun: true }, token)).data.plan.planToken });
 
 // what the backup deliberately does NOT carry / only merges (kept in the test so a change of policy must be a conscious change here too)
 const NEVER = new Set(['sessions', 'sys_idempotency', 'backup_records', 'audit_logs', 'network_settings', 'sys_settings', 'sys_devices', 'sys_totp', 'sys_login_log', 'sys_update_log', 'search_settings']);
@@ -62,7 +64,7 @@ check('EVERY data table is inside the backup — including Citizen 360, health, 
 check('row counts in the backup equal the database for every replace-table', replaceTables.every((t) => bt[t] === Number(fp0[t].split(':')[0])), replaceTables.filter((t) => bt[t] !== Number(fp0[t].split(':')[0])));
 check('login sessions, audit log, idempotency keys, backup catalogue and machine settings are NOT in the backup', [...NEVER].every((t) => !(t in bt)) && !Object.keys(bt).some(isDms), Object.keys(bt).filter((t) => NEVER.has(t)));
 const rawFile = fs.readFileSync(path.join(OFFICE_A, '.system_db', 'encrypted_backups', (await q(pgA, 'SELECT file_name FROM backup_records WHERE id = $1', [BK]))[0].file_name));
-check('the file on disk is encrypted (no readable table or value inside)', !rawFile.includes('hr_synth') && !rawFile.includes('اصطناعي') && rawFile.subarray(0, 8).toString('ascii') === 'POMSV4BK');
+check('the file on disk is encrypted (no readable table or value inside)', !rawFile.includes('hr_synth') && !rawFile.includes('اصطناعي') && rawFile.subarray(0, 8).toString('ascii') === 'POMSV4K2');
 
 // ---------------------------------------------------------------- B) change EVERYTHING after the backup
 const auditBefore = Number((await q(pgA, 'SELECT count(*)::int n FROM audit_logs'))[0].n);
@@ -80,6 +82,8 @@ check('after the backup every table was wiped and refilled with DIFFERENT rows',
 const dry = await A('POST', `/api/backups/${BK}/restore`, { dryRun: true }, A_ctx.token);
 check('dry run: reports every table to be replaced and NO collateral (the backup contains all tables); changes nothing', dry.status === 200 && dry.data.plan.collateral.length === 0 && replaceTables.every((t) => dry.data.plan.replace.some((x) => x.table === t)) && diffFingerprints(await fingerprint(pgA, replaceTables), fpChanged).length === 0, dry.data.plan?.collateral);
 
+const exp = dry.data.plan.exposure.filter((x) => x.kind === 'replace' && x.willLose !== null);
+check('dry run: EVERY table that holds rows created after the backup reports exactly how many will disappear and how many reappear (here: all current rows are new, all backup rows are gone)', exp.length >= 45 && exp.every((x) => x.willLose === x.currentRows && x.willAppear === x.backupRows), exp.filter((x) => x.willLose !== x.currentRows || x.willAppear !== x.backupRows).slice(0, 4));
 // ---------------------------------------------------------------- D) data that the backup does not contain must never be deleted silently
 await pgA.query("CREATE TABLE IF NOT EXISTS hr_synth_late (id text PRIMARY KEY, citizen_id text NOT NULL REFERENCES citizens(id) ON DELETE RESTRICT, note text)");
 const someCitizen = (await q(pgA, 'SELECT id FROM citizens LIMIT 1'))[0].id; await pgA.query("INSERT INTO hr_synth_late VALUES ('l1', $1, 'ربط متأخر'), ('l2', $1, 'آخر')", [someCitizen]);
@@ -94,7 +98,7 @@ check('…and the database is byte-for-byte unchanged (no safety backup, no part
 await pgA.query("CREATE OR REPLACE FUNCTION hr_synth_boom() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'synthetic failure'; END $$ LANGUAGE plpgsql");
 await pgA.query('CREATE TRIGGER hr_synth_boom_t BEFORE INSERT ON hr_synth_leaves FOR EACH ROW EXECUTE FUNCTION hr_synth_boom()');
 const backupsBeforeFail = Number((await q(pgA, 'SELECT count(*)::int n FROM backup_records'))[0].n);
-const failed = await A('POST', `/api/backups/${BK}/restore`, { acceptCollateral: true }, A_ctx.token);
+const failed = await A('POST', `/api/backups/${BK}/restore`, await accept(A, A_ctx.token, BK), A_ctx.token);
 const afterFail = await fingerprint(pgA, [...replaceTables, 'hr_synth_late']);
 check('a restore that fails half-way (a table rejects its rows) is rolled back COMPLETELY: 500, clear message, no table changed (including the accepted-collateral table)', failed.status === 500 && /أُلغيت بالكامل|فشلت الاستعادة/.test(failed.data.error ?? '') && diffFingerprints(fpBeforeRefused, afterFail).length === 0, [failed.status, failed.data, diffFingerprints(fpBeforeRefused, afterFail)]);
 check('…and the failure message leaks neither SQL nor row values', !/synthetic|INSERT|hr_synth|اصطناعي/.test(JSON.stringify(failed.data)));
@@ -103,7 +107,7 @@ await pgA.query('DROP TRIGGER hr_synth_boom_t ON hr_synth_leaves');
 
 // ---------------------------------------------------------------- F) the real restore
 const sessionsBefore = Number((await q(pgA, 'SELECT count(*)::int n FROM sessions'))[0].n);
-const ok = await A('POST', `/api/backups/${BK}/restore`, { acceptCollateral: true }, A_ctx.token);
+const ok = await A('POST', `/api/backups/${BK}/restore`, await accept(A, A_ctx.token, BK), A_ctx.token);
 check('restore with explicit acceptance succeeds', ok.status === 200 && ok.data.ok === true, ok.data);
 const fpAfter = await fingerprint(pgA, replaceTables);
 const wrong = diffFingerprints(fp0, fpAfter);
@@ -123,8 +127,10 @@ check('sequences stay ahead of restored rows: chat message numbers and the futur
 const mergeCols1 = await fingerprint(pgA, ['office_settings'], MERGE);
 check('office settings come back from the backup', mergeCols1.office_settings === mergeCols0.office_settings, mergeCols1);
 
+const vPre = await A('POST', `/api/backups/${ok.data.verification.preRestoreBackupId}/verify`, {}, A_ctx.token);
+check('the safety backup is a real, complete, verified v2 backup holding exactly the state that existed BEFORE the restore (row counts of every table)', vPre.status === 200 && vPre.data.verified && vPre.data.complete && vPre.data.formatVersion === 2 && replaceTables.every((t) => vPre.data.tables[t] === Number(fpChanged[t].split(':')[0])), replaceTables.filter((t) => vPre.data.tables[t] !== Number(fpChanged[t].split(':')[0])));
 // undo the restore with the safety backup (the data created after the first backup comes back)
-const undo = await A('POST', `/api/backups/${ok.data.verification.preRestoreBackupId}/restore`, { acceptCollateral: true }, A_ctx.token);
+const PRE = ok.data.verification.preRestoreBackupId; const undo = await A('POST', `/api/backups/${PRE}/restore`, await accept(A, A_ctx.token, PRE), A_ctx.token);
 const afterUndo = await fingerprint(pgA, replaceTables);
 check('the automatic safety backup can undo the restore: the "changed" state is back exactly', undo.status === 200 && diffFingerprints(fpChanged, afterUndo).length === 0, diffFingerprints(fpChanged, afterUndo));
 
@@ -148,7 +154,7 @@ check('a backup account whose username is taken by a DIFFERENT local account is 
 
 // ---------------------------------------------------------------- H) a damaged / foreign backup changes nothing
 const bad = Buffer.from(rawFile); bad[bad.length - 5] ^= 0xff; fs.writeFileSync(path.join(OFFICE_A, fileName.rel_file_path), bad);
-const fpPre = await fingerprint(pgA, replaceTables); const tampered = await A('POST', `/api/backups/${BK}/restore`, { acceptCollateral: true }, A_ctx.token);
+const fpPre = await fingerprint(pgA, replaceTables); const tampered = await A('POST', `/api/backups/${BK}/restore`, { acceptPlan: 'x' }, A_ctx.token);
 check('a tampered backup file is refused (checksum) and changes nothing', tampered.status >= 400 && diffFingerprints(fpPre, await fingerprint(pgA, replaceTables)).length === 0, tampered.data);
 fs.writeFileSync(path.join(OFFICE_A, fileName.rel_file_path), rawFile);
 check('only the super administrator can restore', (await A('POST', `/api/backups/${BK}/restore`, { dryRun: true }, (await A('POST', '/api/auth/login', { username: 'emp2', password: 'NewPass-after-backup-1' })).data.token)).status === 403);
