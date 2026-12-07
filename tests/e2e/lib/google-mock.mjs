@@ -12,9 +12,10 @@ const tokens = new Map();         // token -> email
 const stats = { tokens: 0, metaCalls: 0, valuesCalls: 0, rejectedJwt: 0, scopes: [] };
 let fail = null;                  // null | '503' | 'reset' | 'slow'
 let slowMs = 0;
+let skewMs = 0;                   // makes every Date header lie, like a server whose clock is off (readiness check)
 const mockUrl = (p) => `http://127.0.0.1:${PORT}${p}`;
 
-const send = (res, status, body) => { const t = typeof body === 'string' ? body : JSON.stringify(body); res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(t); };
+const send = (res, status, body, type = 'application/json') => { const t = typeof body === 'string' ? body : JSON.stringify(body); res.writeHead(status, { 'Content-Type': type, Date: new Date(Date.now() + skewMs).toUTCString() }); res.end(t); };
 const readBody = (req) => new Promise((resolve) => { const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); });
 const b64uToBuf = (s) => Buffer.from(s, 'base64url');
 
@@ -32,6 +33,12 @@ const emailOf = (req) => tokens.get(String(req.headers.authorization ?? '').repl
 async function sheetsApi(req, res, url) {
   if (fail === 'reset') { req.socket.destroy(); return; }
   if (fail === '503') return send(res, 503, { error: { code: 503, status: 'UNAVAILABLE', message: 'try later' } });
+  // behaviours seen with the REAL service (messages copied in shape, not in secrets)
+  if (fail === '429') return send(res, 429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for quota metric Read requests' } });
+  if (fail === 'rate403') return send(res, 403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Rate Limit Exceeded', errors: [{ reason: 'rateLimitExceeded' }] } });
+  if (fail === 'disabled') return send(res, 403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Google Sheets API has not been used in project 123456 before or it is disabled. Enable it by visiting https://console.developers.google.com', details: [{ reason: 'SERVICE_DISABLED' }] } });
+  if (fail === 'xlsx') return send(res, 400, { error: { code: 400, status: 'FAILED_PRECONDITION', message: 'This operation is not supported for this document' } });
+  if (fail === 'html') return send(res, 200, '<html><body>Please sign in to the network</body></html>', 'text/html');
   if (fail === 'slow') await new Promise((r) => setTimeout(r, slowMs));
   const email = emailOf(req); if (!email) return send(res, 401, { error: { code: 401, status: 'UNAUTHENTICATED', message: 'bad token' } });
   const m = /^\/v4\/spreadsheets\/([^/]+)(?:\/values\/(.+))?$/.exec(url.pathname); if (!m) return send(res, 404, { error: { code: 404, status: 'NOT_FOUND' } });
@@ -40,7 +47,9 @@ async function sheetsApi(req, res, url) {
   if (!m[2]) { stats.metaCalls++; return send(res, 200, { properties: { title: sp.title }, sheets: [...sp.tabs].map(([title, rows], i) => ({ properties: { sheetId: i + 1, title, gridProperties: { rowCount: rows.length + 100, columnCount: Math.max(...rows.map((r) => r.length), 1) } } })) }); }
   stats.valuesCalls++;
   const title = decodeURIComponent(m[2]).replace(/^'|'$/g, '').replace(/''/g, "'"); const rows = sp.tabs.get(title); if (!rows) return send(res, 400, { error: { code: 400, status: 'INVALID_ARGUMENT', message: `Unable to parse range: ${title}` } });
-  return send(res, 200, { range: `'${title}'!A1:Z${rows.length}`, majorDimension: 'ROWS', values: rows });
+  // like the real API: trailing empty cells and trailing empty rows are NOT returned, and `values` is absent when the range is empty
+  const trimmed = rows.map((r) => { const c = [...r]; while (c.length && (c.at(-1) === '' || c.at(-1) == null)) c.pop(); return c; }); while (trimmed.length && trimmed.at(-1).length === 0) trimmed.pop();
+  return send(res, 200, { range: `'${title}'!A1:Z${rows.length}`, majorDimension: 'ROWS', ...(trimmed.length ? { values: trimmed } : {}) });
 }
 
 // synthetic rows, deterministic: never a real person (patterned national ids, «اصطناعي» names)
@@ -59,7 +68,11 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, mockUrl('')); const body = req.method === 'POST' ? await readBody(req) : '';
   try {
     if (url.pathname === '/token' && req.method === 'POST') {
+      if (fail === 'reset') { req.socket.destroy(); return; }
       if (fail === 'token') return send(res, 503, { error: 'unavailable' });
+      if (fail === 'html') return send(res, 200, '<html>portal</html>', 'text/html');
+      if (fail === 'clock') return send(res, 400, { error: 'invalid_grant', error_description: 'Invalid JWT: Token must be a short-lived token (60 minutes) and in a reasonable timeframe. Check your iat and exp values and use a clock with skew to account for clock differences between systems.' });
+      if (fail === 'badsig') return send(res, 400, { error: 'invalid_grant', error_description: 'Invalid JWT Signature.' });
       const p = new URLSearchParams(body); if (p.get('grant_type') !== 'urn:ietf:params:oauth:grant-type:jwt-bearer') return send(res, 400, { error: 'unsupported_grant_type' });
       const email = checkJwt(p.get('assertion')); if (!email) { stats.rejectedJwt++; return send(res, 400, { error: 'invalid_grant', error_description: 'Invalid JWT Signature.' }); }
       const t = `mock-${crypto.randomBytes(8).toString('hex')}`; tokens.set(t, email); stats.tokens++; return send(res, 200, { access_token: t, expires_in: 3600, token_type: 'Bearer' });
@@ -85,9 +98,10 @@ const server = http.createServer(async (req, res) => {
         else if (j.op === 'rename-header') { rows[0][j.col] = j.value; }
         return send(res, 200, { ok: true, rows: sheets.get(j.id).tabs.get(j.tab).length - 1 });
       }
+      if (op === 'skew') { skewMs = Number(j.ms ?? 0); return send(res, 200, { ok: true, skewMs }); }
       if (op === 'fail') { fail = j.mode ?? null; slowMs = j.ms ?? 0; return send(res, 200, { ok: true, fail }); }
       if (op === 'stats') return send(res, 200, { ...stats, scopes: [...new Set(stats.scopes)] });
-      if (op === 'reset') { accounts.clear(); sheets.clear(); tokens.clear(); fail = null; stats.tokens = stats.metaCalls = stats.valuesCalls = stats.rejectedJwt = 0; stats.scopes = []; return send(res, 200, { ok: true }); }
+      if (op === 'reset') { accounts.clear(); sheets.clear(); tokens.clear(); fail = null; skewMs = 0; stats.tokens = stats.metaCalls = stats.valuesCalls = stats.rejectedJwt = 0; stats.scopes = []; return send(res, 200, { ok: true }); }
     }
     send(res, 404, { error: 'not found' });
   } catch (e) { send(res, 500, { error: String(e.message ?? e) }); }

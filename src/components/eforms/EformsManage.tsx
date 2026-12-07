@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, KeyRound, Link2Off, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Upload, Wifi } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, KeyRound, Stethoscope, XCircle, Link2Off, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Upload, Wifi } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
@@ -40,11 +40,11 @@ type Toast = (title: string, variant?: 'success' | 'error' | 'info' | 'warning',
 
 // ------------------------------------------------------------------------------------------------ connections
 function FormsPanel({ forms, creds, types, onChanged, showToast }: { forms: EfForm[]; creds: EfCredential[]; types: EfTypeOverview[]; onChanged: () => void; showToast: Toast }) {
-  const [wizard, setWizard] = useState<{ form?: EfForm } | null>(null); const [busy, setBusy] = useState<string | null>(null); const [drop, setDrop] = useState<EfForm | null>(null); const [purge, setPurge] = useState<EfForm | null>(null);
-  const sync = async (f: EfForm) => {
+  const [accept, setAccept] = useState<EfForm | null>(null); const [wizard, setWizard] = useState<{ form?: EfForm } | null>(null); const [busy, setBusy] = useState<string | null>(null); const [drop, setDrop] = useState<EfForm | null>(null); const [purge, setPurge] = useState<EfForm | null>(null);
+  const sync = async (f: EfForm, acceptMassChange = false) => {
     setBusy(f.id);
     try {
-      const r = await apiRequest<EfSyncResult>(`/api/eforms/forms/${f.id}/sync`, { method: 'POST', body: '{}' });
+      const r = await apiRequest<EfSyncResult>(`/api/eforms/forms/${f.id}/sync`, { method: 'POST', body: JSON.stringify(acceptMassChange ? { acceptMassChange: true } : {}) });
       showToast(`اكتملت المزامنة: جديد ${r.inserted} · محدّث ${r.updated} · بلا تغيير ${r.unchanged}${r.missing ? ` · غير موجود بالملف ${r.missing}` : ''}`, 'success', `${r.durationMs} مللي ثانية${r.duplicates ? ` · ${r.duplicates} صفوف مكررة بالملف` : ''}`);
     } catch (e) { showToast('فشلت المزامنة', 'error', errMsg(e)); } finally { setBusy(null); onChanged(); }
   };
@@ -52,7 +52,7 @@ function FormsPanel({ forms, creds, types, onChanged, showToast }: { forms: EfFo
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-ui-muted">كل اتصال يقرأ ملف Google Sheets واحدًا (قراءة فقط) عبر حساب خدمة شاركه صاحب الملف معه. لا يُسجَّل الدخول إلى أي حساب Google داخل POMS.</p>
-        <Button variant="primary" onClick={() => setWizard({})} disabled={creds.filter((c) => !c.revokedAt).length === 0} data-testid="eforms-add-form"><Plus className="size-4" aria-hidden="true" />ربط استمارة جديدة</Button>
+        <span className="flex flex-wrap gap-2"><ReadinessButton showToast={showToast} /><Button variant="primary" onClick={() => setWizard({})} disabled={creds.filter((c) => !c.revokedAt).length === 0} data-testid="eforms-add-form"><Plus className="size-4" aria-hidden="true" />ربط استمارة جديدة</Button></span>
       </div>
       {creds.filter((c) => !c.revokedAt).length === 0 && <p className="rounded-ui-sm bg-ui-warn/10 p-3 text-sm">أضف حساب خدمة Google أولًا (تبويب «حسابات Google») ثم اربط الاستمارات.</p>}
       {forms.length === 0 ? <EmptyState icon={Link2Off} title="لا توجد اتصالات بعد" description="اربط أول ملف Google Sheets لتبدأ استيراد الردود." /> : (
@@ -74,6 +74,7 @@ function FormsPanel({ forms, creds, types, onChanged, showToast }: { forms: EfFo
                 {f.status === 'error' && f.lastError && <p role="alert" className="rounded-ui-sm bg-ui-danger/10 p-2 text-xs text-ui-danger">{f.lastError}{f.consecutiveFailures > 1 && ` (فشل ${f.consecutiveFailures} مرات متتالية؛ البيانات المخزّنة ما زالت ظاهرة وسيُعاد المحاولة تلقائيًا)`}</p>}
                 <div className="flex flex-wrap gap-2">
                   <Button variant="secondary" size="sm" onClick={() => void sync(f)} disabled={busy === f.id || f.status === 'disconnected'} data-testid="eforms-sync"><RefreshCw className={`size-4 ${busy === f.id ? 'animate-spin' : ''}`} aria-hidden="true" />{busy === f.id ? 'جارٍ المزامنة…' : 'مزامنة الآن'}</Button>
+                  {f.status === 'error' && f.lastError.startsWith('تغيّر جماعي') && <Button variant="accent" size="sm" onClick={() => setAccept(f)} data-testid="eforms-accept-mass">مزامنة مع قبول التغيير</Button>}
                   <Button variant="secondary" size="sm" onClick={() => setWizard({ form: f })}><Pencil className="size-4" aria-hidden="true" />تعديل</Button>
                   {f.retentionDays > 0 && <Button variant="secondary" size="sm" onClick={() => setPurge(f)}>حذف المنتهي ({f.retentionDays} يومًا)</Button>}
                   {f.status !== 'disconnected' && <Button variant="danger" size="sm" onClick={() => setDrop(f)}><Link2Off className="size-4" aria-hidden="true" />فصل</Button>}
@@ -84,6 +85,8 @@ function FormsPanel({ forms, creds, types, onChanged, showToast }: { forms: EfFo
         </ul>
       )}
       {wizard && <FormWizard existing={wizard.form} creds={creds.filter((c) => !c.revokedAt)} types={types} onClose={() => setWizard(null)} onSaved={() => { setWizard(null); onChanged(); }} showToast={showToast} />}
+      <ConfirmDialog open={!!accept} onClose={() => setAccept(null)} title="قبول التغيير الجماعي" message={`ستُستورد كل صفوف «${accept?.name ?? ''}» الحالية كسجلات جديدة، وتُعلَّم السجلات القديمة «غير موجودة بالملف» (لا يُحذف شيء). اقبل فقط إن كان الملف قد استُبدل فعلًا. لتجنّب التكرار عند مجرد تغيير تنسيق العمود، أعد التنسيق السابق بدل القبول.`} confirmLabel="قبول ومزامنة"
+        onConfirm={() => { const f = accept; setAccept(null); if (f) void sync(f, true); }} />
       <ConfirmDialog open={!!drop} onClose={() => setDrop(null)} danger title="فصل الاستمارة" message={`سيتوقف استيراد «${drop?.name ?? ''}». السجلات المستوردة تبقى كما هي ولا يُحذف منها شيء.`} confirmLabel="فصل الاتصال"
         onConfirm={() => { const f = drop; setDrop(null); if (!f) return; apiRequest(`/api/eforms/forms/${f.id}`, { method: 'DELETE' }).then(() => { showToast('فُصل الاتصال وبقيت السجلات', 'success'); onChanged(); }).catch((e) => showToast('تعذّر الفصل', 'error', errMsg(e))); }} />
       <ConfirmDialog open={!!purge} onClose={() => setPurge(null)} danger title="حذف السجلات المنتهية" message={`سيُحذف نهائيًا كل سجل في «${purge?.name ?? ''}» تجاوز ${purge?.retentionDays ?? 0} يومًا منذ استيراده، عدا ما حُوّل إلى طلب رسمي. لا يمكن التراجع.`} confirmLabel="حذف نهائي"
@@ -215,7 +218,7 @@ function CredentialsPanel({ creds, onChanged, showToast }: { creds: EfCredential
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-ui-muted">مفتاح حساب الخدمة يُحفظ مشفّرًا (AES-256) ولا يظهر مرة أخرى، لا في الشاشة ولا في السجلات ولا في المتصفح. يقرأ POMS الملفات المشاركة معه فقط وللقراءة فقط.</p>
-        <Button variant="primary" onClick={() => setDlg({})} data-testid="eforms-add-cred"><KeyRound className="size-4" aria-hidden="true" />إضافة حساب خدمة</Button>
+        <span className="flex flex-wrap gap-2"><ReadinessButton showToast={showToast} /><Button variant="primary" onClick={() => setDlg({})} data-testid="eforms-add-cred"><KeyRound className="size-4" aria-hidden="true" />إضافة حساب خدمة</Button></span>
       </div>
       {creds.length === 0 ? <EmptyState icon={KeyRound} title="لا توجد حسابات خدمة" description="أنشئ حساب خدمة في Google Cloud وحمّل مفتاح JSON (الدليل في docs/EFORMS-GOOGLE-SETUP-AR.md)." /> : (
         <ul className="grid gap-3 lg:grid-cols-2" data-testid="eforms-creds">
@@ -302,5 +305,37 @@ function TypesPanel({ types, onChanged, showToast }: { types: EfTypeOverview[]; 
           <Button variant="primary" disabled={busy || label.trim().length < 2} onClick={() => void add()} data-testid="eforms-addtype"><Plus className="size-4" aria-hidden="true" />إضافة</Button></div>
       </div>
     </Card>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ readiness check (before the first REAL connection)
+interface ReadyCheck { id: string; label: string; ok: boolean; level: 'ok' | 'warn' | 'fail'; detail: string; hint: string }
+function ReadinessButton({ showToast }: { showToast: Toast }) {
+  const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [res, setRes] = useState<{ ready: boolean; checkedAt: string; checks: ReadyCheck[] } | null>(null);
+  const run = async () => {
+    setOpen(true); setBusy(true); setRes(null);
+    try { setRes(await apiRequest('/api/eforms/diagnose', { method: 'POST', body: '{}' })); } catch (e) { showToast('تعذّر الفحص', 'error', errMsg(e)); setOpen(false); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Button variant="secondary" onClick={() => void run()} data-testid="eforms-readiness"><Stethoscope className="size-4" aria-hidden="true" />فحص جاهزية الاتصال بـGoogle</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="فحص جاهزية الاتصال بـGoogle" description="يتحقق من التشفير، ومن وصول السيرفر إلى Google، ومن ساعة الجهاز، ومن قبول Google لمفتاح كل حساب. لا يقرأ أي ملف ولا يعرض أي مفتاح." testId="eforms-readiness-dialog"
+        footer={<><Button variant="secondary" onClick={() => void run()} disabled={busy}>إعادة الفحص</Button><Button variant="primary" onClick={() => setOpen(false)}>إغلاق</Button></>}>
+        {busy && <p className="text-sm text-ui-muted" aria-live="polite">جارٍ الفحص…</p>}
+        {res && (
+          <div className="space-y-3">
+            <p role="status" data-testid="eforms-readiness-result" className={`rounded-ui-sm p-3 text-sm font-semibold ${res.ready ? 'bg-ui-success/10 text-ui-success' : 'bg-ui-danger/10 text-ui-danger'}`}>{res.ready ? 'كل شيء جاهز للربط بملف Google Sheets.' : 'هناك ما يمنع الربط؛ عالج البنود الحمراء ثم أعد الفحص.'}</p>
+            <ul className="space-y-2" data-testid="eforms-readiness-list">
+              {res.checks.map((c) => (
+                <li key={c.id} className="flex gap-2 rounded-ui-sm border border-ui-border p-2 text-sm">
+                  {c.level === 'ok' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ui-success" aria-label="سليم" /> : c.level === 'warn' ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-ui-warn" aria-label="تنبيه" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-ui-danger" aria-label="فشل" />}
+                  <div className="min-w-0"><p className="font-semibold">{c.label}</p><p className="text-xs text-ui-muted">{c.detail}</p>{c.hint && <p className="mt-1 text-xs text-ui-text">← {c.hint}</p>}</div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }

@@ -66,7 +66,15 @@ async function applyChanges(form: FormRow, parsed: ParsedSheet, existing: Map<st
 }
 const tsOf = (form: FormRow, v: Record<string, string>) => { const f = form.mapping.find((m) => m.semantic === 'timestamp'); return f ? (v[f.key] ?? '') : ''; };
 
-export async function syncForm(formId: string, trigger: 'manual' | 'auto' | 'retry', byUid = ''): Promise<SyncResult> {
+export const MASS_CHANGE_MARK = 'تغيّر جماعي في هوية الصفوف';
+/** Protection against the classic real-world accident: the identifying column changed its FORMAT (date locale, number format) or the header row moved, so every row looks new while every stored row looks gone.
+ *  Nothing is written; an administrator can accept the change explicitly (acceptMassChange) when the sheet was really replaced. */
+const massChange = (existing: number, keys: string[], ex: Map<string, unknown>, purged: Set<string>) => {
+  if (existing < 20) return false; const fresh = keys.filter((k) => !ex.has(k) && !purged.has(k)).length; const kept = keys.filter((k) => ex.has(k)).length;
+  return fresh >= existing / 2 && kept <= existing / 2;
+};
+
+export async function syncForm(formId: string, trigger: 'manual' | 'auto' | 'retry', byUid = '', opts: { acceptMassChange?: boolean } = {}): Promise<SyncResult> {
   const [form] = await q<FormRow>('SELECT * FROM ef_forms WHERE id = $1', [formId]); if (!form) throw new SyncError('الاستمارة غير موجودة.');
   const lock = await pool().connect(); const t0 = performance.now(); const runId = newId();
   const empty = (status: SyncResult['status'], extra: Partial<SyncResult> = {}): SyncResult => ({ runId, status, rowsRead: 0, inserted: 0, updated: 0, unchanged: 0, missing: 0, skipped: 0, duplicates: 0, durationMs: Math.round(performance.now() - t0), ...extra });
@@ -83,6 +91,7 @@ export async function syncForm(formId: string, trigger: 'manual' | 'auto' | 'ret
       if (parsed.missingHeaders.length) throw new SyncError(`أعمدة غير موجودة في الورقة (أُعيدت تسميتها أو حُذفت): ${parsed.missingHeaders.slice(0, 6).join('، ')}. لم يُغيَّر أي سجل.`);
       const ex = new Map((await q<{ id: string; source_key: string; row_hash: string; source_row: number; missing_from_source: boolean }>('SELECT id, source_key, row_hash, source_row, missing_from_source FROM ef_submissions WHERE form_id = $1', [form.id])).map((r) => [r.source_key, r]));
       const purged = new Set((await q<{ source_key: string }>('SELECT source_key FROM ef_purged WHERE form_id = $1', [form.id])).map((r) => r.source_key));
+      if (!opts.acceptMassChange && massChange(ex.size, parsed.keys, ex, purged)) throw new SyncError(`${MASS_CHANGE_MARK}: كل الصفوف تقريبًا بدت جديدة وكل المخزَّن بدا مفقودًا (السبب المعتاد: تغيير تنسيق عمود التاريخ/الرقم الذي يُعرّف الصف، أو إزاحة صف العناوين، أو استبدال الملف). لم يُغيَّر أي سجل. أعد التنسيق السابق، أو اعتمد التغيير من زر «مزامنة مع قبول التغيير».`);
       const r = await applyChanges(form, parsed, ex, purged);
       res = empty(parsed.duplicates > 0 ? 'partial' : 'success', { rowsRead: Math.max(0, rows.length - form.header_row), ...r, skipped: r.skipped + parsed.skipped, duplicates: parsed.duplicates });
       await q(`UPDATE ef_forms SET status = 'ok', last_sync_at = now(), last_success_at = now(), last_error = '', consecutive_failures = 0, next_run_at = CASE WHEN interval_minutes > 0 THEN now() + make_interval(mins => interval_minutes) END WHERE id = $1`, [form.id]);

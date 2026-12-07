@@ -245,9 +245,62 @@ const rot = await api('PUT', `/api/eforms/credentials/${CRED1}/key`, { keyJson: 
 check('changing a credential\'s key replaces it (new fingerprint/e-mail, verified) without touching the forms that use it', rot.status === 200 && rot.data.fingerprint !== c1.data.fingerprint && rot.data.clientEmail === SA2.email && rot.data.verify.ok && rot.data.rotatedAt, rot.data);
 await api('PUT', `/api/eforms/credentials/${CRED1}/key`, { keyJson: SA1.json }, T.mgr);
 
+// =============== J) behaviours of the REAL Google service (reproduced by the mock) ===============
+await mock('generate', { id: SID.cust + 'J', kind: 'graduates', n: 40, sharedWith: [SA1.email] }); const SJ = SID.cust + 'J';
+const fj = await api('POST', '/api/eforms/forms', mk({ name: 'اختبار سلوك Google الحقيقي', url: url(SJ) }), T.mgr); const FJ = fj.data.id; await sync(FJ);
+const jCount = async () => (await sql('SELECT count(*)::int n FROM ef_submissions WHERE form_id = $1', [FJ]))[0].n; const jMissing = async () => (await sql('SELECT count(*)::int n FROM ef_submissions WHERE form_id = $1 AND missing_from_source', [FJ]))[0].n;
+const failMode = async (mode, run) => { await mock('fail', { mode }); try { return await run(); } finally { await mock('fail', { mode: null }); } };
+check('baseline: the test form imported its 40 rows', (await jCount()) === 40 && fj.status === 200);
+const xl = await failMode('xlsx', () => sync(FJ)); check('an Excel file uploaded to Drive (not a native Google Sheet) is explained: open it in Sheets and «Save as Google Sheets»; stored rows untouched', xl.status === 502 && /Excel|Save as Google Sheets/.test(xl.data.error) && (await jCount()) === 40, xl.data);
+const disSync = await failMode('disabled', () => sync(FJ)); check('«Google Sheets API is disabled in the project» is recognised and says how to enable it (not mistaken for a sharing problem)', disSync.status === 502 && /غير مفعّلة/.test(disSync.data.error) && !/غير مُشارَك/.test(disSync.data.error), disSync.data);
+const disProbe = await failMode('disabled', () => probe(T.mgr, { credentialId: CRED1, url: url(SJ) })); check('…the same message appears when testing the connection before saving', disProbe.status === 403 && /غير مفعّلة/.test(disProbe.data.error), disProbe.data);
+const q429 = await failMode('429', () => sync(FJ)); const q403 = await failMode('rate403', () => sync(FJ));
+check('Google quota answers (429, and 403 rateLimitExceeded) are treated as «temporary — will retry», not as a sharing/permission problem', q429.status === 502 && /حصة/.test(q429.data.error) && q403.status === 502 && /حصة/.test(q403.data.error) && !/غير مُشارَك/.test(q403.data.error), [q429.data, q403.data]);
+const html = await failMode('html', () => sync(FJ)); const missAfterHtml = await jMissing();
+check('a proxy / captive-portal page answered 200 with HTML is NOT read as an empty sheet: the run fails clearly and no stored row is flagged missing', html.status === 502 && /ليس من Google|جدار حماية|وكيل/.test(html.data.error) && missAfterHtml === 0 && (await jCount()) === 40, [html.data, missAfterHtml]);
+const htmlVerify = await failMode('html', () => api('POST', `/api/eforms/credentials/${CRED1}/verify`, {}, T.mgr)); check('…and the Google-account check reports the same instead of «OK»', htmlVerify.data.ok === false && /ليس من Google|جدار حماية|وكيل/.test(htmlVerify.data.error), htmlVerify.data);
+const clock = await failMode('clock', () => api('POST', `/api/eforms/credentials/${CRED1}/verify`, {}, T.mgr)); const badsig = await failMode('badsig', () => api('POST', `/api/eforms/credentials/${CRED1}/verify`, {}, T.mgr));
+check('a wrong clock on this machine («timeframe / iat / exp») tells the user to fix the date and time', clock.data.ok === false && /ساعة هذا الجهاز/.test(clock.data.error), clock.data);
+check('a key Google no longer accepts («Invalid JWT Signature») tells the user to create and upload a new key', badsig.data.ok === false && /مفتاحًا جديدًا|لم يعد صالحًا/.test(badsig.data.error), badsig.data);
+await api('POST', `/api/eforms/credentials/${CRED1}/verify`, {}, T.mgr);
+// short rows (the real API drops trailing empty cells / trailing empty rows and omits `values` for an empty range)
+const jrows = (await (await fetch(`${MOCK}/__ctl/get`, { method: 'POST', body: JSON.stringify({ id: SJ, tab: 'Form Responses 1' }) })).json()).rows;
+await mock('mutate', { id: SJ, tab: 'Form Responses 1', op: 'edit', cells: [[3, 7, ''], [4, 7, ''], [5, 6, ''], [5, 7, '']] }); const short = await sync(FJ);
+check('rows whose trailing cells are empty (returned short by Google) import and update without errors', short.status === 200 && short.data.updated === 3 && (await jCount()) === 40, short.data);
+await mock('rows', { id: SJ, tab: 'Form Responses 1', rows: [jrows[0]] }); const headerOnly = await sync(FJ);
+check('a sheet whose rows were all deleted (header only) deletes NOTHING: every stored row is only flagged «missing»', headerOnly.status === 200 && (await jCount()) === 40 && (await jMissing()) === 40, [headerOnly.data, await jMissing()]);
+await mock('rows', { id: SJ, tab: 'Form Responses 1', rows: [] }); const emptyAll = await sync(FJ);
+check('a completely empty sheet (Google omits `values`) fails with the missing-columns message and changes nothing', emptyAll.status === 502 && /أعمدة غير موجودة/.test(emptyAll.data.error) && (await jCount()) === 40, emptyAll.data);
+await mock('rows', { id: SJ, tab: 'Form Responses 1', rows: jrows }); const restored = await sync(FJ);
+check('when the rows come back they are recognised: nothing inserted, the «missing» flags clear', restored.data.inserted === 0 && (await jMissing()) === 0 && (await jCount()) === 40, [restored.data, await jMissing()]);
+// mass identity change (date format / locale of the identifying column changed)
+const reformatted = jrows.map((r, i) => (i === 0 ? r : [`${r[0]} (تنسيق جديد)`, ...r.slice(1)])); await mock('rows', { id: SJ, tab: 'Form Responses 1', rows: reformatted });
+const mass = await sync(FJ);
+check('if the identifying column changes FORMAT, every row would look new: the run is refused with an explanation, nothing is written, nothing is flagged', mass.status === 502 && /تغيّر جماعي/.test(mass.data.error) && (await jCount()) === 40 && (await jMissing()) === 0, [mass.data, await jCount()]);
+const massAuto = await sql("SELECT status FROM ef_forms WHERE id = $1", [FJ]); check('…and the connection shows that error (so it is not silent)', massAuto[0].status === 'error');
+const accepted = await api('POST', `/api/eforms/forms/${FJ}/sync`, { acceptMassChange: true }, T.mgr);
+check('an administrator can accept the change explicitly (the sheet really was replaced): new rows are imported, old ones flagged, none deleted', accepted.status === 200 && accepted.data.inserted === 40 && (await jCount()) === 80 && (await jMissing()) === 40, [accepted.data, await jCount()]);
+check('the explicit acceptance is audited', (await sql("SELECT count(*)::int n FROM audit_logs WHERE module = 'eforms' AND action = 'قبول تغيير جماعي في هوية صفوف استمارة'"))[0].n === 1);
+check('only a manager can accept (a reviewer posting acceptMassChange gets 403)', (await api('POST', `/api/eforms/forms/${FJ}/sync`, { acceptMassChange: true }, T.grev)).status === 403);
+
+// readiness / diagnostics
+check('the readiness check needs eforms.manage', (await api('POST', '/api/eforms/diagnose', {}, T.grev)).status === 403 && (await api('POST', '/api/eforms/diagnose', {})).status === 401);
+const dg = await api('POST', '/api/eforms/diagnose', {}, T.mgr); const dgIds = dg.data.checks?.map((c) => c.id) ?? [];
+check('readiness: vault, route to Google login, route to Sheets API, clock and every Google account are each checked and all pass against the healthy mock', dg.status === 200 && dg.data.ready === true && ['vault', 'token', 'sheets', 'clock'].every((i) => dgIds.includes(i)) && dg.data.checks.some((c) => c.id.startsWith('cred:')) && dg.data.checks.every((c) => c.level === 'ok'), dg.data);
+check('readiness never contains a key, a token or a service-account secret', !/PRIVATE|private_key|mock-[0-9a-f]{16}|BEGIN/.test(JSON.stringify(dg.data)));
+await mock('skew', { ms: 400_000 }); const dgSkew = await api('POST', '/api/eforms/diagnose', {}, T.mgr); await mock('skew', { ms: 0 });
+check('readiness: a clock that is 400 s off is reported as FAILED with the instruction to fix the date and time (and the overall result is «not ready»)', dgSkew.data.ready === false && dgSkew.data.checks.find((c) => c.id === 'clock')?.level === 'fail' && /التاريخ والوقت/.test(dgSkew.data.checks.find((c) => c.id === 'clock').hint), dgSkew.data.checks);
+const dgNet = await failMode('reset', () => api('POST', '/api/eforms/diagnose', {}, T.mgr));
+check('readiness: no route to Google is reported per endpoint with the firewall/proxy hint', dgNet.data.ready === false && dgNet.data.checks.find((c) => c.id === 'token')?.ok === false && /443/.test(dgNet.data.checks.find((c) => c.id === 'sheets').hint), dgNet.data.checks);
+const dgBad = await failMode('badsig', () => api('POST', '/api/eforms/diagnose', {}, T.mgr)); check('readiness: a rejected key shows Google\'s reason for that account', dgBad.data.checks.some((c) => c.id.startsWith('cred:') && c.level === 'fail' && /مفتاحًا جديدًا|لم يعد صالحًا/.test(c.detail)), dgBad.data.checks);
+await api('POST', `/api/eforms/credentials/${CRED1}/verify`, {}, T.mgr);
+// a half-pasted key (invalid JSON body) must not be echoed back or logged
+const half = await fetch(BASE + '/api/eforms/credentials', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', Authorization: `Bearer ${T.mgr}` }, body: '{"label":"نصف","keyJson":"' + ['-----BEGIN', 'PRIVATE', 'KEY-----'].join(' ') + 'MIIEvQIBADANBgkqhkiG9w0BAQEF' }); const halfText = await half.text();
+check('a half-pasted key file (body is not valid JSON) is refused with a generic message that does not echo any part of it', half.status === 400 && !/MIIEvQ|PRIVATE|BEGIN/.test(halfText), halfText.slice(0, 200));
+
 // =============== I) audit trail and log hygiene ===============
 const audits = await sql("SELECT action, details, prev_values, new_values FROM audit_logs WHERE module = 'eforms'"); const acts = new Set(audits.map((a) => a.action));
-check('the audit log records: credential added/rotated/revoked, connections, manual sync, inbox opened, record opened, status change, approval, conversion, export, purge', ['إضافة حساب خدمة Google', 'تغيير مفتاح حساب خدمة Google', 'إلغاء حساب خدمة Google', 'ربط استمارة بـGoogle Sheets', 'مزامنة يدوية لاستمارة', 'اطلاع على قائمة استمارات', 'اطلاع على سجل استمارة', 'تحديث حالة سجل استمارة', 'اعتماد سجل استمارة', 'تحويل شكوى إلى طلب رسمي', 'تصدير استمارات', 'حذف سجلات منتهية الاحتفاظ'].every((a) => acts.has(a)), [...acts]);
+check('the audit log records: credential added/rotated/revoked, connections, manual sync, inbox opened, record opened, status change, approval, conversion, export, purge', ['إضافة حساب خدمة Google', 'تغيير مفتاح حساب خدمة Google', 'إلغاء حساب خدمة Google', 'ربط استمارة بـGoogle Sheets', 'مزامنة يدوية لاستمارة', 'اطلاع على قائمة استمارات', 'اطلاع على سجل استمارة', 'تحديث حالة سجل استمارة', 'اعتماد سجل استمارة', 'تحويل شكوى إلى طلب رسمي', 'تصدير استمارات', 'حذف سجلات منتهية الاحتفاظ', 'فحص جاهزية الاستمارات'].every((a) => acts.has(a)), [...acts]);
 const blob = JSON.stringify(audits);
 check('…and NO audit entry contains a private key, a national id (14 digits), a phone number or a person\'s name from the sheets', !/PRIVATE KEY|private_key/.test(blob) && !/\d{14}/.test(blob) && !/(خريج اصطناعي|مشتكي اصطناعي|عضو اصطناعي)/.test(blob) && !/01[0125]\d{8}/.test(blob));
 if (LOG && fs.existsSync(LOG)) { const log = fs.readFileSync(LOG, 'utf8'); check('the server log contains no private key, no token and no national id', !/PRIVATE KEY|private_key|mock-[0-9a-f]{16}|Bearer /.test(log) && !/\d{14}/.test(log.replace(/\d{14}\.(jpg|png)/g, '')), (log.match(/PRIVATE KEY|mock-[0-9a-f]{16}|\d{14}/g) ?? []).slice(0, 3)); }

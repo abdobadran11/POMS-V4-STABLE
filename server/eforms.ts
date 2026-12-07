@@ -5,11 +5,11 @@ import type { ChatContext } from './chat.ts';
 import { appendAuditPg } from './pgStore.ts';
 import { hasPermission } from './rbac.ts';
 import { q, tx, type Emp } from './dms/store.ts';
-import { GoogleError, parseSpreadsheetRef, spreadsheetInfo } from './eforms/google.ts';
+import { accessToken, GoogleError, parseSpreadsheetRef, reachSheets, reachToken, spreadsheetInfo } from './eforms/google.ts';
 import { arNorm, csvCell, newId, sectionPerm, STATUSES, STATUS_LABEL, validateMapping, ValidationError, type FieldDef, type Status } from './eforms/model.ts';
 import { startEformsScheduler } from './eforms/scheduler.ts';
 import { loadServiceAccount, probeSheet, syncForm } from './eforms/sync.ts';
-import { KeyError, parseServiceAccountKey, seal } from './eforms/vault.ts';
+import { KeyError, parseServiceAccountKey, seal, unseal } from './eforms/vault.ts';
 
 type R = Request & { employee: Emp };
 const str = (v: unknown, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -28,6 +28,11 @@ export function registerEformsRoutes(app: Express, ctx: ChatContext) {
   const typeById = async (idOrKey: string) => (await q<TypeRow>('SELECT * FROM ef_types WHERE (id = $1 OR key = $1) AND active', [idOrKey]))[0];
   const typesFor = async (e: Emp, verb: 'view' | 'review' | 'export' | 'convert' = 'view') => (await q<TypeRow>('SELECT * FROM ef_types WHERE active ORDER BY sort, label')).filter((t) => can(e, t, verb));
   const manage = [requireAuth, requirePerm('eforms.manage')] as const;
+  // a body that is not valid JSON (e.g. a half-pasted key file) must never be echoed back by the generic error handler: it could carry a piece of the key
+  app.use('/api/eforms', (err: unknown, _req: Request, res: Response, next: (e?: unknown) => void) => {
+    const t = (err as { type?: string })?.type; if (t === 'entity.parse.failed') return fail(res, 400, 'الطلب ليس JSON صالحًا (قد يكون ملف المفتاح ناقصًا). اختر ملف المفتاح بزر «اختيار ملف» بدل لصقه.');
+    if (t === 'entity.too.large') return fail(res, 413, 'الطلب أكبر من المسموح.'); next(err);
+  });
   // a type the caller cannot view does not exist for them (404), exactly like hidden items elsewhere in POMS
   const viewableType = async (req: R, res: Response, idOrKey: string): Promise<TypeRow | null> => { const t = idOrKey ? await typeById(idOrKey) : undefined; if (!t || !can(req.employee, t, 'view')) { fail(res, 404, 'القسم غير موجود.'); return null; } return t; };
   const mappingsOf = async (typeId: string) => { const rows = await q<{ id: string; name: string; mapping: FieldDef[] }>('SELECT id, name, mapping FROM ef_forms WHERE type_id = $1 ORDER BY created_at', [typeId]); const fields = new Map<string, FieldDef>(); for (const f of rows) for (const m of f.mapping) if (!fields.has(m.key)) fields.set(m.key, m); return { forms: rows, fields: [...fields.values()] }; };
@@ -73,7 +78,7 @@ export function registerEformsRoutes(app: Express, ctx: ChatContext) {
   const CRED_SQL = `SELECT c.id, c.label, c.client_email, c.project_id, c.key_fingerprint, c.created_at, c.rotated_at, c.revoked_at, c.last_verified_at, c.last_verify_error, (SELECT count(*) FROM ef_forms f WHERE f.credential_id = c.id) used_by FROM ef_credentials c`;
   app.get('/api/eforms/credentials', ...manage, asyncHandler(async (_req, res) => { res.json({ items: (await q(`${CRED_SQL} ORDER BY c.created_at`)).map(credOut) }); }));
   const verifyCred = async (id: string) => {
-    try { const sa = await loadServiceAccount(id); const { accessToken } = await import('./eforms/google.ts'); await accessToken(sa); await q(`UPDATE ef_credentials SET last_verified_at = now(), last_verify_error = '' WHERE id = $1`, [id]); return { ok: true as const }; }
+    try { const sa = await loadServiceAccount(id); const { accessToken, forgetToken } = await import('./eforms/google.ts'); forgetToken(sa); /* always a FRESH token request: a cached one would say «OK» without asking Google */ await accessToken(sa); await q(`UPDATE ef_credentials SET last_verified_at = now(), last_verify_error = '' WHERE id = $1`, [id]); return { ok: true as const }; }
     catch (e) { const msg = e instanceof GoogleError || e instanceof KeyError ? e.message : 'تعذّر التحقق من الحساب.'; await q(`UPDATE ef_credentials SET last_verify_error = $2 WHERE id = $1`, [id, msg]); return { ok: false as const, error: msg }; }
   };
   const sealKey = (k: ReturnType<typeof parseServiceAccountKey>) => seal(JSON.stringify({ clientEmail: k.clientEmail, privateKey: k.privateKey, projectId: k.projectId }));
@@ -95,6 +100,27 @@ export function registerEformsRoutes(app: Express, ctx: ChatContext) {
     res.json({ ...credOut((await q(`${CRED_SQL} WHERE c.id = $1`, [id]))[0]), verify: await verifyCred(id) });
   }));
   app.post('/api/eforms/credentials/:id/verify', ...manage, asyncHandler(async (req, res) => { const id = str(req.params.id, 80); if (!(await q('SELECT 1 FROM ef_credentials WHERE id = $1', [id])).length) return fail(res, 404, 'الحساب غير موجود.'); res.json(await verifyCred(id)); }));
+  // Readiness checklist for the first REAL connection: vault, route to Google, this machine's clock, and (optionally) a real token request for one account. No secret is ever part of the answer.
+  app.post('/api/eforms/diagnose', ...manage, asyncHandler(async (req, res) => {
+    type Check = { id: string; label: string; ok: boolean; level: 'ok' | 'warn' | 'fail'; detail: string; hint: string };
+    const checks: Check[] = []; const add = (id: string, label: string, level: Check['level'], detail: string, hint = '') => checks.push({ id, label, ok: level !== 'fail', level, detail, hint });
+    try { const probe = 'poms-vault-selftest'; if (unseal(seal(probe)) !== probe) throw new Error('mismatch'); add('vault', 'خزنة المفاتيح (التشفير)', 'ok', 'التشفير وفكّه يعملان.'); }
+    catch { add('vault', 'خزنة المفاتيح (التشفير)', 'fail', 'تعذّر تشغيل التشفير.', 'تأكد أن مجلد المكتب قابل للكتابة أو حدّد EFORMS_VAULT_KEY.'); }
+    const [tk, sh] = await Promise.all([reachToken(), reachSheets()]);
+    add('token', 'الوصول إلى خادم دخول Google', tk.ok ? 'ok' : 'fail', tk.ok ? `وصل الرد خلال ${tk.ms} مللي ثانية.` : tk.error === 'timeout' ? 'انتهت المهلة.' : 'لا يوجد اتصال.', tk.ok ? '' : 'تحقق من إنترنت السيرفر ومن أن جدار الحماية/الوكيل يسمح بـ oauth2.googleapis.com عبر HTTPS (المنفذ 443).');
+    add('sheets', 'الوصول إلى Google Sheets API', sh.ok ? 'ok' : 'fail', sh.ok ? `وصل الرد خلال ${sh.ms} مللي ثانية.` : sh.error === 'timeout' ? 'انتهت المهلة.' : 'لا يوجد اتصال.', sh.ok ? '' : 'اسمح بـ sheets.googleapis.com عبر HTTPS (المنفذ 443).');
+    const skew = [tk.skewSeconds, sh.skewSeconds].find((v) => v !== undefined);
+    if (skew === undefined) add('clock', 'ساعة هذا الجهاز', 'warn', 'لم يُحدَّد فرق الوقت.', 'تأكد يدويًا أن التاريخ والوقت صحيحان.');
+    else { const a = Math.abs(skew); add('clock', 'ساعة هذا الجهاز', a <= 60 ? 'ok' : a <= 300 ? 'warn' : 'fail', a <= 60 ? `مضبوطة (فرق ${a} ثانية).` : `الفرق عن Google ${a} ثانية.`, a <= 60 ? '' : 'اضبط التاريخ والوقت والمنطقة الزمنية (يفضَّل مزامنة الوقت تلقائيًا)؛ فرق الوقت الكبير يجعل Google يرفض الدخول.'); }
+    const creds = await q<{ id: string; label: string }>('SELECT id, label FROM ef_credentials WHERE revoked_at IS NULL ORDER BY created_at');
+    if (!creds.length) add('credentials', 'حسابات الخدمة', 'warn', 'لم يُضَف حساب خدمة بعد.', 'أضف مفتاح JSON من «حسابات Google».');
+    else {
+      const want = str(req.body?.credentialId, 80); const list = want ? creds.filter((c) => c.id === want) : creds;
+      for (const c of list) { const v = await verifyCred(c.id); add(`cred:${c.id}`, `تسجيل دخول الحساب «${c.label}» عند Google`, v.ok ? 'ok' : 'fail', v.ok ? 'قبل Google المفتاح وأصدر رمز دخول.' : v.error, v.ok ? '' : 'راجع الرسالة أعلاه؛ المفتاح لا يظهر هنا أبدًا.'); }
+    }
+    await audit(req as R, 'فحص جاهزية الاستمارات', 'eforms_diagnose', 'diagnose', `${checks.filter((c) => c.level === 'ok').length} سليم · ${checks.filter((c) => c.level === 'warn').length} تنبيه · ${checks.filter((c) => c.level === 'fail').length} فشل`);
+    res.json({ checkedAt: new Date().toISOString(), ready: checks.every((c) => c.ok), checks });
+  }));
   app.delete('/api/eforms/credentials/:id', ...manage, asyncHandler(async (req, res) => {
     const id = str(req.params.id, 80); const [c] = await q('SELECT label FROM ef_credentials WHERE id = $1', [id]); if (!c) return fail(res, 404, 'الحساب غير موجود.');
     await q(`UPDATE ef_credentials SET encrypted_key = '', revoked_at = now() WHERE id = $1`, [id]);   // the sealed key is destroyed, not just hidden
@@ -166,7 +192,8 @@ export function registerEformsRoutes(app: Express, ctx: ChatContext) {
   }));
   app.post('/api/eforms/forms/:id/sync', ...manage, asyncHandler(async (req, res) => {
     const id = str(req.params.id, 80); if (!(await q('SELECT 1 FROM ef_forms WHERE id = $1', [id])).length) return fail(res, 404, 'الاستمارة غير موجودة.');
-    const r = await syncForm(id, 'manual', (req as R).employee.uid);
+    const accept = req.body?.acceptMassChange === true; const r = await syncForm(id, 'manual', (req as R).employee.uid, { acceptMassChange: accept });
+    if (accept) await audit(req as R, 'قبول تغيير جماعي في هوية صفوف استمارة', 'eforms_form', id, 'مزامنة يدوية مع قبول التغيير الجماعي');
     if (r.busy) return fail(res, 409, 'مزامنة هذه الاستمارة جارية الآن.');
     await audit(req as R, 'مزامنة يدوية لاستمارة', 'eforms_form', id, `${r.status === 'failed' ? 'فشلت' : 'نجحت'} · قُرئ ${r.rowsRead} · جديد ${r.inserted} · محدَّث ${r.updated} · ${r.durationMs}ms`);
     res.status(r.status === 'failed' ? 502 : 200).json(r);

@@ -112,6 +112,11 @@ try {
       // ---- sync log
       await page.locator('[data-testid=eforms-mtab-runs]').click(); await page.locator('[data-testid=eforms-runs] tbody tr').first().waitFor(); const runsTxt = await page.locator('[data-testid=eforms-runs]').innerText();
       check(`${label}: the sync log lists runs with result, counts and duration in ms`, (await page.locator('[data-testid=eforms-runs] tbody tr').count()) >= 4 && /نجحت/.test(runsTxt) && /ms/.test(runsTxt));
+      // ---- readiness check (before the first real connection)
+      await page.locator('[data-testid=eforms-mtab-forms]').click(); await page.locator('[data-testid=eforms-readiness]').click(); await page.locator('[data-testid=eforms-readiness-result]').waitFor({ timeout: 15000 });
+      const rdy = await page.locator('[data-testid=eforms-readiness-dialog]').innerText(); check(`${label}: «فحص جاهزية الاتصال» lists vault, route to Google, Sheets API, clock and the account — all passing against the mock`, /كل شيء جاهز/.test(rdy) && (await page.locator('[data-testid=eforms-readiness-list] li').count()) >= 5 && /ساعة هذا الجهاز/.test(rdy) && !/PRIVATE|BEGIN/.test(rdy), rdy.slice(0, 200));
+      await shot(page, `${label}-readiness`); await mock('skew', { ms: 500_000 }); await page.getByRole('button', { name: 'إعادة الفحص' }).click(); await page.waitForFunction(() => /هناك ما يمنع الربط/.test(document.querySelector('[data-testid=eforms-readiness-dialog]')?.textContent ?? ''), null, { timeout: 15000 }); await mock('skew', { ms: 0 });
+      check(`${label}: a wrong machine clock turns the result red and tells the user to fix date and time`, /التاريخ والوقت/.test(await page.locator('[data-testid=eforms-readiness-dialog]').innerText())); await page.keyboard.press('Escape'); await settle(page);
       // ---- wizard: add a NEW form from the UI without code (first refused because the file is not shared, then shared)
       await page.locator('[data-testid=eforms-mtab-forms]').click(); await page.locator('[data-testid=eforms-add-form]').click(); await page.locator('[data-testid=eforms-wizard]').waitFor();
       await page.locator('[data-testid=eforms-wiz-url]').fill(`https://docs.google.com/spreadsheets/d/${EXTRA}/edit?usp=sharing`); await page.locator('[data-testid=eforms-wiz-test]').click(); await page.locator('[data-testid=eforms-wiz-error]').waitFor({ timeout: 10000 });
