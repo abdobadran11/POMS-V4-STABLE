@@ -13,7 +13,7 @@ for (const f of files) { const t = fs.readFileSync(f, 'utf8'); let m; while ((m 
 const PUBLIC = {
   'GET /api/health': 200, 'GET /api/system/identity': 200, 'GET /api/auth/bootstrap-status': 200,
   'POST /api/auth/login': 400, 'POST /api/auth/logout': 200, 'POST /api/auth/session': 200, 'POST /api/auth/forgot-password': 400, 'POST /api/auth/recover-with-key': 400, 'POST /api/auth/setup-admin': 409,
-  'GET /api/public/check-nid/:nid': 200, 'GET /api/public/districts': 200, 'POST /api/public/districts': 400, 'POST /api/public/register': 400,
+  'GET /api/public/districts': 200, 'POST /api/public/districts': 400, 'POST /api/public/register': 400,
 };
 const reachable = {}; const server5xx = []; let probed = 0;
 for (const r of [...routes].sort()) {

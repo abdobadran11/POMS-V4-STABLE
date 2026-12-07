@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import {
   UserPlus,
   CheckCircle2,
-  AlertTriangle,
   ArrowRight,
   ShieldCheck,
   Building2,
@@ -49,38 +48,15 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
   const [backId, setBackId] = useState<IdImageState | null>(null);
 
   const [customDistricts, setCustomDistricts] = useState<Record<string, string[]>>({});
-  const [checkingNid, setCheckingNid] = useState(false);
-  const [nidDuplicate, setNidDuplicate] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [confirmation, setConfirmation] = useState<{
-    registrationNumber: string;
-    requestNumber: string;
-    fullName: string;
-  } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ reference: string } | null>(null);
 
   useEffect(() => {
     void apiRequest<{ customDistricts: Record<string, string[]> }>('/api/public/districts')
       .then((res) => setCustomDistricts(res.customDistricts || {}))
       .catch(() => {});
   }, []);
-
-  const checkNationalIdDuplicate = async (nidValue: string) => {
-    const cleaned = nidValue.trim();
-    if (!/^[0-9]{14}$/.test(cleaned)) {
-      setNidDuplicate(false);
-      return;
-    }
-    setCheckingNid(true);
-    try {
-      const res = await apiRequest<{ exists: boolean }>(`/api/public/check-nid/${cleaned}`);
-      setNidDuplicate(res.exists);
-    } catch {
-      setNidDuplicate(false);
-    } finally {
-      setCheckingNid(false);
-    }
-  };
 
   const validateAll = async (): Promise<boolean> => {
     const nextErrors: Record<string, string> = {};
@@ -94,19 +70,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
     }
 
     const nidErr = validateNationalId(nationalId);
-    if (nidErr) {
-      nextErrors.nationalId = nidErr;
-    } else {
-      try {
-        const res = await apiRequest<{ exists: boolean }>(`/api/public/check-nid/${nationalId.trim()}`);
-        if (res.exists) {
-          setNidDuplicate(true);
-          nextErrors.nationalId = 'هذا الرقم القومي مسجل بالفعل في النظام ولا يمكن تكراره.';
-        }
-      } catch {
-        // Handled server-side on submit
-      }
-    }
+    if (nidErr) nextErrors.nationalId = nidErr;
 
     const phoneErr = validateEgyptPhone(phone);
     if (phoneErr) nextErrors.phone = phoneErr;
@@ -141,11 +105,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
         return;
       }
 
-      const res = await apiRequest<{
-        registrationNumber: string;
-        requestNumber: string;
-        fullName: string;
-      }>('/api/public/register', {
+      const res = await apiRequest<{ reference: string }>('/api/public/register', {
         method: 'POST',
         body: JSON.stringify({
           fullName: fullName.trim(),
@@ -165,7 +125,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
       });
 
       setConfirmation(res);
-      showToast('تم إرسال طلبك بنجاح وحفظه في منظومة المكتب.', 'success');
+      showToast('تم استلام طلبك. سيراجعه المكتب ويتواصل معك عند الحاجة.', 'success');
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : 'تعذر إتمام التسجيل.',
@@ -189,7 +149,6 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
     setFrontId(null);
     setBackId(null);
     setErrors({});
-    setNidDuplicate(false);
     setConfirmation(null);
   };
 
@@ -230,25 +189,20 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
               تم استلام تسجيلك بنجاح
             </h2>
             <p className="text-sm text-ui-muted mb-2">
-              أهلاً بك يا <span className="font-bold text-ui-text">{confirmation.fullName}</span>. تم إرسال بياناتك وطلبك إلى وحدة المراجعة بحالة: <span className="font-bold text-ui-link">بانتظار المراجعة</span>.
+              أهلاً بك يا <span className="font-bold text-ui-text">{fullName.trim()}</span>. تم استلام بياناتك وطلبك وسيراجعها المكتب ويتواصل معك عند الحاجة.
             </p>
             <p className="text-xs text-ui-muted font-mono-num mb-6">
               تاريخ التقديم: {formatDateDMY(new Date())}
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg mx-auto mb-8 text-right">
-              <div className="rounded-lg border border-ui-border bg-ui-bg p-4">
-                <p className="text-xs text-ui-muted">رقم التسجيل المرجعي</p>
-                <p className="text-lg font-bold text-ui-link font-mono-num mt-1">
-                  {confirmation.registrationNumber}
+            <div className="max-w-sm mx-auto mb-8 text-right">
+              <div className="rounded-lg border border-ui-border bg-ui-bg p-4" data-testid="portal-reference">
+                <p className="text-xs text-ui-muted">الرقم المرجعي لطلبك</p>
+                <p className="text-lg font-bold text-ui-link font-mono-num mt-1" dir="ltr">
+                  {confirmation.reference}
                 </p>
               </div>
-              <div className="rounded-lg border border-ui-border bg-ui-bg p-4">
-                <p className="text-xs text-ui-muted">رقم الطلب الوارد</p>
-                <p className="text-lg font-bold text-ui-link font-mono-num mt-1">
-                  {confirmation.requestNumber}
-                </p>
-              </div>
+              <p className="text-[11px] text-ui-muted mt-3">احتفظ بهذا الرقم عند مراجعة المكتب. لحمايتك لا تُعرض هنا أي بيانات مسجّلة سابقًا.</p>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3">
@@ -308,27 +262,12 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                     maxLength={14}
                     value={nationalId}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
-                      setNationalId(val);
-                      if (val.length === 14) {
-                        void checkNationalIdDuplicate(val);
-                      } else {
-                        setNidDuplicate(false);
-                      }
+                      setNationalId(e.target.value.replace(/\D/g, ''));
                     }}
                     placeholder="29001010101234"
                     className="w-full"
                   />
-                  {checkingNid && (
-                    <p className="text-xs text-ui-muted mt-1">جارٍ التحقق من عدم تكرار الرقم القومي...</p>
-                  )}
-                  {nidDuplicate && (
-                    <p className="text-xs text-ui-danger mt-1 flex items-center gap-1">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      هذا الرقم القومي مسجل مسبقاً في قاعدة البيانات.
-                    </p>
-                  )}
-                  {errors.nationalId && !nidDuplicate && (
+                  {errors.nationalId && (
                     <p className="text-xs text-ui-danger mt-1">{errors.nationalId}</p>
                   )}
                 </div>
@@ -531,7 +470,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
               </div>
               <Button
                 type="submit"
-                disabled={submitting || nidDuplicate}
+                disabled={submitting}
                 variant="primary" size="md"
               >
                 {submitting ? 'جارٍ حفظ وإرسال الطلب...' : 'إرسال طلب التسجيل'}

@@ -11,7 +11,7 @@
 - `/api/health`: GET 
 - `/api/auth`: GET /bootstrap-status, POST /setup-admin, POST /login, POST /session, GET /me, POST /heartbeat, POST /logout, POST /forgot-password, POST /recover-with-key, POST /change-password, GET /recovery-key, POST /recovery-key
 - `/api/sessions`: GET , POST /:id/revoke
-- `/api/public`: GET /districts, POST /districts, GET /check-nid/:nid, POST /register
+- `/api/public`: GET /districts, POST /districts, POST /register
 - `/api/data`: GET 
 - `/api/notifications`: GET , POST /send, POST /:id/read, POST /read-all
 - `/api/citizens`: GET , POST , POST /import, PUT /:id, GET /:id/documents, DELETE /:id

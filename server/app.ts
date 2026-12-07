@@ -1390,33 +1390,93 @@ export function createPomsApp() {
     })
   );
 
-  app.get(
-    '/api/public/check-nid/:nid',
-    asyncHandler(async (req, res) => {
-      const ip = getClientIp(req);
-      if (!checkRateLimit(publicActionAttempts, `nid_${ip}`, 60)) {
-        res.status(429).json({ error: 'تم تجاوز الحد المسموح من المحاولات.' });
-        return;
+  // The old GET /api/public/check-nid/:nid answered "is this national id registered?" to any anonymous visitor: removed on purpose (phase 9).
+  // A 14-digit id is highly guessable (century, birth date, governorate), so ANY visitor-visible difference between "registered" and "not registered" is an enumeration oracle:
+  // the message, the status code, the response time, the registration/request numbers handed back, even what ends up in the logs. The public registration below therefore answers every well-formed
+  // submission identically and immediately (a random reference only), and decides what to do with it AFTER answering:
+  //   · new national id      → a citizen "بانتظار المراجعة" + the first request (as before);
+  //   · registered id        → NO new citizen and NO change to the existing file (name, phone, address, documents stay as the office has them);
+  //                            the submission becomes one NEW request on that file, marked "identity not verified", the typed data kept inside the request text for staff to review;
+  //   · more than 3 such requests in 24 h for one id are dropped (still answered the same) so the file cannot be flooded.
+  // Nothing about an existing citizen is ever returned. Any future "track my request" page must prove possession first (reference + a second factor), never the national id alone.
+  const PORTAL_REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const portalReference = () => `PRT-${Array.from({ length: 8 }, () => PORTAL_REF_ALPHABET[crypto.randomInt(PORTAL_REF_ALPHABET.length)]).join('')}`;
+  const clip = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n);
+
+  async function processPortalSubmission(p: { reference: string; fullName: string; age: number; nid: string; phone: string; b: Record<string, unknown>; ip: string; ua: string }) {
+    const { reference, fullName, age, nid, phone, b } = p;
+    const requestType = clip(b.requestType || 'طلب', 60) || 'طلب';
+    const description = clip(b.requestDescription, 4000);
+    const out = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'portal-nid:' + nid}))`); // two simultaneous submissions of one id are handled one after the other
+      const [existing] = await tx.select({ id: citizens.id, fullName: citizens.fullName, phone: citizens.phone }).from(citizens).where(eq(citizens.nationalId, nid)).limit(1);
+      if (existing) {
+        const [{ recent }] = await tx.select({ recent: sql<number>`count(*)::int` }).from(requests).where(sql`${requests.citizenId} = ${existing.id} AND ${requests.createdByUid} = 'public' AND ${requests.createdAt} > now() - interval '24 hours'`);
+        if (recent >= 3) return { kind: 'capped' as const, citizenId: existing.id };
       }
-      const nid = String(req.params.nid || '').trim();
-      if (!/^[0-9]{14}$/.test(nid)) {
-        res.json({ exists: false });
-        return;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('portal-request-number'))`);
+      const year = new Date().getFullYear();
+      const [{ n }] = await tx.select({ n: sql<number>`COALESCE(MAX(CAST(substring(${requests.requestNumber} from '[0-9]+$') AS int)), 0)::int` }).from(requests).where(sql`${requests.requestNumber} LIKE ${`REQ-${year}-%`}`);
+      const requestNumber = `REQ-${year}-${String(n + 1).padStart(5, '0')}`;
+      const reqId = crypto.randomUUID(); const nowIso = new Date().toISOString();
+      if (existing) {
+        await tx.insert(requests).values({
+          id: reqId, requestNumber, direction: 'وارد', waredNumber: `WAR-${year}-${requestNumber.slice(-5)}`, requestType,
+          title: `${requestType} - ${existing.fullName} — بوابة عامة، هوية غير موثّقة [${reference}]`,
+          description: [`⚠ طلب وارد من البوابة العامة — الهوية غير موثَّقة (لم يُتحقق من أن مرسله صاحب الملف). المرجع: ${reference}`, `الاسم المُدخل: ${clip(fullName, 120)}`, `الهاتف المُدخل: ${phone}`, `واتساب المُدخل: ${clip(b.whatsapp || phone, 20)}`, `العنوان المُدخل: ${[b.governorate, b.center, b.village, b.detailedAddress].map((x) => clip(x, 120)).filter(Boolean).join('، ')}`, '— لا تُحدَّث بيانات المواطن من هذا الطلب قبل التحقق من هويته —', '', description].join('\n'),
+          citizenId: existing.id, citizenName: existing.fullName, citizenNationalId: nid, citizenPhone: existing.phone || '',
+          status: 'جديد', priority: 'عادي', createdByUid: 'public', createdByName: 'بوابة المواطن (هوية غير موثّقة)', submissionDate: nowIso.slice(0, 10), readyForPrint: false,
+        });
+        await tx.insert(requestHistory).values({ id: crypto.randomUUID(), requestId: reqId, requestNumber, fromStatus: 'مسودة', toStatus: 'جديد', actionNote: `طلب من البوابة العامة على ملف مسجل — الهوية غير موثقة (${reference})`, actorUid: 'public', actorName: 'بوابة المواطن' });
+        return { kind: 'existing' as const, citizenId: existing.id, requestNumber };
       }
-      const [found] = await db.select({ id: citizens.id }).from(citizens).where(eq(citizens.nationalId, nid)).limit(1);
-      res.json({ exists: Boolean(found) });
-    })
-  );
+      const [{ maxSeq }] = await tx.select({ maxSeq: sql<number>`COALESCE(MAX(${citizens.seqNumber}), 0)::int` }).from(citizens);
+      const nextSeq = maxSeq + 1; const registrationNumber = `REG-${year}-${String(nextSeq).padStart(5, '0')}`; const citizenId = crypto.randomUUID();
+      const gov = clip(b.governorate || 'القاهرة', 60); const center = clip(b.center, 80); const village = clip(b.village, 80); const addr = clip(b.detailedAddress, 300); const wa = clip(b.whatsapp || phone, 20);
+      const newCitizenData: StoredCitizen = {
+        id: citizenId, seqNumber: nextSeq, registrationNumber, fullName: clip(fullName, 120), age, nationalId: nid, phone, whatsapp: wa, governorate: gov, center, village, detailedAddress: addr,
+        reviewStatus: 'بانتظار المراجعة', registrationSource: 'بوابة المواطن', registeredByUid: 'public', registeredByName: 'التسجيل الذاتي للمواطن',
+        initialRequestType: requestType, initialRequestDescription: description, hasFrontId: Boolean(b.frontIdDataUrl), hasBackId: Boolean(b.backIdDataUrl), createdAt: nowIso, updatedAt: nowIso,
+      };
+      await tx.insert(citizens).values({
+        id: citizenId, seqNumber: nextSeq, registrationNumber, fullName: newCitizenData.fullName, age, nationalId: nid, phone, whatsapp: wa, governorate: gov, center, village, detailedAddress: addr,
+        reviewStatus: 'بانتظار المراجعة', registrationSource: 'بوابة المواطن', registeredByUid: 'public', registeredByName: 'التسجيل الذاتي للمواطن',
+        initialRequestType: requestType, initialRequestDescription: description, hasFrontId: newCitizenData.hasFrontId, hasBackId: newCitizenData.hasBackId,
+      });
+      for (const [side, key, label] of [['front', 'frontIdDataUrl', 'البطاقة_الأمامية.jpg'], ['back', 'backIdDataUrl', 'البطاقة_الخلفية.jpg']] as const) {
+        const data = b[key];
+        if (typeof data === 'string' && data) {
+          const relPath = saveCitizenIdCardFile(newCitizenData, side, data);
+          await tx.insert(citizenDocs).values({ id: `${citizenId}_${side}`, citizenId, docType: side === 'front' ? 'front_id' : 'back_id', mimeType: 'image/jpeg', fileName: label, fileSize: data.length, relPath, uploadedByUid: 'public' });
+        }
+      }
+      await tx.insert(requests).values({
+        id: reqId, requestNumber, direction: 'وارد', waredNumber: `WAR-${year}-${requestNumber.slice(-5)}`, requestType,
+        title: `${requestType} - ${newCitizenData.fullName} [${reference}]`, description, citizenId, citizenName: newCitizenData.fullName, citizenNationalId: nid, citizenPhone: phone,
+        status: 'جديد', priority: 'عادي', createdByUid: 'public', createdByName: 'بوابة التسجيل الذاتي', submissionDate: nowIso.slice(0, 10), readyForPrint: false,
+      });
+      await tx.insert(requestHistory).values({ id: crypto.randomUUID(), requestId: reqId, requestNumber, fromStatus: 'مسودة', toStatus: 'جديد', actionNote: `تسجيل الطلب الأولي عبر بوابة التسجيل الذاتي للمواطنين (${reference})`, actorUid: 'public', actorName: newCitizenData.fullName });
+      return { kind: 'new' as const, citizenId, registrationNumber, requestNumber };
+    });
+    const audit = out.kind === 'new'
+      ? { action: 'تسجيل مواطن ذاتياً', details: `رقم التسجيل ${out.registrationNumber} · المرجع ${reference}` }
+      : out.kind === 'existing'
+        ? { action: 'طلب من البوابة العامة على ملف مسجل (هوية غير موثقة)', details: `المرجع ${reference} · رقم الطلب ${out.requestNumber} — لم تُعدَّل بيانات المواطن` }
+        : { action: 'تجاوز حد طلبات البوابة لملف مسجل', details: `المرجع ${reference} — أُهمل الطلب (أكثر من 3 في 24 ساعة)` };
+    await appendAuditPg({ actorUid: 'public', actorName: 'بوابة المواطن', action: audit.action, module: 'citizens', targetType: 'citizen', targetId: out.citizenId, details: audit.details, ipAddress: p.ip, userAgent: p.ua });
+    void syncLocalOfficeMirrorFromPg();
+  }
 
   app.post(
     '/api/public/register',
     asyncHandler(async (req, res) => {
       const ip = getClientIp(req);
-      if (!checkRateLimit(publicActionAttempts, `reg_${ip}`, 15)) {
+      // one ceiling per visitor and one for the whole portal (a botnet spreads over many addresses); the answer does not depend on the national id
+      if (!checkRateLimit(publicActionAttempts, `reg_${ip}`, 15) || !checkRateLimit(publicActionAttempts, 'reg_all', 300)) {
         res.status(429).json({ error: 'تم تسجيل عدد كبير من الطلبات. يرجى الانتظار قليلاً.' });
         return;
       }
-      const b = req.body as Record<string, unknown>;
+      const b = (req.body ?? {}) as Record<string, unknown>;
       const fullName = String(b.fullName || '').trim();
       const nid = String(b.nationalId || '').trim();
       const phone = String(b.phone || '').trim();
@@ -1437,151 +1497,13 @@ export function createPomsApp() {
         res.status(400).json({ error: 'رقم الهاتف يجب أن يتكون من 11 رقماً.' });
         return;
       }
-
-      const [dup] = await db.select({ id: citizens.id }).from(citizens).where(eq(citizens.nationalId, nid)).limit(1);
-      if (dup) {
-        res.status(409).json({ error: 'هذا الرقم القومي مسجل بالفعل في النظام.' });
-        return;
-      }
-
-      const result = await db.transaction(async (tx) => {
-        const [{ maxSeq }] = await tx
-          .select({ maxSeq: sql<number>`COALESCE(MAX(${citizens.seqNumber}), 0)::int` })
-          .from(citizens);
-        const nextSeq = maxSeq + 1;
-        const year = new Date().getFullYear();
-        const seqPad = String(nextSeq).padStart(5, '0');
-        const registrationNumber = `REG-${year}-${seqPad}`;
-        const requestNumber = `REQ-${year}-${seqPad}`;
-        const citizenId = crypto.randomUUID();
-        const reqId = crypto.randomUUID();
-        const nowIso = new Date().toISOString();
-
-        const newCitizenData: StoredCitizen = {
-          id: citizenId,
-          seqNumber: nextSeq,
-          registrationNumber,
-          fullName: fullName.slice(0, 120),
-          age: ageNum,
-          nationalId: nid,
-          phone,
-          whatsapp: String(b.whatsapp || phone).trim(),
-          governorate: String(b.governorate || 'القاهرة').trim(),
-          center: String(b.center || '').trim(),
-          village: String(b.village || '').trim(),
-          detailedAddress: String(b.detailedAddress || '').trim(),
-          reviewStatus: 'بانتظار المراجعة',
-          registrationSource: 'بوابة المواطن',
-          registeredByUid: 'public',
-          registeredByName: 'التسجيل الذاتي للمواطن',
-          initialRequestType: String(b.requestType || 'طلب').trim(),
-          initialRequestDescription: String(b.requestDescription || '').trim(),
-          hasFrontId: Boolean(b.frontIdDataUrl),
-          hasBackId: Boolean(b.backIdDataUrl),
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        };
-
-        await tx.insert(citizens).values({
-          id: citizenId,
-          seqNumber: nextSeq,
-          registrationNumber,
-          fullName: newCitizenData.fullName,
-          age: ageNum,
-          nationalId: nid,
-          phone,
-          whatsapp: newCitizenData.whatsapp || '',
-          governorate: newCitizenData.governorate,
-          center: newCitizenData.center,
-          village: newCitizenData.village || '',
-          detailedAddress: newCitizenData.detailedAddress,
-          reviewStatus: 'بانتظار المراجعة',
-          registrationSource: 'بوابة المواطن',
-          registeredByUid: 'public',
-          registeredByName: 'التسجيل الذاتي للمواطن',
-          initialRequestType: newCitizenData.initialRequestType || '',
-          initialRequestDescription: newCitizenData.initialRequestDescription || '',
-          hasFrontId: newCitizenData.hasFrontId,
-          hasBackId: newCitizenData.hasBackId,
-        });
-
-        if (typeof b.frontIdDataUrl === 'string' && b.frontIdDataUrl) {
-          const relPath = saveCitizenIdCardFile(newCitizenData, 'front', b.frontIdDataUrl);
-          await tx.insert(citizenDocs).values({
-            id: `${citizenId}_front`,
-            citizenId,
-            docType: 'front_id',
-            mimeType: 'image/jpeg',
-            fileName: 'البطاقة_الأمامية.jpg',
-            fileSize: b.frontIdDataUrl.length,
-            relPath,
-            uploadedByUid: 'public',
-          });
-        }
-        if (typeof b.backIdDataUrl === 'string' && b.backIdDataUrl) {
-          const relPath = saveCitizenIdCardFile(newCitizenData, 'back', b.backIdDataUrl);
-          await tx.insert(citizenDocs).values({
-            id: `${citizenId}_back`,
-            citizenId,
-            docType: 'back_id',
-            mimeType: 'image/jpeg',
-            fileName: 'البطاقة_الخلفية.jpg',
-            fileSize: b.backIdDataUrl.length,
-            relPath,
-            uploadedByUid: 'public',
-          });
-        }
-
-        await tx.insert(requests).values({
-          id: reqId,
-          requestNumber,
-          direction: 'وارد',
-          waredNumber: `WAR-${year}-${seqPad}`,
-          requestType: newCitizenData.initialRequestType || 'طلب',
-          title: `${newCitizenData.initialRequestType || 'طلب'} - ${newCitizenData.fullName}`,
-          description: newCitizenData.initialRequestDescription || '',
-          citizenId,
-          citizenName: newCitizenData.fullName,
-          citizenNationalId: nid,
-          citizenPhone: phone,
-          status: 'جديد',
-          priority: 'عادي',
-          createdByUid: 'public',
-          createdByName: 'بوابة التسجيل الذاتي',
-          submissionDate: nowIso.slice(0, 10),
-          readyForPrint: false,
-        });
-
-        await tx.insert(requestHistory).values({
-          id: crypto.randomUUID(),
-          requestId: reqId,
-          requestNumber,
-          fromStatus: 'مسودة',
-          toStatus: 'جديد',
-          actionNote: 'تسجيل الطلب الأولي عبر بوابة التسجيل الذاتي للمواطنين',
-          actorUid: 'public',
-          actorName: newCitizenData.fullName,
-        });
-
-        return { registrationNumber, requestNumber, fullName: newCitizenData.fullName, citizenId };
-      });
-
-      await appendAuditPg({
-        actorUid: 'public',
-        actorName: result.fullName,
-        action: 'تسجيل مواطن ذاتياً',
-        module: 'citizens',
-        targetType: 'citizen',
-        targetId: result.citizenId,
-        details: `رقم التسجيل ${result.registrationNumber}`,
-        ipAddress: ip,
-        userAgent: getUserAgent(req),
-      });
-      void syncLocalOfficeMirrorFromPg();
-      res.json({
-        registrationNumber: result.registrationNumber,
-        requestNumber: result.requestNumber,
-        fullName: result.fullName,
+      // the same body, the same status and (because the work happens after this line) the same latency for a new id, a registered id, a capped id and a failure
+      const reference = portalReference();
+      res.json({ reference });
+      void processPortalSubmission({ reference, fullName, age: ageNum, nid, phone, b, ip, ua: getUserAgent(req) }).catch((err) => {
+        console.error('[POMS] public submission failed', reference, String(err instanceof Error ? err.message : err).replace(/\d{14}/g, '<id>').slice(0, 160));
+        // the visitor already has a reference, so staff must be able to see that this one did not make it (no national id in the entry)
+        void appendAuditPg({ actorUid: 'public', actorName: 'بوابة المواطن', action: 'فشل معالجة طلب من البوابة العامة', module: 'citizens', targetType: 'portal', targetId: reference, details: `المرجع ${reference} — لم يُحفظ الطلب، يُطلب من المواطن إعادة الإرسال`, ipAddress: ip, userAgent: getUserAgent(req) }).catch(() => undefined);
       });
     })
   );
@@ -5605,7 +5527,7 @@ export function createPomsApp() {
     const status = (err as { statusCode?: number })?.statusCode || 400;
     const msg = err instanceof Error ? err.message : 'حدث خطأ غير متوقع في الخادم.';
     // Never forward PostgreSQL / stack trace internals
-    const safeMsg = /select |insert |update |delete |postgres|relation |column |syntax error/i.test(msg)
+    const safeMsg = /select |insert |update |delete |postgres|relation |column |syntax error|duplicate key|violates|constraint|deadlock/i.test(msg)
       ? 'حدث خطأ أثناء معالجة البيانات.'
       : msg;
     res.status(status >= 400 && status < 600 ? status : 400).json({ error: safeMsg });
