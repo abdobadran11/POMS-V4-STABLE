@@ -110,7 +110,7 @@ git push                       # إلى feature/premium-ui فقط
 
 ## 8) ما يمنع رفع البيانات والأسرار
 - `.gitignore` يستثني: `.env*` (عدا `.env.example`)، `node_modules`، `dist`، قواعد البيانات والنسخ الاحتياطية (`*.dump`, `*.sqlite`, `*.db`, `*.sql.gz`, `backups/`, `pgdata/`…)، مجلدات التخزين (`office-storage/`, `.dev-storage/`)، ملفات المكتب والمواطنين (`*.xlsx *.docx *.pdf *.msg *.eml`…)، المفاتيح (`*.pem *.key`)، ومخرجات القياس. ملفات الترحيل `drizzle/*.sql` **غير** مستثناة.
-- حارس `.githooks/pre-push` يمنع الرفع إن ضمّ التغيير ملفًا حساسًا أو نصًّا يشبه مفتاحًا/رمزًا. فعّله بـ`git config core.hooksPath .githooks`.
+- حارس `.githooks/pre-push` يفحص **الـcommits المرسَلة فعلًا (بما فيها الفروع الجديدة)** ويمنع الرفع إن ضمّت ملفًا حساسًا (`.env`، `.dump`، `.sqlite`، مفاتيح، مجلدات `pgdata/backups/office-storage`…) أو نصًّا يشبه مفتاحًا/رمزًا. فعّله بـ`git config core.hooksPath .githooks`.
 - قبل أي رفع: `git status` ثم `git diff --cached --stat`؛ ولا تستعمل `git add -A` إن كانت في المجلد ملفات غير مفهومة.
 - لفحص التاريخ كله بحثًا عن أسرار: `node tools/legal/history-scan.mjs`.
 
@@ -140,4 +140,17 @@ git push                       # إلى feature/premium-ui فقط
 | `push blocked, sensitive-looking files` | الحارس وجد ملفًا حساسًا: أخرجه من الـcommit (`git reset HEAD~ --soft` ثم لا تضفه)، ولا تتجاوز الحارس |
 
 ## 11) سجل التحقق من هذا الدليل
-TEST_LOG
+اختُبر الدليل بتاريخ 2026-12-07 على Kali (Node 24.22، PostgreSQL 18.4، Chrome 152) في **نسخة نظيفة** من الفرع وبـ`node_modules` جديد:
+| الخطوة | النتيجة |
+|---|---|
+| `gh repo clone` للمستودع الخاص (بحسابك) | نجح في 4 ثوانٍ؛ `HEAD = origin/feature/premium-ui`؛ لا ملفات `.env`/`.dump`/`.sqlite` متتبَّعة |
+| `npm ci` من الصفر | 22 ثانية |
+| `npm run doctor` قبل الإعداد وبعده | يقول بالضبط الناقص (`.env`، الحارس) ثم يصير نظيفًا |
+| `npm run setup -- --create-db` على PostgreSQL مؤقت (منفذ 55490) | أنشأ `.env` (صلاحية 600، بلا قيم نموذجية) والدور والقاعدة `poms_dev` وطبّق كل الترحيلات؛ `git status` فارغ (`.env` و`.dev-storage` مُتجاهَلان) |
+| `npm run dev` | `/api/health` ✔، `bootstrap-status: needsSetup=true`، الصفحة الرئيسية 200 |
+| `tools/dev/test.sh quick` | ناجح (68/68 تباين) |
+| **اختبار العزل:** `tests/e2e/run-archive.sh` (143+33+27+34+48 فحصًا) بينما `.env` موجود ويشير إلى قاعدة «تطوير» وفيها جدول علامة | **كلها ناجحة**؛ جدول العلامة سليم، عدد الجداول 77 قبل وبعد، **صفر اتصالات** من الاختبارات بتلك القاعدة (سجل PostgreSQL)، فالاختبارات تتجاهل `.env` وتستعمل عنقودها المؤقت |
+| حارس الرفع `.githooks/pre-push` (بعد تقويته ليشمل **الفروع الجديدة**، كان يتخطاها) | في مستودع تجريبي: يمنع `.dump` و`.env` ونص مفتاح خاص على فرع جديد، ويسمح بدفع عادي |
+| `.gitignore` | 25 مسارًا حساسًا نموذجيًا (`.env`، قواعد، نسخ، `*.xlsx/*.pdf/*.docx`، مفاتيح، مجلدات المكتب بالعربية…) كلها مُتجاهَلة؛ ولم يُخفَ شيء مطلوب (`drizzle/*.sql`، `.env.example`، `.githooks`) |
+
+**لم يُختبر فعليًا (لا أملك الوسيلة هنا):** (1) **ويندوز الأصلي**: كُتبت `setup-env.mjs` و`doctor.mjs` بـNode وحده (مسارات `fileURLToPath`، بلا bash) لكن لم تُشغَّل على ويندوز؛ (2) WSL2؛ (3) PostgreSQL 16/17 (جُرّب 18.4 فقط)؛ (4) توزيعات غير Debian (Fedora/Arch: ثنائيات PostgreSQL ليست في `/usr/lib/postgresql` فلن تعمل سكربتات `tools/dev` والاختبارات دون تعديل)؛ (5) جهاز بلا إنترنت (`npm ci` يحتاج السجل)؛ (6) macOS.
