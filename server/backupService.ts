@@ -3,33 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { desc, eq, sql } from 'drizzle-orm';
-import { db } from '../src/db/index.ts';
-import {
-  archiveDocs,
-  auditLogs,
-  backupRecords,
-  citizenDocs,
-  citizens,
-  employees,
-  letterTemplates,
-  ministries,
-  notifications,
-  officeSettings,
-  printedDocs,
-  requestHistory,
-  requestMinistries,
-  requests,
-  secretariats,
-  trashItems,
-  whatsappGroups,
-  whatsappTemplates,
-  chatAnnouncementAcks,
-  chatConversations,
-  chatMembers,
-  chatMessageEdits,
-  chatMessages,
-  chatSettings,
-} from '../src/db/schema.ts';
+import { createPool, db } from '../src/db/index.ts';
+import { backupRecords, officeSettings } from '../src/db/schema.ts';
 import {
   AppError,
   appendAuditPg,
@@ -38,6 +13,7 @@ import {
   syncLocalOfficeMirrorFromPg,
 } from './pgStore.ts';
 import { snapshotDms, verifyMirror, restoreDms, type DmsSnapshot } from './dms/backup.ts';
+import { executeRestore, planRestore, RestoreNeedsAcceptance, snapshotDatabase, v1ToGeneric, type RestorePlan, type RestoreReport } from './backupCore.ts';
 import { OFFICE_BASE_DIR, resolveInsideOffice } from './storage.ts';
 
 const BACKUP_DIR_REL = path.join('.system_db', 'encrypted_backups');
@@ -75,43 +51,18 @@ function collectOfficeFilesForBackup(): Array<{ relPath: string; base64: string 
   return collected;
 }
 
+/** Format v2 (current): every table of the database, taken from the catalog (server/backupCore.ts), in `db.tables`. Format v1 (older files): 22 hand-listed camelCase tables in `tables`; still restorable (converted on the fly). */
 export interface BackupSnapshotPayload {
   format: 'POMS_V4_BACKUP';
-  version: 1;
+  version: 1 | 2;
   createdAt: string;
   backupType: 'manual' | 'daily' | 'weekly' | 'pre_restore';
-  tables: {
-    secretariats: unknown[];
-    employees: unknown[];
-    citizens: unknown[];
-    citizenDocs: unknown[];
-    ministries: unknown[];
-    requests: unknown[];
-    requestMinistries?: unknown[];
-    requestHistory: unknown[];
-    archiveDocs: unknown[];
-    letterTemplates: unknown[];
-    printedDocs: unknown[];
-    notifications: unknown[];
-    trashItems: unknown[];
-    officeSettings: unknown[];
-    // Absent in backups made before the WhatsApp settings phase.
-    whatsappGroups?: unknown[];
-    whatsappTemplates?: unknown[];
-    // Absent in backups made before the internal messenger existed.
-    // Smart Archive metadata; absent in backups made before it existed (the current archive is then left untouched).
-    dms?: DmsSnapshot;
-    chat?: {
-      conversations: unknown[];
-      members: unknown[];
-      messages: unknown[];
-      edits: unknown[];
-      acks: unknown[];
-      settings: unknown[];
-    };
-  };
+  tables: { dms?: DmsSnapshot } & Record<string, unknown>;
+  db?: { tables: Record<string, Record<string, unknown>[]>; skipped: string[] };
   files: Array<{ relPath: string; base64: string }>;
 }
+/** The tables of a snapshot in generic (snake_case) form, whatever its format version. */
+const genericTables = (snap: BackupSnapshotPayload): Record<string, Record<string, unknown>[]> => (snap.version === 2 && snap.db ? snap.db.tables : v1ToGeneric(snap.tables));
 
 function encryptPayload(plainJson: string): { cipherBuffer: Buffer; sha256Plain: string; sha256Cipher: string } {
   const key = getBackupAesKey();
@@ -165,91 +116,21 @@ export async function createEncryptedBackup(params: {
     throw new AppError('النسخ الاحتياطي المشفر يتطلب اتصالاً بقاعدة بيانات PostgreSQL.', 503);
   }
 
-  const [
-    secRows,
-    empRows,
-    citRows,
-    citDocRows,
-    minRows,
-    reqRows,
-    reqMinRows,
-    histRows,
-    archRows,
-    tplRows,
-    printRows,
-    notifRows,
-    trashRows,
-    settingsRows,
-    waGroupRows,
-    waTemplateRows,
-    chatConvRows,
-    chatMemberRows,
-    chatMessageRows,
-    chatEditRows,
-    chatAckRows,
-    chatSettingRows,
-  ] = await Promise.all([
-    db.select().from(secretariats),
-    db.select().from(employees),
-    db.select().from(citizens),
-    db.select().from(citizenDocs),
-    db.select().from(ministries),
-    db.select().from(requests),
-    db.select().from(requestMinistries),
-    db.select().from(requestHistory),
-    db.select().from(archiveDocs),
-    db.select().from(letterTemplates),
-    db.select().from(printedDocs),
-    db.select().from(notifications),
-    db.select().from(trashItems),
-    db.select().from(officeSettings),
-    db.select().from(whatsappGroups),
-    db.select().from(whatsappTemplates),
-    db.select().from(chatConversations),
-    db.select().from(chatMembers),
-    db.select().from(chatMessages),
-    db.select().from(chatMessageEdits),
-    db.select().from(chatAnnouncementAcks),
-    db.select().from(chatSettings),
-  ]);
-
+  // every table, from one consistent read-only transaction; tables added by future migrations are included automatically
+  const dbSnap = await snapshotDatabase(createPool());
   const dmsSnapshot = await snapshotDms().catch((err) => { console.warn('[POMS-Backup] Smart Archive not included:', err?.message ?? err); return undefined; });
   const files = collectOfficeFilesForBackup();
   const nowIso = new Date().toISOString();
   const payload: BackupSnapshotPayload = {
     format: 'POMS_V4_BACKUP',
-    version: 1,
+    version: 2,
     createdAt: nowIso,
     backupType: params.backupType,
-    tables: {
-      secretariats: secRows,
-      employees: empRows,
-      citizens: citRows,
-      citizenDocs: citDocRows,
-      ministries: minRows,
-      requests: reqRows,
-      requestMinistries: reqMinRows,
-      requestHistory: histRows,
-      archiveDocs: archRows,
-      letterTemplates: tplRows,
-      printedDocs: printRows,
-      notifications: notifRows,
-      trashItems: trashRows,
-      officeSettings: settingsRows,
-      whatsappGroups: waGroupRows,
-      whatsappTemplates: waTemplateRows,
-      chat: {
-        conversations: chatConvRows,
-        members: chatMemberRows,
-        messages: chatMessageRows,
-        edits: chatEditRows,
-        acks: chatAckRows,
-        settings: chatSettingRows,
-      },
-      dms: dmsSnapshot,
-    },
+    tables: { dms: dmsSnapshot },
+    db: { tables: dbSnap.tables, skipped: dbSnap.skipped },
     files,
   };
+  const citRows = dbSnap.tables.citizens ?? []; const reqRows = dbSnap.tables.requests ?? [];
 
   const { cipherBuffer, sha256Cipher } = encryptPayload(JSON.stringify(payload));
   const absBackupDir = path.join(OFFICE_BASE_DIR, BACKUP_DIR_REL);
@@ -277,7 +158,7 @@ export async function createEncryptedBackup(params: {
       createdByName: params.actorName,
       notes:
         params.notes ||
-        `نسخة مشفرة AES-256-GCM (${citRows.length} مواطن، ${reqRows.length} طلب، ${files.length} ملف مرفق)`,
+        `نسخة مشفرة AES-256-GCM (${Object.keys(dbSnap.tables).length} جدولًا، ${citRows.length} مواطن، ${reqRows.length} طلب، ${files.length} ملف مرفق)`,
     })
     .returning();
 
@@ -324,21 +205,25 @@ export async function verifyBackupIntegrity(backupId: string) {
   const { snapshot } = decryptPayload(cipherBuffer);
   const dms = snapshot.tables.dms ? await verifyMirror(snapshot.tables.dms, false) : null;
   if (dms && (dms.missing.length || dms.corrupt.length)) throw new AppError(`ملفات الأرشيف الذكي ناقصة أو تالفة في مرآة النسخ الاحتياطي (${dms.missing.length} مفقود، ${dms.corrupt.length} تالف).`, 422);
+  const generic = genericTables(snapshot); const rows = (t: string) => (generic[t] ?? []).length;
   return {
     verified: true,
     backupId: record.id,
     fileName: record.fileName,
     checksumSha256: actualSha,
+    formatVersion: snapshot.version,
+    tableCount: Object.keys(generic).length,
+    tables: Object.fromEntries(Object.entries(generic).map(([t, r]) => [t, r.length])),
     counts: {
-      employees: snapshot.tables.employees.length,
-      citizens: snapshot.tables.citizens.length,
-      requests: snapshot.tables.requests.length,
-      requestMinistries: (snapshot.tables.requestMinistries ?? []).length,
-      ministries: snapshot.tables.ministries.length,
-      archiveDocs: snapshot.tables.archiveDocs.length,
-      whatsappGroups: (snapshot.tables.whatsappGroups ?? []).length,
-      whatsappTemplates: (snapshot.tables.whatsappTemplates ?? []).length,
-      chatMessages: (snapshot.tables.chat?.messages ?? []).length,
+      employees: rows('employees'),
+      citizens: rows('citizens'),
+      requests: rows('requests'),
+      requestMinistries: rows('request_ministries'),
+      ministries: rows('ministries'),
+      archiveDocs: rows('archive_docs'),
+      whatsappGroups: rows('whatsapp_groups'),
+      whatsappTemplates: rows('whatsapp_templates'),
+      chatMessages: rows('chat_messages'),
       files: snapshot.files.length,
       dmsDocuments: (snapshot.tables.dms?.tables.dms_documents ?? []).length,
       dmsFolders: (snapshot.tables.dms?.tables.dms_folders ?? []).length,
@@ -347,25 +232,24 @@ export async function verifyBackupIntegrity(backupId: string) {
   };
 }
 
-function reviveDates<T extends Record<string, unknown>>(rows: T[], dateFields: string[]): T[] {
-  return rows.map((r) => {
-    const copy = { ...r } as Record<string, unknown>;
-    for (const f of dateFields) {
-      const val = copy[f];
-      if (typeof val === 'string' && val) {
-        const d = new Date(val);
-        copy[f] = Number.isNaN(d.getTime()) ? new Date() : d;
-      }
-    }
-    return copy as T;
-  });
+export type RestoreOutcome = Awaited<ReturnType<typeof verifyBackupIntegrity>> & { dms: Awaited<ReturnType<typeof restoreDms>> | null; plan: RestorePlan; report: RestoreReport; preRestoreBackupId: string };
+export interface RestorePreview { dryRun: true; verification: Awaited<ReturnType<typeof verifyBackupIntegrity>>; plan: RestorePlan }
+
+/** Read-only: what a restore would do (tables replaced, merged, left alone, and the collateral that needs explicit acceptance). Nothing is changed. */
+export async function previewRestore(backupId: string): Promise<RestorePreview> {
+  const verification = await verifyBackupIntegrity(backupId);
+  const [record] = await db.select().from(backupRecords).where(eq(backupRecords.id, backupId)).limit(1);
+  const { snapshot } = decryptPayload(fs.readFileSync(resolveInsideOffice(record!.relFilePath)));
+  const c = await createPool().connect();
+  try { return { dryRun: true, verification, plan: (await planRestore(c, genericTables(snapshot))).plan }; } finally { c.release(); }
 }
 
 export async function restoreFromEncryptedBackup(params: {
   backupId: string;
   actorUid: string;
   actorName: string;
-}) {
+  acceptCollateral?: boolean;
+}): Promise<RestoreOutcome> {
   const verification = await verifyBackupIntegrity(params.backupId);
   const [record] = await db.select().from(backupRecords).where(eq(backupRecords.id, params.backupId)).limit(1);
   if (!record) throw new AppError('النسخة الاحتياطية غير موجودة.', 404);
@@ -373,263 +257,31 @@ export async function restoreFromEncryptedBackup(params: {
   const absPath = resolveInsideOffice(record.relFilePath);
   const cipherBuffer = fs.readFileSync(absPath);
   const { snapshot } = decryptPayload(cipherBuffer);
+  const generic = genericTables(snapshot);
 
-  await db.transaction(async (tx) => {
-    // WhatsApp groups reference ministries, so they are removed first and re-inserted after the ministries.
-    // Backups made before WhatsApp settings existed don't contain them: keep the current rows in that case.
-    const groupsToRestore = (snapshot.tables.whatsappGroups ??
-      (await tx.select().from(whatsappGroups))) as Array<Record<string, unknown>>;
-    const templatesToRestore = snapshot.tables.whatsappTemplates as Array<Record<string, unknown>> | undefined;
-    await tx.delete(whatsappGroups);
-    if (templatesToRestore) await tx.delete(whatsappTemplates);
-    // Chat rows reference requests / ministries / employees: take them out first and put them back at the end.
-    // Older backups have no chat section, so the current conversations are kept in that case.
-    const chatToRestore = snapshot.tables.chat ?? {
-      conversations: await tx.select().from(chatConversations),
-      members: await tx.select().from(chatMembers),
-      messages: await tx.select().from(chatMessages),
-      edits: await tx.select().from(chatMessageEdits),
-      acks: await tx.select().from(chatAnnouncementAcks),
-      settings: await tx.select().from(chatSettings),
-    };
-    await tx.delete(chatAnnouncementAcks);
-    await tx.delete(chatMessageEdits);
-    await tx.delete(chatMessages);
-    await tx.delete(chatMembers);
-    await tx.delete(chatConversations);
-    await tx.delete(requestHistory);
-    await tx.delete(citizenDocs);
-    await tx.delete(requestMinistries);
-    await tx.delete(requests);
-    await tx.delete(citizens);
-    await tx.delete(archiveDocs);
-    await tx.delete(letterTemplates);
-    await tx.delete(printedDocs);
-    await tx.delete(notifications);
-    await tx.delete(trashItems);
-    await tx.delete(ministries);
-    await tx.delete(secretariats);
+  // refuse BEFORE touching anything when the restore would delete data that the backup does not contain
+  const pool = createPool();
+  {
+    const c = await pool.connect();
+    try { const { plan } = await planRestore(c, generic); if (plan.collateral.length && !params.acceptCollateral) throw new RestoreNeedsAcceptance(plan); } finally { c.release(); }
+  }
+  // a restore is itself reversible: the current state is saved first, and a failure to save it stops the restore
+  let pre: Awaited<ReturnType<typeof createEncryptedBackup>>;
+  try { pre = await createEncryptedBackup({ backupType: 'pre_restore', actorUid: params.actorUid, actorName: params.actorName, notes: `نسخة أمان تلقائية قبل استعادة ${record.fileName}` }); }
+  catch { throw new AppError('تعذّر أخذ نسخة أمان قبل الاستعادة، فلم تبدأ الاستعادة ولم يُغيَّر شيء.', 500); }
 
-    if (snapshot.tables.secretariats.length > 0) {
-      await tx.insert(secretariats).values(
-        reviveDates(snapshot.tables.secretariats as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof secretariats.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.employees.length > 0) {
-      for (const emp of reviveDates(
-        snapshot.tables.employees as Array<Record<string, unknown>>,
-        ['lockedUntil', 'lastLoginAt', 'lastActivityAt', 'createdAt', 'updatedAt']
-      ) as Array<typeof employees.$inferInsert>) {
-        await tx
-          .insert(employees)
-          .values(emp)
-          .onConflictDoUpdate({
-            target: employees.id,
-            set: {
-              fullName: emp.fullName,
-              role: emp.role,
-              permissions: emp.permissions,
-              status: emp.status,
-              department: emp.department,
-              secretariatId: emp.secretariatId,
-              jobTitle: emp.jobTitle,
-              updatedAt: new Date(),
-            },
-          });
-      }
-    }
-    if (snapshot.tables.ministries.length > 0) {
-      await tx.insert(ministries).values(
-        reviveDates(snapshot.tables.ministries as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof ministries.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.citizens.length > 0) {
-      await tx.insert(citizens).values(
-        reviveDates(snapshot.tables.citizens as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof citizens.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.citizenDocs.length > 0) {
-      await tx.insert(citizenDocs).values(
-        reviveDates(snapshot.tables.citizenDocs as Array<Record<string, unknown>>, ['createdAt']) as Array<
-          typeof citizenDocs.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.requests.length > 0) {
-      await tx.insert(requests).values(
-        reviveDates(snapshot.tables.requests as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof requests.$inferInsert
-        >
-      );
-    }
-    const restoredRequestMinistries = snapshot.tables.requestMinistries ?? [];
-    if (restoredRequestMinistries.length > 0) {
-      const restoreRows = restoredRequestMinistries as Array<Record<string, unknown>>;
-      const restoredRequestsById = new Map(
-        (snapshot.tables.requests as Array<Record<string, unknown>>).map((r) => [
-          String(r.id), String(r.requestNumber || '')
-        ])
-      );
-      const legacyGroups = new Map<string, Array<Record<string, unknown>>>();
-      const usedMinistryNumbers = new Set(
-        restoreRows
-          .map((row) => String(row.ministryRequestNumber || '').trim())
-          .filter(Boolean)
-      );
-
-      for (const row of restoreRows) {
-        if (typeof row.ministryRequestNumber === 'string' && row.ministryRequestNumber.trim()) continue;
-        const requestId = String(row.requestId || '');
-        const group = legacyGroups.get(requestId) || [];
-        group.push(row);
-        legacyGroups.set(requestId, group);
-      }
-
-      for (const [requestId, rows] of legacyGroups) {
-        const parentNumber = restoredRequestsById.get(requestId);
-        if (!parentNumber) throw new AppError('تعذر استعادة رقم الطلب الأصلي لأحد روابط الوزارات.', 422);
-
-        rows.sort((a, b) =>
-          String(a.ministryName || '').localeCompare(String(b.ministryName || ''), 'ar') ||
-          String(a.id || '').localeCompare(String(b.id || ''))
-        );
-
-        let suffix = 1;
-        for (const row of rows) {
-          let candidate = '';
-          do {
-            candidate = `${parentNumber}-${String(suffix).padStart(2, '0')}`;
-            suffix += 1;
-          } while (usedMinistryNumbers.has(candidate));
-
-          row.ministryRequestNumber = candidate;
-          usedMinistryNumbers.add(candidate);
-        }
-      }
-      await tx.insert(requestMinistries).values(
-        reviveDates(restoreRows, ['sentAt', 'createdAt', 'updatedAt']) as Array<typeof requestMinistries.$inferInsert>
-      );
-    }
-    if (snapshot.tables.requestHistory.length > 0) {
-      await tx.insert(requestHistory).values(
-        reviveDates(snapshot.tables.requestHistory as Array<Record<string, unknown>>, ['createdAt']) as Array<
-          typeof requestHistory.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.archiveDocs.length > 0) {
-      await tx.insert(archiveDocs).values(
-        reviveDates(snapshot.tables.archiveDocs as Array<Record<string, unknown>>, ['createdAt']) as Array<
-          typeof archiveDocs.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.letterTemplates.length > 0) {
-      await tx.insert(letterTemplates).values(
-        reviveDates(snapshot.tables.letterTemplates as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof letterTemplates.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.printedDocs.length > 0) {
-      await tx.insert(printedDocs).values(
-        reviveDates(snapshot.tables.printedDocs as Array<Record<string, unknown>>, ['createdAt', 'updatedAt']) as Array<
-          typeof printedDocs.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.notifications.length > 0) {
-      await tx.insert(notifications).values(
-        reviveDates(snapshot.tables.notifications as Array<Record<string, unknown>>, ['readAt', 'createdAt']) as Array<
-          typeof notifications.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.trashItems.length > 0) {
-      await tx.insert(trashItems).values(
-        reviveDates(snapshot.tables.trashItems as Array<Record<string, unknown>>, ['deletedAt']) as Array<
-          typeof trashItems.$inferInsert
-        >
-      );
-    }
-    if (snapshot.tables.officeSettings.length > 0) {
-      for (const s of reviveDates(snapshot.tables.officeSettings as Array<Record<string, unknown>>, ['updatedAt']) as Array<
-        typeof officeSettings.$inferInsert
-      >) {
-        await tx
-          .insert(officeSettings)
-          .values(s)
-          .onConflictDoUpdate({
-            target: officeSettings.id,
-            set: {
-              officeName: s.officeName,
-              deputyName: s.deputyName,
-              governorate: s.governorate,
-              address: s.address,
-              phone: s.phone,
-              email: s.email,
-              defaultFooter: s.defaultFooter,
-              customDistricts: s.customDistricts,
-              updatedAt: new Date(),
-            },
-          });
-      }
-    }
-    if (groupsToRestore.length > 0) {
-      const restoredMinistryIds = new Set(
-        (snapshot.tables.ministries as Array<{ id?: string }>).map((m) => m.id).filter(Boolean)
-      );
-      const rows = reviveDates(groupsToRestore, ['createdAt', 'updatedAt']).map((g) => ({
-        ...g,
-        ministryId: g.ministryId && restoredMinistryIds.has(String(g.ministryId)) ? g.ministryId : null,
-      }));
-      await tx.insert(whatsappGroups).values(rows as Array<typeof whatsappGroups.$inferInsert>);
-    }
-    if (templatesToRestore && templatesToRestore.length > 0) {
-      await tx
-        .insert(whatsappTemplates)
-        .values(
-          reviveDates(templatesToRestore, ['createdAt', 'updatedAt']) as Array<typeof whatsappTemplates.$inferInsert>
-        );
-    }
-    {
-      const restoredRequestIds = new Set((snapshot.tables.requests as Array<{ id?: string }>).map((r) => r.id));
-      const restoredMinistryIds = new Set((snapshot.tables.ministries as Array<{ id?: string }>).map((m) => m.id));
-      const employeeUids = new Set((await tx.select({ uid: employees.uid }).from(employees)).map((e) => e.uid));
-      const convs = reviveDates(chatToRestore.conversations as Array<Record<string, unknown>>, ['lastMessageAt', 'createdAt', 'updatedAt']).map((c): Record<string, unknown> => ({
-        ...c,
-        requestId: c.requestId && restoredRequestIds.has(String(c.requestId)) ? c.requestId : null,
-        ministryId: c.ministryId && restoredMinistryIds.has(String(c.ministryId)) ? c.ministryId : null,
-      }));
-      const convIds = new Set(convs.map((c) => String(c.id)));
-      const members = reviveDates(chatToRestore.members as Array<Record<string, unknown>>, ['joinedAt']).filter(
-        (m) => convIds.has(String(m.conversationId)) && employeeUids.has(String(m.employeeUid))
-      );
-      const msgs = reviveDates(chatToRestore.messages as Array<Record<string, unknown>>, ['editedAt', 'deletedAt', 'createdAt']).filter((m) =>
-        convIds.has(String(m.conversationId))
-      );
-      const msgIds = new Set(msgs.map((m) => String(m.id)));
-      const edits = reviveDates(chatToRestore.edits as Array<Record<string, unknown>>, ['createdAt']).filter((e) => msgIds.has(String(e.messageId)));
-      const acks = reviveDates(chatToRestore.acks as Array<Record<string, unknown>>, ['ackedAt']).filter((a) => msgIds.has(String(a.messageId)));
-      const chunks = <T,>(list: T[], size = 500) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
-      for (const part of chunks(convs)) await tx.insert(chatConversations).values(part as Array<typeof chatConversations.$inferInsert>);
-      for (const part of chunks(members)) await tx.insert(chatMembers).values(part as Array<typeof chatMembers.$inferInsert>);
-      for (const part of chunks(msgs)) await tx.insert(chatMessages).values(part as Array<typeof chatMessages.$inferInsert>);
-      for (const part of chunks(edits)) await tx.insert(chatMessageEdits).values(part as Array<typeof chatMessageEdits.$inferInsert>);
-      for (const part of chunks(acks)) await tx.insert(chatAnnouncementAcks).values(part as Array<typeof chatAnnouncementAcks.$inferInsert>);
-      for (const st of reviveDates(chatToRestore.settings as Array<Record<string, unknown>>, ['updatedAt']) as Array<typeof chatSettings.$inferInsert>) {
-        await tx.insert(chatSettings).values(st).onConflictDoUpdate({ target: chatSettings.id, set: { settings: st.settings, updatedAt: new Date() } });
-      }
-      // Keep the message sequence ahead of the restored rows so new messages never collide.
-      await tx.execute(sql`select setval(pg_get_serial_sequence('chat_messages', 'seq'), greatest(coalesce((select max(seq) from chat_messages), 0), 1))`);
-    }
-  });
+  // all database changes happen in ONE transaction: any failure rolls everything back
+  const client = await pool.connect(); let outcome: Awaited<ReturnType<typeof executeRestore>>;
+  try {
+    await client.query('BEGIN');
+    outcome = await executeRestore(client, generic, params.acceptCollateral === true);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (err instanceof AppError) throw err;
+    console.error('[POMS-Backup] restore failed and was rolled back:', String((err as Error)?.message ?? err).replace(/\d{14}/g, '<id>').slice(0, 300));
+    throw new AppError('فشلت الاستعادة وأُلغيت بالكامل؛ بيانات النظام كما كانت قبل المحاولة.', 500);
+  } finally { client.release(); }
 
   // Restore physical files safely inside OFFICE_BASE_DIR
   for (const file of snapshot.files) {
@@ -648,11 +300,11 @@ export async function restoreFromEncryptedBackup(params: {
     module: 'backup',
     targetType: 'backup',
     targetId: record.id,
-    details: `${record.fileName} (${verification.counts.citizens} مواطن، ${verification.counts.requests} طلب${dmsReport ? `، ${dmsReport.documents} مستند أرشيف` : ''})`,
+    details: `${record.fileName} · ${outcome.plan.replace.length} جدولًا مستعادًا${Object.keys(outcome.report.cleared).length ? ` · مسح ${Object.keys(outcome.report.cleared).length} جدولًا تابعًا بموافقة صريحة` : ''} · نسخة الأمان ${pre.fileName}${dmsReport ? ` · ${dmsReport.documents} مستند أرشيف` : ''}`,
   });
 
   await syncLocalOfficeMirrorFromPg();
-  return { ...verification, dms: dmsReport };
+  return { ...verification, dms: dmsReport, plan: outcome.plan, report: outcome.report, preRestoreBackupId: pre.id };
 }
 
 export function getBackupAbsolutePath(relFilePath: string): string {
@@ -692,4 +344,3 @@ export function startAutomatedBackupScheduler(): void {
   }
 }
 
-export { auditLogs };

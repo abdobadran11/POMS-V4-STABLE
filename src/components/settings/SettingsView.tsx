@@ -108,6 +108,20 @@ export function SettingsView({
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [restoreConfirmBackup, setRestoreConfirmBackup] = useState<BackupRecord | null>(null);
   const [restoring, setRestoring] = useState(false);
+  // what the restore would do, asked from the server BEFORE the administrator confirms (nothing is changed by this request)
+  interface RestorePlanView { replace: { table: string }[]; collateral: { table: string; rows: number; effect: 'delete' | 'nullify' }[] }
+  const [restorePlan, setRestorePlan] = useState<RestorePlanView | null>(null);
+  const [restorePlanError, setRestorePlanError] = useState('');
+  const [acceptLoss, setAcceptLoss] = useState(false);
+  useEffect(() => {
+    setRestorePlan(null); setRestorePlanError(''); setAcceptLoss(false);
+    if (!restoreConfirmBackup) return;
+    let live = true;
+    apiRequest<{ plan: RestorePlanView }>(`/api/backups/${restoreConfirmBackup.id}/restore`, { method: 'POST', body: JSON.stringify({ dryRun: true }) })
+      .then((r) => { if (live) setRestorePlan(r.plan); })
+      .catch((e) => { if (live) setRestorePlanError(e instanceof Error ? e.message : 'تعذر فحص النسخة.'); });
+    return () => { live = false; };
+  }, [restoreConfirmBackup]);
 
   useEffect(() => {
     if (!officeSettings) return;
@@ -242,7 +256,7 @@ export function SettingsView({
     if (!restoreConfirmBackup || restoring) return;
     setRestoring(true);
     try {
-      await apiRequest(`/api/backups/${restoreConfirmBackup.id}/restore`, { method: 'POST' });
+      await apiRequest(`/api/backups/${restoreConfirmBackup.id}/restore`, { method: 'POST', body: JSON.stringify({ acceptCollateral: acceptLoss }) });
       setRestoreConfirmBackup(null);
       await onRefresh();
       showToast('تمت استعادة البيانات والملفات من النسخة الاحتياطية المشفرة بنجاح.', 'success');
@@ -745,6 +759,25 @@ export function SettingsView({
               </span>{' '}
               واستعادة البيانات والملفات. هل تريد المتابعة؟
             </p>
+            {restorePlanError && <p role="alert" className="text-xs text-red-700">{restorePlanError}</p>}
+            {!restorePlan && !restorePlanError && <p className="text-xs text-slate-500">جارٍ فحص ما ستفعله الاستعادة…</p>}
+            {restorePlan && (
+              <div className="space-y-2 text-xs" data-testid="restore-plan">
+                <p className="text-slate-700">ستُستعاد <strong className="font-mono-num">{restorePlan.replace.length}</strong> جدولًا إلى حالتها وقت النسخة (كل العمليات في معاملة واحدة: إن فشلت أي خطوة لا يتغيّر شيء)، وتُؤخذ نسخة أمان تلقائية من الوضع الحالي قبل البدء.</p>
+                {restorePlan.collateral.length > 0 && (
+                  <div className="rounded-lg border border-red-300 bg-red-50 p-3 space-y-2" role="alert">
+                    <p className="font-bold text-red-800">تنبيه: جداول غير موجودة في هذه النسخة ستتأثر:</p>
+                    <ul className="list-disc pr-5 text-red-900">
+                      {restorePlan.collateral.map((c) => (<li key={c.table}><span className="font-mono-num" dir="ltr">{c.table}</span> — {c.rows} سجلًا ({c.effect === 'delete' ? 'سيُحذف' : 'سيُفصل ارتباطه'})</li>))}
+                    </ul>
+                    <label className="flex items-center gap-2 font-semibold text-red-900">
+                      <input type="checkbox" checked={acceptLoss} onChange={(e) => setAcceptLoss(e.target.checked)} data-testid="restore-accept-loss" />
+                      أفهم وأوافق على فقدان هذه السجلات (نسخة الأمان تحفظها)
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -756,7 +789,7 @@ export function SettingsView({
               </button>
               <button
                 type="button"
-                disabled={restoring}
+                disabled={restoring || !restorePlan || (restorePlan.collateral.length > 0 && !acceptLoss)}
                 onClick={() => void handleRestoreConfirmed()}
                 className="px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-semibold cursor-pointer"
               >

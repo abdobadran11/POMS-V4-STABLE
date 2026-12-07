@@ -84,9 +84,11 @@ import {
   createEncryptedBackup,
   getBackupAbsolutePath,
   listBackupsPg,
+  previewRestore,
   restoreFromEncryptedBackup,
   verifyBackupIntegrity,
 } from './backupService.ts';
+import { RestoreNeedsAcceptance } from './backupCore.ts';
 import {
   OFFICE_BASE_DIR,
   buildFolderTree,
@@ -5287,12 +5289,23 @@ export function createPomsApp() {
     requireAuth,
     requireSuperAdmin,
     asyncHandler(async (req, res) => {
-      const result = await restoreFromEncryptedBackup({
-        backupId: String(req.params.id),
-        actorUid: req.employee!.uid,
-        actorName: req.employee!.fullName,
-      });
-      res.json({ ok: true, verification: result });
+      // dryRun: returns what the restore WOULD do (tables replaced / merged, and the collateral that needs explicit acceptance) without changing anything
+      if (req.body?.dryRun === true) {
+        res.json(await previewRestore(String(req.params.id)));
+        return;
+      }
+      try {
+        const result = await restoreFromEncryptedBackup({
+          backupId: String(req.params.id),
+          actorUid: req.employee!.uid,
+          actorName: req.employee!.fullName,
+          acceptCollateral: req.body?.acceptCollateral === true,
+        });
+        res.json({ ok: true, verification: result });
+      } catch (err) {
+        if (err instanceof RestoreNeedsAcceptance) { res.status(409).json({ error: err.message, code: 'restore_collateral', collateral: err.plan.collateral }); return; }
+        throw err;
+      }
     })
   );
 
