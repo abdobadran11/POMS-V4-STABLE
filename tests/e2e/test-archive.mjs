@@ -1,7 +1,9 @@
 // Smart Archive (DMS) end-to-end tests against a throwaway server and database.
 // node test-archive.mjs <base-url> <office-dir> <work-dir>
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const execFileP = promisify(execFile);   // async: a blocking child process freezes the event loop and leaves the pooled keep-alive connection to die (see test-completion.mjs)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -179,7 +181,7 @@ check('download returns original bytes with nosniff + attachment', origDocx.head
 // ------------------------------------------------------------------ OCR (image rendered by headless Chrome with Arabic + English text)
 const html = path.join(WORK, 'ocr.html'); const png = path.join(WORK, 'ocr.png');
 fs.writeFileSync(html, '<meta charset="utf-8"><body style="margin:0;background:#fff"><div style="font:64px DejaVu Sans;padding:30px;color:#000;direction:rtl">وزارة الكهرباء والطاقة<br><span style="direction:ltr;display:block;text-align:left">Electricity Contract 2026</span></div>');
-let ocrReady = false; try { execFileSync('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', `--screenshot=${png}`, '--window-size=1100,360', `file://${html}`], { stdio: 'ignore', timeout: 40000 }); ocrReady = fs.existsSync(png); } catch { /* no chrome */ }
+let ocrReady = false; try { await execFileP('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', `--screenshot=${png}`, '--window-size=1100,360', `file://${html}`], { timeout: 120000 }); ocrReady = fs.existsSync(png); } catch { /* no chrome */ }
 if (ocrReady) {
   const img = await upload(editor, 'مسح ضوئي.png', fs.readFileSync(png), folder.id); const di = await waitIndexed(img.id, editor, 150000);
   const text = (await api('GET', `/api/dms/documents/${img.id}/pages`, undefined, editor)).data.pages.map((p) => p.text).join('\n');

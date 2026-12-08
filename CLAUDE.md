@@ -18,6 +18,9 @@ Chrome is the official and primary browser for POMS (UI tests: Playwright `chann
 - Permissions are enforced on the server; hidden items answer 404 and never appear in search, snippets or statistics.
 - Reuse existing code and scripts; do not duplicate finished features. Fix failures instead of weakening tests.
 
+## Cloud sessions (Claude Code on the web / CI) — `docs/CLOUD-DEV-AR.md`
+Same rules, with these differences: no `~/POMS-Dev` worktrees (the checkout is the working tree; work on a `feature/*` or `claude/*` branch, never push `main` or `develop`). Start with `bash tools/cloud/setup.sh --check`; the isolation guard (`tools/cloud/guard.sh`) must pass: no office database, no port 3443/5432, no `.env`, no secrets. Test in STAGES (`bash tools/cloud/gate.sh static|security|backup|eforms|…`; a command must finish in minutes, the full gate belongs to GitHub Actions). Synthetic data only; the voice suites are skipped (`POMS_SKIP_VOICE=1`). Never run `tools/dev/merge-feature.sh` (it pushes `develop`).
+
 ## Global search + voice
 One search bar (Ctrl+K) → `/api/search` (providers in `server/search/engine.ts`, each enforces its own permissions); voice = local whisper.cpp (`server/voice`), text only, never stores audio; commands are search/navigate/filter only (`server/search/nlu.ts` refuses everything else). Microphone needs localhost or HTTPS (LAN mode creates the certificate itself). Recognised text is cleaned by `server/voice/post.ts` (numbers, ministries; never citizen names). Details: `docs/GLOBAL-SEARCH.md`.
 

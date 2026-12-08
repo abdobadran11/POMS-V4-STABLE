@@ -25,7 +25,8 @@ export function GlobalSearch({ onOpen }: { onOpen: (ref: OpenRef) => void }) {
   const mic = useMemo(() => micSupport(), []); const submitting = useRef(false); // an Enter-submitted search must not be overwritten by a late live suggestion
   const loadVoice = useCallback(() => searchApi.voiceStatus().then((v) => { setVoice(v); return v; }).catch(() => { const v = { enabled: false, available: false, maxSeconds: 20, reason: 'unreachable' }; setVoice(v); return v; }), []);
   useEffect(() => { void loadVoice(); const r = rec.current; return () => r.cancel(); }, []);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(true); setMobile(window.innerWidth < 768); window.setTimeout(() => input.current?.focus(), 30); } if (e.key === 'Escape') { setOpen(false); setMobile(false); stopTimer(); rec.current.cancel(); setVs('idle'); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  useEffect(() => { if (open && mobile) input.current?.focus(); }, [open, mobile]);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(true); setMobile(window.innerWidth < 768); input.current?.focus(); /* the field already exists on a desktop layout: focus it NOW, not after a timer (a slow machine used to miss the 30 ms window); the phone overlay is focused by the effect below once it is rendered */ } if (e.key === 'Escape') { setOpen(false); setMobile(false); stopTimer(); rec.current.cancel(); setVs('idle'); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   const stopTimer = () => { if (tick.current) window.clearInterval(tick.current); tick.current = null; };
 
   // live suggestions: debounced, and the previous request is aborted as soon as a new one starts

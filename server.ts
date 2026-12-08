@@ -7,6 +7,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { createPomsApp } from './server/app.ts';
 import { compressedStatic } from './server/staticCompress.ts';
+import { contentSecurityPolicy } from './server/securityHeaders.ts';
 import { pool } from './src/db/index.ts';
 import { startAutomatedBackupScheduler } from './server/backupService.ts';
 import { createLanController, httpsPortNum, tlsDirPath } from './server/network/lan.ts';
@@ -68,8 +69,10 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(contentSecurityPolicy()); // strict CSP for the built client (server/securityHeaders.ts; POMS_CSP=report-only|off for diagnosis)
     app.use(compressedStatic(distDir)); // Brotli/gzip for the built client (node:zlib, cached in memory; POMS_STATIC_COMPRESS=off disables)
     app.use(express.static(distDir));
+    app.all('/api/*', (_req, res) => { res.status(404).json({ error: 'المسار غير موجود.' }); }); // an unknown API path is a 404, never the HTML client with status 200
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

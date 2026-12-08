@@ -5,6 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import JSZip from 'jszip';
+import { readSpreadsheetSafe } from '../xlsxSafe.ts';
 import { normalizeArabic, previewDir, storageRoot } from './store.ts';
 
 const require = createRequire(import.meta.url);
@@ -76,19 +77,27 @@ function ocrLangPath(): string {
   }
   return dir;
 }
-export async function ocrImage(png: Buffer): Promise<string> {
+// tesseract.js re-THROWS a worker error from inside its message handler unless an errorHandler is given — an uncaught exception that killed the WHOLE server when one uploaded «image» could not be
+// read (security finding: any user with archive.upload could stop the system with a corrupt PNG). With the handler the job's promise rejects (the queue marks only that document as failed), and the
+// damaged worker is discarded so the next job gets a fresh one.
+const ocrOptions = () => ({ langPath: ocrLangPath(), gzip: true, cacheMethod: 'none', errorHandler: (e: unknown) => console.warn(`[POMS-OCR] the image could not be read, that file is skipped: ${String((e as Error)?.message ?? e).slice(0, 160)}`) });
+async function getOcrWorker() {
   const { createWorker } = require('tesseract.js');
-  ocrWorker ??= createWorker(['ara', 'eng'], 1, { langPath: ocrLangPath(), gzip: true, cacheMethod: 'none' });
-  const worker = await ocrWorker;
-  const { data } = await worker.recognize(png);
+  ocrWorker ??= createWorker(['ara', 'eng'], 1, ocrOptions());
+  return ocrWorker as Promise<any>;
+}
+async function recognizeSafe(png: Buffer, ...args: unknown[]) {
+  const pending = await getOcrWorker();
+  try { return await pending.recognize(png, ...args); }
+  catch (e) { if (ocrWorker && (await ocrWorker) === pending) ocrWorker = null; void Promise.resolve(pending.terminate()).catch(() => undefined); throw e; }
+}
+export async function ocrImage(png: Buffer): Promise<string> {
+  const { data } = await recognizeSafe(png);
   return String(data.text || '');
 }
 /** OCR with word boxes (pixel coordinates of the given image), used to build the invisible text layer of a searchable PDF. */
 export async function ocrPage(png: Buffer): Promise<{ text: string; words: { text: string; x0: number; y0: number; x1: number; y1: number }[] }> {
-  const { createWorker } = require('tesseract.js');
-  ocrWorker ??= createWorker(['ara', 'eng'], 1, { langPath: ocrLangPath(), gzip: true, cacheMethod: 'none' });
-  const worker = await ocrWorker;
-  const { data } = await worker.recognize(png, {}, { blocks: true });
+  const { data } = await recognizeSafe(png, {}, { blocks: true });
   const words: { text: string; x0: number; y0: number; x1: number; y1: number }[] = [];
   for (const b of data.blocks ?? []) for (const p of b.paragraphs ?? []) for (const l of p.lines ?? []) for (const w of l.words ?? []) words.push({ text: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 });
   return { text: String(data.text || ''), words };
@@ -114,9 +123,9 @@ export async function extractText(file: string, ext: string, opts: { ocr: boolea
     case 'docx': { const m = require('mammoth'); return { pages: [{ label: 'المستند', text: (await m.extractRawText({ buffer: buf })).value }], method: 'mammoth' }; }
     case 'doc': { const WE = require('word-extractor'); const d = await new WE().extract(file); return { pages: [{ label: 'المستند', text: d.getBody() }], method: 'word-extractor' }; }
     case 'sheet': {
-      const XLSX = require('xlsx');
-      const wb = XLSX.read(buf, { type: 'buffer', cellFormula: false, bookVBA: false, cellHTML: false, sheetRows: 20000 });
-      return { pages: wb.SheetNames.map((n: string) => ({ label: `ورقة: ${n}`, text: XLSX.utils.sheet_to_csv(wb.Sheets[n], { FS: ' | ' }) })), method: 'sheetjs' };
+      // untrusted upload: parsed in an isolated worker with limits (see xlsxSafe.ts)
+      const r = await readSpreadsheetSafe('sheetsCsv', buf, { type: 'buffer', sheetRows: 20000 }, { sep: ' | ' }) as { sheets: { name: string; csv: string }[] };
+      return { pages: r.sheets.map((sh) => ({ label: `ورقة: ${sh.name}`, text: sh.csv })), method: 'sheetjs' };
     }
     case 'slides': {
       const zip = await readZip(buf);
@@ -179,9 +188,8 @@ export async function buildPreview(file: string, ext: string, sha: string, mime:
     const m = require('mammoth');
     out = { kind: 'html', html: SAFE_HTML((await m.convertToHtml({ buffer: buf })).value) };
   } else if (kind === 'sheet') {
-    const XLSX = require('xlsx');
-    const wb = XLSX.read(buf, { type: 'buffer', cellFormula: false, bookVBA: false, sheetRows: 301 });
-    out = { kind: 'sheets', sheets: wb.SheetNames.map((n: string) => { const rows: string[][] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }); return { name: n, rows: rows.slice(0, 300).map((r) => r.slice(0, 40).map(String)), truncated: rows.length > 300 }; }) };
+    const r = await readSpreadsheetSafe('sheetsRows', buf, { type: 'buffer', sheetRows: 301 }) as { sheets: { name: string; rows: string[][] }[] };
+    out = { kind: 'sheets', sheets: r.sheets.map((sh) => ({ name: sh.name, rows: sh.rows.slice(0, 300).map((row) => row.slice(0, 40)), truncated: sh.rows.length > 300 })) };
   } else if (kind === 'slides') {
     out = { kind: 'slides', slides: (await extractText(file, ext, { ocr: false })).pages };
   } else if (kind === 'zip') {

@@ -1,0 +1,88 @@
+# POMS — tests on development branches. TESTS ONLY: this workflow never builds an installer, never publishes, never deploys, never touches the office system (port 3443) or any real database.
+# Everything runs on a GitHub-hosted Linux runner with synthetic data and throw-away PostgreSQL clusters (see tests/e2e/run-*.sh). No secrets are used or needed; the token is read-only.
+#   push to feature/** integration/** fix/** claude/** codex/**  ->  `static` (type-check, RTL/UI checks, secret scan) then the stages in parallel
+#   pull request to develop / main, or "Run workflow"            ->  also the FULL gate (tests/e2e/run-all.sh, about an hour)
+# Cost (private repository): every job minute is counted against the account's included Actions allowance — docs-only pushes are skipped, a newer push cancels the older run.
+name: CI (development branches, no deploy)
+on:
+  push:
+    branches: ['feature/**', 'integration/**', 'fix/**', 'claude/**', 'codex/**']
+    paths-ignore: ['docs/**', '**.md', 'windows/**', '.github/workflows/windows-*.yml', '.github/workflows/release-windows.yml']
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      full_gate:
+        description: 'Also run the full gate (run-all.sh, ~1 h)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CI: 'true'
+  POMS_CLOUD: '1'          # makes tools/cloud/guard.sh strict: the job fails if anything points at an office database / port 3443
+  POMS_SKIP_VOICE: '1'     # the speech engine (whisper.cpp + models + recordings) is not part of the repository; the voice suites are reported as SKIP
+  DOTENV_CONFIG_PATH: /dev/null
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # the secret scan inspects the commits since develop
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Static checks (type-check, RTL, UI tokens, secret scan)
+        run: bash tools/cloud/gate.sh static
+      - name: npm audit (informational — see docs/SECURITY-HARDENING-V4.md for the triage)
+        run: npm audit --omit=dev || true
+  stages:
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40   # worst case per push: 15 + 9 x 40 minutes; a hung job is cut off instead of burning the allowance
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [security, backup, eforms, c360, archive, completion, network, system, search]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - name: Environment (PostgreSQL 18 binaries, Chrome link, npm ci, isolation guard)
+        run: bash tools/cloud/setup.sh
+      - name: Stage ${{ matrix.stage }}
+        run: bash tools/cloud/gate.sh ${{ matrix.stage }}
+        env:
+          POMS_GATE_OUT: ${{ runner.temp }}/poms-gate
+      - name: Keep the results of a failed stage
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-${{ matrix.stage }}
+          path: ${{ runner.temp }}/poms-gate/${{ matrix.stage }}
+          retention-days: 7
+  full-gate:
+    if: github.event_name == 'pull_request' || inputs.full_gate
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: bash tools/cloud/setup.sh
+      - name: Full gate (tests/e2e/run-all.sh)
+        run: bash tools/cloud/gate.sh all
+        env:
+          POMS_GATE_OUT: ${{ runner.temp }}/poms-gate
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-all
+          path: ${{ runner.temp }}/poms-gate/all
+          retention-days: 7

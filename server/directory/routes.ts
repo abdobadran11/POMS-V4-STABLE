@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import * as XLSX from 'xlsx';
+import { readSpreadsheetSafe, SpreadsheetRejected } from '../xlsxSafe.ts';
 import type { ChatContext } from '../chat.ts';
 import { appendAuditPg } from '../pgStore.ts';
 import { hasPermission } from '../rbac.ts';
@@ -103,7 +104,7 @@ export function registerDirectoryRoutes(app: Express, ctx: ChatContext) {
   // ----------------------------------------------------------------- import / export / rollback
   app.post('/api/dir/import/parse', ...[requireAuth, requirePerm('directory.import')], ah(async (req, res) => { const name = str(req.body?.fileName, 200); const b64 = String(req.body?.contentBase64 ?? ''); if (!b64 || b64.length > 14_000_000) return res.status(400).json({ error: 'الملف مفقود أو كبير جداً' }); const buf = Buffer.from(b64, 'base64'); let rows: any[] = [];
     if (/\.json$/i.test(name)) { const j = JSON.parse(buf.toString('utf8')); rows = Array.isArray(j) ? j : j.orgs ?? []; return res.json({ format: 'json', columns: [...new Set(rows.flatMap((r) => Object.keys(r)))], rows: rows.slice(0, 5000), regions: Array.isArray(j.regions) ? j.regions : [] }); }
-    const wb = /\.csv$/i.test(name) ? XLSX.read(buf.toString('utf8').replace(/^\ufeff/, ''), { type: 'string', raw: true }) : XLSX.read(buf, { type: 'buffer', cellDates: false }); const ws = wb.Sheets[wb.SheetNames[0]]; rows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false }); res.json({ format: /\.csv$/i.test(name) ? 'csv' : 'xlsx', columns: rows.length ? Object.keys(rows[0]) : [], rows: rows.slice(0, 5000), regions: [] }); }));
+    try { const parsed = await readSpreadsheetSafe('firstSheetJson', /\.csv$/i.test(name) ? Buffer.from(buf.toString('utf8').replace(/^\ufeff/, '')) : buf, /\.csv$/i.test(name) ? { type: 'string', raw: true } : { type: 'buffer', cellDates: false }); rows = (parsed as { rows: any[] }).rows; } catch (e) { if (e instanceof SpreadsheetRejected) return res.status(e.reason === 'too_large' ? 413 : 400).json({ error: e.message }); throw e; } res.json({ format: /\.csv$/i.test(name) ? 'csv' : 'xlsx', columns: rows.length ? Object.keys(rows[0]) : [], rows: rows.slice(0, 5000), regions: [] }); }));
   const mapRows = (rows: any[], mapping: Record<string, string> | undefined): InRow[] => (mapping ? rows.map((r) => Object.fromEntries(Object.entries(mapping).filter(([, col]) => col).map(([field, col]) => [field, r[col]]))) : rows) as InRow[];
   app.post('/api/dir/import/preview', requireAuth, requirePerm('directory.import'), ah(async (req, res) => { const rows = mapRows(Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 5000) : [], req.body?.mapping); const { results } = await planImport(rows); const c = (a: string) => results.filter((r) => r.action === a).length;
     res.json({ summary: { total: rows.length, create: c('create'), update: c('update'), conflict: c('conflict'), unchanged: c('unchanged'), duplicates: c('duplicate_in_file'), errors: c('error') }, results: results.slice(0, 500) }); }));
