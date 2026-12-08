@@ -164,6 +164,17 @@ check('a container with an absurd number of parts is refused (422)', (await shee
 check('garbage inside an .xlsx is refused politely, other extensions and empty files are refused (400)', (await sheetRows(T('clerk'), 'x.xlsx', Buffer.from('not a spreadsheet at all'))).status < 500 && (await sheetRows(T('clerk'), 'x.html', goodX)).status === 400 && (await api('POST', '/api/spreadsheets/rows', { fileName: 'x.xlsx', contentBase64: '' }, T('clerk'))).status === 400);
 check('the server is still healthy after the hostile files', (await api('GET', '/api/health')).data?.status === 'ok');
 
+console.log('--- Excel export (written on the server) and round trip through the isolated reader');
+const dlBoss = async (p2) => { const r = await fetch(BASE + p2, { headers: { 'X-Requested-With': 'XMLHttpRequest', Authorization: `Bearer ${bossTok}` } }); return { status: r.status, buf: Buffer.from(await r.arrayBuffer()), type: r.headers.get('content-type') ?? '' }; };
+await api('POST', '/api/local-storage/sync', {}, B);
+const exC = await dlBoss('/api/local-storage/excel/citizens'); const exWb = exC.status === 200 ? XLSX.read(exC.buf, { type: 'buffer' }) : null; const exRows = exWb ? XLSX.utils.sheet_to_json(exWb.Sheets[exWb.SheetNames[0]], { defval: '' }) : [];
+check('the citizens register is exported as a real .xlsx (zip container) that SheetJS 0.20.3 reads back', exC.status === 200 && exC.buf.subarray(0, 2).toString() === 'PK' && exRows.length > 0, [exC.status, exRows.length]);
+check('the export holds exactly the citizens in the database, with Arabic names intact', exRows.length === Number((await sql(`SELECT count(*)::int AS n FROM citizens`))[0].n) && exRows.some((r) => Object.values(r).some((v) => /مواطن اختباري/.test(String(v)))), [exRows.length]);
+const rt = await sheetRows(T('clerk'), 'export.xlsx', exC.buf); check('the exported file goes through the isolated reader and comes back with the same number of rows', ok(rt) && rt.data.rows.length === exRows.length, [rt.status, rt.data.rows?.length, exRows.length]);
+const exR = await dlBoss('/api/local-storage/excel/requests'); check('the requests register exports as .xlsx too', exR.status === 200 && exR.buf.subarray(0, 2).toString() === 'PK');
+check('an employee without the permission cannot download the employees register (403)', (await api('GET', '/api/local-storage/excel/employees', undefined, T('clerk'))).status === 403 && (await api('GET', '/api/local-storage/excel/nonsense', undefined, B)).status === 400);
+const exD = await dlBoss('/api/dir/export?format=xlsx'); check('the service-directory export as .xlsx is a valid workbook', exD.status === 200 && exD.buf.subarray(0, 2).toString() === 'PK' && XLSX.read(exD.buf, { type: 'buffer' }).SheetNames.includes('Directory'), [exD.status, exD.type]);
+
 console.log('--- dashboard and the data feed');
 P.limited = pw(); const lim = (await api('POST', '/api/employees', { username: 'limited', password: P.limited, fullName: 'موظف limited', jobTitle: 'موظف', department: 'عام', role: 'employee', permissions: ['chat.use'], status: 'active' }, B)).data.employee; const LT = { token: (await api('POST', '/api/auth/login', { username: 'limited', password: P.limited })).data.token };
 const dash = await api('GET', '/api/dashboard/executive', undefined, B); check('the manager dashboard answers', ok(dash) && dash.data.kpis, dash.status);
