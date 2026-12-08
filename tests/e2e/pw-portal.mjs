@@ -53,8 +53,10 @@ try {
     await page.screenshot({ path: path.join(OUT, `portal-confirmation-existing-${label}.png`) });
     check(`${label}: no horizontal page scroll on the portal`, (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 2);
     // what the office got
-    const gotNew = await (async () => { for (let i = 0; i < 40; i++) { if ((await sql('SELECT 1 FROM citizens WHERE national_id = $1', [NEW.nid])).length) return true; await new Promise((r) => setTimeout(r, 250)); } return false; })();
-    check(`${label}: the office received the new citizen «بانتظار المراجعة» and the request on the registered id (unverified)`, gotNew && (await sql("SELECT 1 FROM requests WHERE title LIKE $1", [`%${refEx}%`])).length === 1);
+    // the portal answers at once and processes AFTER answering, one submission after the other: wait for each of the two results (a slow runner showed the citizen before the request on the registered id)
+    const waitFor = async (query, args) => { for (let i = 0; i < 80; i++) { if ((await sql(query, args)).length === 1) return true; await new Promise((r) => setTimeout(r, 250)); } return false; };
+    const gotNew = await waitFor('SELECT 1 FROM citizens WHERE national_id = $1', [NEW.nid]); const gotReq = await waitFor('SELECT 1 FROM requests WHERE title LIKE $1', [`%${refEx}%`]);
+    check(`${label}: the office received the new citizen «بانتظار المراجعة» and the request on the registered id (unverified)`, gotNew && gotReq, { gotNew, gotReq, failedProcessing: (await sql("SELECT details FROM audit_logs WHERE action LIKE 'فشل معالجة%' ORDER BY created_at DESC LIMIT 3")).map((r) => String(r.details).slice(0, 120)) });
     await ctx.close();
   }
   check('the portal never called the removed check-nid route during the whole session', nidCalls.length === 0, nidCalls);

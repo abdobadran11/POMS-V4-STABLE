@@ -61,6 +61,20 @@ const par = await Promise.all(Array.from({ length: 12 }, () => mkReq('clerk', c1
 check('12 simultaneous requests from one desk all succeed', par.every(ok), par.filter((r) => !ok(r)).slice(0, 2).map((r) => [r.status, r.data]));
 const nums3 = await sql(`SELECT request_number, ward.cnt FROM requests, (SELECT 1 AS cnt) ward`); check('all request numbers still unique', new Set(nums3.map((x) => x.request_number)).size === nums3.length);
 
+console.log('--- the public portal and the office registering at the same moment (shared numbering)');
+const IMG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+const portalNids = Array.from({ length: 10 }, (_, i) => `2900202${String(i + 1).padStart(7, '0')}`);
+const reqsBefore = Number((await sql(`SELECT count(*)::int AS n FROM requests`))[0].n); const citsBefore = Number((await sql(`SELECT count(*)::int AS n FROM citizens`))[0].n);
+const portalCalls = portalNids.map((n, i) => fetch(BASE + '/api/public/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ fullName: `زائر اصطناعي ${i} رباعي كامل`, age: 40, nationalId: n, phone: `0112000${String(i + 1).padStart(4, '0')}`, whatsapp: '', governorate: 'القاهرة', center: 'مركز اختبار', village: '', detailedAddress: 'عنوان اصطناعي للاختبار', requestType: 'طلب', requestDescription: 'وصف طلب اصطناعي للتزامن', frontIdDataUrl: IMG, backIdDataUrl: IMG }) }).then((r) => r.status));
+const staffCalls = Array.from({ length: 5 }, () => mkReq('clerk', c1).then((r) => r.status));
+const statuses = await Promise.all([...portalCalls, ...staffCalls]);
+check('10 portal visitors and 5 office requests at the same instant are all accepted', statuses.every((x) => x === 200), statuses);
+let settledOk = false; for (let i = 0; i < 80 && !settledOk; i++) { const c = Number((await sql(`SELECT count(*)::int AS n FROM citizens WHERE national_id = ANY($1)`, [portalNids]))[0].n); const r = Number((await sql(`SELECT count(*)::int AS n FROM requests`))[0].n); settledOk = c === 10 && r === reqsBefore + 15; if (!settledOk) await new Promise((x) => setTimeout(x, 250)); }
+check('the portal processes everything after answering: 10 new citizens «بانتظار المراجعة» and 15 new requests appear', settledOk, await sql(`SELECT (SELECT count(*) FROM citizens WHERE national_id = ANY($1)) AS cits, (SELECT count(*) FROM requests) - $2 AS reqs`, [portalNids, reqsBefore]));
+const numsMix = await sql(`SELECT request_number FROM requests`); const seqMix = await sql(`SELECT seq_number FROM citizens`);
+check('all request numbers and citizen sequence numbers are still unique after the mix', new Set(numsMix.map((x) => x.request_number)).size === numsMix.length && new Set(seqMix.map((x) => x.seq_number)).size === seqMix.length);
+check('no portal submission failed in the background (no «فشل معالجة» audit entry)', (await sql(`SELECT 1 FROM audit_logs WHERE action LIKE 'فشل معالجة%'`)).length === 0, await sql(`SELECT details FROM audit_logs WHERE action LIKE 'فشل معالجة%' LIMIT 3`));
+
 console.log('--- data integrity of delete and restore');
 const orphans = async () => ({ links: Number((await sql(`SELECT count(*)::int AS n FROM request_ministries rm LEFT JOIN requests r ON r.id = rm.request_id WHERE r.id IS NULL`))[0].n), hist: Number((await sql(`SELECT count(*)::int AS n FROM request_history h LEFT JOIN requests r ON r.id = h.request_id WHERE r.id IS NULL`))[0].n) });
 const rDel = await mkReq('clerk', c1, { ministryIds: [m1.id] }); const rDelId = rDel.data.request.id;
