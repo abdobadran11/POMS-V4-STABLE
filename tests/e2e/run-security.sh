@@ -18,6 +18,7 @@ rc=0
 # 1) in-process suites
 (cd "$APP" && env -u POMS_KEY_DIR npx tsx "$E2E/test-eforms-vault-keys.mts" > "$OUT/eforms-vault-keys.txt" 2>&1) || rc=1
 (cd "$APP" && npx tsx "$E2E/test-xlsx-safe.mts" > "$OUT/xlsx-safe.txt" 2>&1) || rc=1
+(cd "$APP" && npx tsx "$E2E/test-crash-guards.mts" > "$OUT/crash-guards.txt" 2>&1) || rc=1
 # 2) production-mode server
 if [[ "${SEC_SKIP_BUILD:-}" != 1 || ! -f "$APP/dist/index.html" ]]; then (cd "$APP" && npm run build > "$OUT/build.log" 2>&1) || { echo "build failed"; tail -20 "$OUT/build.log"; exit 1; }; fi
 openssl rand -hex 16 > "$WORK/su"; APPPW="$(openssl rand -hex 12)"; KEY="$(openssl rand -hex 16)"
@@ -36,5 +37,5 @@ node "$E2E/pw-csp.mjs" "$B" "$OUT/screenshots" "$WORK/state.json" > "$OUT/pw-csp
 node "$E2E/pw-archive.mjs" "$B" "$OUT/screenshots" "$WORK/state.json" "$WORK/completion" > "$OUT/pw-csp-archive.txt" 2>&1 || rc=1
 node "$E2E/pw-classic.mjs" "$B" "$OUT/screenshots" "$WORK/state.json" > "$OUT/pw-csp-classic.txt" 2>&1 || rc=1
 cp "$WORK/server.log" "$OUT/security-server.log" 2>/dev/null
-for f in eforms-vault-keys xlsx-safe sec-completion security-api pw-csp pw-csp-archive pw-csp-classic; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+for f in eforms-vault-keys xlsx-safe crash-guards sec-completion security-api pw-csp pw-csp-archive pw-csp-classic; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"; exit $rc

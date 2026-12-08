@@ -12,11 +12,13 @@ import { pool } from './src/db/index.ts';
 import { startAutomatedBackupScheduler } from './server/backupService.ts';
 import { createLanController, httpsPortNum, tlsDirPath } from './server/network/lan.ts';
 import { setRemoteProxy } from './server/system/security.ts';
+import { installCrashGuards } from './server/crashGuards.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 
 async function startServer() {
+  installCrashGuards();
   const { app, getLanAddresses, attachRealtime } = createPomsApp();
   const httpServer = http.createServer(app);
   attachRealtime(httpServer);

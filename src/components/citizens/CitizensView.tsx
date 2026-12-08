@@ -1,3 +1,4 @@
+import { readSpreadsheetRows } from '../../lib/spreadsheet';
 import { LinkedArchiveDocs } from '../archive/smart/LinkedArchiveDocs';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -388,11 +389,7 @@ export function CitizensView({
     if (!file || !canCreate) return;
     setImporting(true);
     try {
-      const buffer = await file.arrayBuffer();
-      const XLSX = await import('xlsx'); // loaded on first import, not at start-up
-      const wb = XLSX.read(buffer);
-      const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet);
+      const rawRows = await readSpreadsheetRows(file); // parsed on the server in an isolated worker, not in this page
       if (rawRows.length === 0) {
         showToast('الملف المرفوع فارغ ولا يحتوي على سجلات.', 'warning');
         setImporting(false);
