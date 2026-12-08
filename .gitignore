@@ -93,3 +93,6 @@ office-files/
 ui-preview/
 *.heapsnapshot
 *.trace.json
+
+# vendored, checksummed dependency (see vendor/README.md): the only archive allowed in Git
+!vendor/xlsx-0.20.3.tgz

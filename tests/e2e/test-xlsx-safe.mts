@@ -31,7 +31,10 @@ const mkProto = async (xml: (x: string) => string) => { const z = await JSZip.lo
 const protoSheet = await mkProto((x) => x.replace('name="Sheet2"', 'name="__proto__"'));
 const protoName = await mkProto((x) => x.replace('</sheets>', '</sheets><definedNames><definedName name="constructor">Sheet2!$A$1</definedName></definedNames>'));
 const ctrl = XLSX.read(protoSheet, { type: 'buffer' });
-check('control: SheetJS 0.18.5 in-process really does mis-handle a sheet named __proto__ (the test is meaningful)', Object.getPrototypeOf(ctrl.Sheets) !== Object.prototype && !Object.keys(ctrl.Sheets).includes('__proto__'), Object.keys(ctrl.Sheets));
+const sheetjsVersion: string = XLSX.version;
+check(`control: the installed SheetJS is 0.20.3 (the fixed release, vendored and checksummed) and reading the hostile workbook in-process leaves the global Object.prototype untouched`, sheetjsVersion === '0.20.3' && protoKeys() === baseline && ({} as Record<string, unknown>).polluted === undefined, [sheetjsVersion]);
+// 0.20.3 still lets a sheet NAMED __proto__ replace the prototype of the workbook's own Sheets map (local, not global): that is why the pre-parse refusal below stays in place
+check('control: the library itself still mis-handles that sheet name locally (the pre-parse refusal is still needed)', Object.getPrototypeOf(ctrl.Sheets) !== Object.prototype, Object.keys(ctrl.Sheets));
 check('a sheet named __proto__ is refused before parsing ("unsafe")', (await rejects(readSpreadsheetSafe('firstSheetJson', protoSheet))) === 'unsafe');
 check('a defined name «constructor» is refused before parsing ("unsafe")', (await rejects(readSpreadsheetSafe('firstSheetJson', protoName))) === 'unsafe');
 check('…and the server\'s Object.prototype is still untouched', protoKeys() === baseline && ({} as Record<string, unknown>).polluted === undefined);

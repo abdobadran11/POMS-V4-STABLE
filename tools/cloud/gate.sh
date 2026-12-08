@@ -20,6 +20,7 @@ guard() { bash "$APP/tools/cloud/guard.sh" >/dev/null || { echo "isolation guard
 stage_static() {
   echo "== static"; [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null
   npm run lint --silent && echo "PASS type-check" || { echo "FAIL type-check"; return 1; }
+  node tools/dev/verify-vendor.mjs >/dev/null && echo "PASS vendored packages are the reviewed bytes (xlsx)" || { echo "FAIL vendored package check (node tools/dev/verify-vendor.mjs shows why)"; return 1; }
   node tools/dev/check-ui-rtl.mjs >/dev/null && echo "PASS RTL check" || { echo "FAIL RTL check"; return 1; }
   node tests/e2e/test-ui-tokens.mjs >/dev/null && echo "PASS UI tokens" || { echo "FAIL UI tokens"; return 1; }
   local base; base="$(git rev-parse --verify -q origin/develop || git rev-parse --verify -q develop || echo HEAD~1)"
