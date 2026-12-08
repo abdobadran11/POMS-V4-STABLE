@@ -1,7 +1,11 @@
 // Smart Archive completion tests: scanned-PDF OCR, searchable PDF, unified search engine, scan bridge security.
 // node test-completion.mjs <base-url> <work-dir> <state.json>
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+// ASYNC child process: execFileSync froze this process's event loop for as long as Chrome took (27 s on a cold CI runner). The pooled keep-alive connection sat idle meanwhile, the server closed it
+// (Node's default keep-alive timeout is 5 s) and the next request was written to the dead socket: «UND_ERR_SOCKET other side closed» (GitHub Actions run 48058233314, 26.7 s idle, 7 ms to fail).
+const execFileP = promisify(execFile);
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -40,7 +44,7 @@ const plain = await mk('plain', ['requests.view']);
 // ------------------------------------------------------------------ scanned PDFs: render a page with Arabic + English text exactly like a scanner would
 const html = path.join(WORK, 'scan.html'); const png = path.join(WORK, 'scan.png');
 fs.writeFileSync(html, '<meta charset="utf-8"><body style="margin:0;background:#fff"><div style="font:44px DejaVu Sans;padding:40px;color:#000;direction:rtl;width:1000px">وزارة الكهرباء والطاقة المتجددة<br>إدارة الشؤون المالية والإدارية<br><span style="direction:ltr;display:block;text-align:left">Electricity Contract 2026 Budget</span></div>');
-execFileSync('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', `--screenshot=${png}`, '--window-size=1100,420', `file://${html}`], { stdio: 'ignore', timeout: 40000 });
+await execFileP('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', `--screenshot=${png}`, '--window-size=1100,420', `file://${html}`], { timeout: 120000 });
 const img = fs.readFileSync(png);
 const mkPdf = async (kinds) => { const pdf = await PDFDocument.create(); const f = await pdf.embedFont(StandardFonts.Helvetica); const im = await pdf.embedPng(img); let i = 0;
   for (const k of kinds) { i++; if (k === 't') pdf.addPage([400, 300]).drawText(`Typed page number ${i} with a real text layer`, { x: 20, y: 150, size: 14, font: f }); else pdf.addPage([550, 210]).drawImage(im, { x: 0, y: 0, width: 550, height: 210 }); } return Buffer.from(await pdf.save()); };
