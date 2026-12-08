@@ -29,7 +29,7 @@ env:
 jobs:
   static:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }   # the secret scan inspects the commits since develop
@@ -43,7 +43,7 @@ jobs:
   stages:
     needs: static
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 40   # worst case per push: 15 + 9 x 40 minutes; a hung job is cut off instead of burning the allowance
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +69,7 @@ jobs:
     if: github.event_name == 'pull_request' || inputs.full_gate
     needs: static
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
