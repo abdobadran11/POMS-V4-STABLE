@@ -83,7 +83,8 @@ node "$E2E/test-bundle-budget.mjs" > "$OUT/bundle-budget.txt" 2>&1 || rc=1      
 wait $W || rc=1
 wait $A || rc=1
 node "$E2E/test-search.mjs" http://127.0.0.1:3233 "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_search" > "$OUT/search.txt" 2>&1 || rc=1
-if command -v google-chrome >/dev/null && [[ -f "$E2E/pw-search.mjs" ]]; then node "$E2E/pw-search.mjs" http://127.0.0.1:3233 "$OUT/screenshots" "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" > "$OUT/pw-search.txt" 2>&1 || rc=1; fi
+if [[ "${POMS_SKIP_VOICE:-}" == 1 ]]; then echo "SKIP pw-search: no local speech engine / audio samples in this environment (cloud, CI: POMS_SKIP_VOICE=1). The typed-search suites and the search-stress suites still ran." > "$OUT/pw-search.txt"
+elif command -v google-chrome >/dev/null && [[ -f "$E2E/pw-search.mjs" ]]; then node "$E2E/pw-search.mjs" http://127.0.0.1:3233 "$OUT/screenshots" "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" > "$OUT/pw-search.txt" 2>&1 || rc=1; fi
 node "$E2E/test-archive.mjs" http://127.0.0.1:3230 "$WORK/office-poms_dms" "$WORK/archive-fixtures" "$WORK/archive-state.json" > "$OUT/archive.txt" 2>&1 || rc=1
 if command -v google-chrome >/dev/null && [[ -f "$WORK/archive-state.json" ]]; then node "$E2E/ui-archive.mjs" http://localhost:3230 "$OUT/screenshots" "$WORK/archive-state.json" > "$OUT/ui-archive.txt" 2>&1 || rc=1; fi
 

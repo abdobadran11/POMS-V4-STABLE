@@ -65,7 +65,7 @@ LAN_IP="${LAN_IP:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
 start_server 3234 poms_search 0.0.0.0 POMS_HTTPS_PORT=$TEST_HTTPS_PORT POMS_TLS_CERT="$TLS/server.crt" POMS_TLS_KEY="$TLS/server.key"
 export HTTPS_BASE="https://$LAN_IP:$TEST_HTTPS_PORT" HTTP_LAN_BASE="http://$LAN_IP:3234" TLS_SPKI="$SPKI" TLS_CA="$TLS/ca.crt"
 node "$E2E/test-search.mjs" http://127.0.0.1:3233 "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/poms_search" > "$OUT/search.txt" 2>&1 || rc=1
-[[ -f "$E2E/pw-search.mjs" ]] && { node "$E2E/pw-search.mjs" http://127.0.0.1:3233 "$OUT/screenshots" "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" > "$OUT/pw-search.txt" 2>&1 || rc=1; }
+if [[ "${POMS_SKIP_VOICE:-}" == 1 ]]; then echo "SKIP pw-search: no local speech engine / audio samples in this environment (POMS_SKIP_VOICE=1)" > "$OUT/pw-search.txt"; else [[ -f "$E2E/pw-search.mjs" ]] && { node "$E2E/pw-search.mjs" http://127.0.0.1:3233 "$OUT/screenshots" "$WORK/search-state.json" "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" > "$OUT/pw-search.txt" 2>&1 || rc=1; }; fi
 for f in nlu search pw-search; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"
 exit $rc
