@@ -9,6 +9,8 @@ import { promisify } from 'node:util';
 import { q } from '../dms/store.ts';
 import { getLanController, lanAddresses, caInfo, certInfo, tlsDirPath } from '../network/lan.ts';
 import { remoteProxy, remoteSettings } from './security.ts';
+import { describeLow, watchedVolumes, type Volume } from './disk.ts';
+import { mirrorRoot } from '../backupFiles.ts';
 import { versionInfo } from './version.ts';
 
 const run = promisify(execFile);
@@ -72,7 +74,7 @@ export async function tailscaleStatus(): Promise<{ installed: boolean; state: st
 export async function controlCenter(port: number) {
   const v = versionInfo(); const t0 = Date.now(); let db: any = { ok: false };
   try { const r = (await q<{ v: string; size: string; conns: string }>(`SELECT version() AS v, pg_database_size(current_database())::text AS size, (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database())::text AS conns`))[0]; db = { ok: true, latencyMs: Date.now() - t0, version: r.v.split(' ').slice(0, 2).join(' '), sizeBytes: Number(r.size), connections: Number(r.conns) }; } catch (e: any) { db = { ok: false, error: redact(String(e?.message ?? e)).slice(0, 160) }; }
-  const [disk, archiveBytes, svc, ts, rs] = await Promise.all([diskFree(dataDir()), dirSize(dataDir()), windowsServices(), tailscaleStatus(), remoteSettings()]);
+  const [disk, archiveBytes, svc, ts, rs, volumes] = await Promise.all([diskFree(dataDir()), dirSize(dataDir()), windowsServices(), tailscaleStatus(), remoteSettings(), watchedVolumes(dataDir(), mirrorRoot())]);
   const lan = getLanController(); const net_ = lan ? await lan.status().catch(() => null) : null;
   const jobs = await q<{ status: string; n: string }>(`SELECT status, count(*)::text AS n FROM dms_jobs GROUP BY status`).catch(() => []);
   const idx = await q<{ index_status: string; n: string }>(`SELECT index_status, count(*)::text AS n FROM dms_documents GROUP BY index_status`).catch(() => []);
@@ -89,7 +91,7 @@ export async function controlCenter(port: number) {
     remote: { enabled: rs.enabled, tailscale: ts },
     services: svc,
     resources: { cpuPercent: cpuPct, load: os.loadavg(), memTotal: os.totalmem(), memFree: os.freemem(), processRss: mem.rss, heapUsed: mem.heapUsed, disk, dataDir: dataDir() },
-    storage: { archiveBytes, databaseBytes: db.sizeBytes ?? null, lowSpace: !!disk && disk.free < Math.max(5e9, disk.total * 0.05) },
+    storage: { archiveBytes, databaseBytes: db.sizeBytes ?? null, lowSpace: volumes.some((v) => v.low), volumes },
     activity: { activeUsers: Number(act[0]?.users ?? 0), connectedDevices: Number(act[0]?.devices ?? 0), remoteSessions: Number(act[0]?.remote ?? 0), pendingDevices: Number(pend[0]?.n ?? 0) },
     backup: bk[0] ? { lastAt: bk[0].created_at, status: bk[0].status, sizeBytes: Number(bk[0].size_bytes), fileName: bk[0].file_name } : null,
     update: { current: v.version, last: upd[0] ?? null },
@@ -137,6 +139,7 @@ export async function diagnostics(opts: { port: number; userAgent: string; clien
   // chrome
   const cv = await chromeVersion(); items.push(item('chrome', 'إصدار Google Chrome على هذا الجهاز', cv ? (Number(cv.split('.')[0]) >= 110 ? 'ok' : 'warn') : 'warn', cv ? `Google Chrome ${cv}` : 'لم يُعثر على Google Chrome على جهاز السيرفر', 'ثبّت Google Chrome (المتصفح المعتمد).'));
   // disk
+  for (const v of (await watchedVolumes(dd, mirrorRoot())).filter((x) => x.id === 'backups')) items.push(item('backup_disk', 'مساحة قرص النسخ الاحتياطية', v.critical ? 'fail' : v.low ? 'warn' : 'ok', `المتبقي ${(v.free / 1e9).toFixed(1)} جيجابايت من ${(v.total / 1e9).toFixed(0)}`, 'افرغ مساحة أو انقل النسخ الاحتياطية إلى قرص أكبر. لا يحذف POMS أي نسخة تلقائيًا.'));
   const df = await diskFree(dd); items.push(df ? item('disk', 'مساحة التخزين', df.free < 2e9 ? 'fail' : df.free < Math.max(5e9, df.total * 0.05) ? 'warn' : 'ok', `المتبقي ${(df.free / 1e9).toFixed(1)} جيجابايت من ${(df.total / 1e9).toFixed(0)}`, 'افرغ مساحة أو انقل الأرشيف إلى قرص أكبر.') : item('disk', 'مساحة التخزين', 'na', 'تعذر قياس المساحة'));
   // permissions
   try { fs.mkdirSync(dd, { recursive: true }); const f = path.join(dd, `.diag-${crypto.randomBytes(4).toString('hex')}`); fs.writeFileSync(f, 'x'); fs.unlinkSync(f); items.push(item('perms', 'صلاحيات الملفات والمجلدات', 'ok', 'مجلد البيانات قابل للكتابة')); } catch (e: any) { items.push(item('perms', 'صلاحيات الملفات والمجلدات', 'fail', `لا يمكن الكتابة في مجلد البيانات (${e?.code ?? 'خطأ'})`, 'امنح حساب الخدمة صلاحية التحكم الكامل على مجلد البيانات.')); }
