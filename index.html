@@ -28,7 +28,9 @@
     <link href="/fonts/fonts.css" rel="stylesheet" />
   </head>
   <body class="bg-[#F5F7FA] text-[#0F172A] antialiased">
-    <div id="root"></div>
+    <div id="root"><div id="boot" role="status" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Cairo,Tahoma,sans-serif;color:#0F2C59;font-size:16px">جارٍ تحميل POMS…</div></div>
+    <noscript><p style="padding:24px;font-family:Tahoma,sans-serif;text-align:center">يلزم تفعيل JavaScript في المتصفح لتشغيل POMS.</p></noscript>
+    <script src="/boot-guard.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

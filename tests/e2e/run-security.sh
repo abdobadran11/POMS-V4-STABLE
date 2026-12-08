@@ -36,6 +36,7 @@ node "$E2E/test-security-api.mjs" "$B" "$WORK/state.json" "$WORK/office" "$APP/d
 node "$E2E/pw-csp.mjs" "$B" "$OUT/screenshots" "$WORK/state.json" > "$OUT/pw-csp.txt" 2>&1 || rc=1
 node "$E2E/pw-archive.mjs" "$B" "$OUT/screenshots" "$WORK/state.json" "$WORK/completion" > "$OUT/pw-csp-archive.txt" 2>&1 || rc=1
 node "$E2E/pw-classic.mjs" "$B" "$OUT/screenshots" "$WORK/state.json" > "$OUT/pw-csp-classic.txt" 2>&1 || rc=1
+node "$E2E/pw-bootguard.mjs" "$B" "$OUT/screenshots" > "$OUT/pw-bootguard-prod.txt" 2>&1 || rc=1   # the white-screen guard against the PRODUCTION build and its strict CSP
 cp "$WORK/server.log" "$OUT/security-server.log" 2>/dev/null
-for f in eforms-vault-keys xlsx-safe crash-guards sec-completion security-api pw-csp pw-csp-archive pw-csp-classic; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+for f in eforms-vault-keys xlsx-safe crash-guards sec-completion security-api pw-csp pw-csp-archive pw-csp-classic pw-bootguard-prod; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 echo "results: $OUT"; exit $rc

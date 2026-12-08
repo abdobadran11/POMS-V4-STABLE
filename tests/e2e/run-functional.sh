@@ -47,8 +47,9 @@ PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
 rc=0
 node "$E2E/test-functional.mjs" "http://127.0.0.1:$PORT" "$PGURL" "$WORK/state.json" > "$OUT/functional.txt" 2>&1 || rc=1
 node "$E2E/pw-functional.mjs" "http://127.0.0.1:$PORT" "$OUT/screenshots" "$WORK/state.json" > "$OUT/pw-functional.txt" 2>&1 || rc=1
+node "$E2E/pw-bootguard.mjs" "http://127.0.0.1:$PORT" "$OUT/screenshots" > "$OUT/pw-bootguard.txt" 2>&1 || rc=1
 node "$E2E/test-ws-five.mjs" "http://127.0.0.1:$PORT2" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB2" > "$OUT/ws-five.txt" 2>&1 || rc=1
-for f in functional pw-functional ws-five; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+for f in functional pw-functional pw-bootguard ws-five; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 cp "$WORK/server.log" "$OUT/server.log" 2>/dev/null
 echo "results: $OUT"
 exit $rc

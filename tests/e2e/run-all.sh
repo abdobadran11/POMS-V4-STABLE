@@ -135,7 +135,7 @@ bash "$E2E/run-backup.sh" "$OUT/backup-run" > "$OUT/backup-run.log" 2>&1 || rc=1
 for f in backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys backup-credentials pw-backup; do cp -f "$OUT/backup-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
 bash "$E2E/run-security.sh" "$OUT/security-run" > "$OUT/security-run.log" 2>&1 || rc=1 # Security hardening: vault key location, hostile spreadsheets, strict CSP + permissions + hostile uploads on a PRODUCTION-mode server, every screen in Chrome under the policy (own throwaway cluster)
-for f in eforms-vault-keys xlsx-safe crash-guards sec-completion security-api pw-csp pw-csp-archive pw-csp-classic; do cp -f "$OUT/security-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
+for f in eforms-vault-keys xlsx-safe crash-guards sec-completion security-api pw-csp pw-csp-archive pw-csp-classic pw-bootguard-prod; do cp -f "$OUT/security-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
