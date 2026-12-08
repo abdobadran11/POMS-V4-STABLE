@@ -1,6 +1,6 @@
 name: Windows release build (reusable) — installers + unsigned stage
 
-# Builds POMS-Server-Setup.exe and POMS-Client-Setup.exe from a ref and uploads them together with the assembled install tree (stage.tgz).
+# Builds POMS-Setup.exe and POMS-Client-Setup.exe from a ref and uploads them together with the assembled install tree (stage.tgz).
 # The UPDATE package is signed OFFLINE by the maintainer (the Ed25519 private key never goes to GitHub): run tools/release/publish.sh with the artifact of this run.
 on:
   workflow_dispatch:
@@ -32,7 +32,7 @@ jobs:
         run: windows/build-release.sh --no-sign
       - name: Collect
         run: |
-          mkdir -p out && cp windows/output/POMS-Server-Setup.exe windows/output/POMS-Client-Setup.exe out/
+          mkdir -p out && cp windows/output/POMS-Setup.exe windows/output/POMS-Client-Setup.exe out/
           tar -C windows/staging -czf out/stage.tgz app scripts "دليل_التشغيل_ويندوز.html"
           node -p "require('./package.json').version" > out/version.txt; git rev-parse --short=12 HEAD > out/commit.txt
           (cd out && sha256sum * > SHA256SUMS.txt)

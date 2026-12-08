@@ -19,7 +19,10 @@ OutFile "${OUTFILE}"
 InstallDir "$PROGRAMFILES64\POMS Client"
 RequestExecutionLevel admin
 BrandingText "POMS Enterprise ${VERSION} · تطوير وتنفيذ: عبده بدران"
-VIProductVersion "4.1.0.0"
+!ifndef NUMVER
+  !define NUMVER "4.1.0.0"   ; the numeric file version; windows/build-release.sh passes -DNUMVER=<x.y.z>.0 from the real version
+!endif
+VIProductVersion "${NUMVER}"
 VIAddVersionKey /LANG=1025 "ProductName" "POMS Enterprise Client"
 VIAddVersionKey /LANG=1025 "FileDescription" "POMS Enterprise Client Setup"
 VIAddVersionKey /LANG=1025 "FileVersion" "${VERSION}"

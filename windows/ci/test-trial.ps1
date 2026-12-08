@@ -1,5 +1,5 @@
 ﻿# End-to-end test of the POMS Enterprise office-trial installers on a CLEAN Windows machine (GitHub Actions windows runner). Run elevated with PowerShell 7 from the folder that holds the CI artifacts:
-#   POMS-Server-Setup.exe, POMS-Client-Setup.exe, ci\ci2.zip, ci\POMS-Update-ci3.exe, ci\ci4-crash.zip, ci\ci5-migrate.zip, ci\tampered.zip, ci\untrusted.zip
+#   POMS-Setup.exe, POMS-Client-Setup.exe, ci\ci2.zip, ci\POMS-Update-ci3.exe, ci\ci4-crash.zip, ci\ci5-migrate.zip, ci\tampered.zip, ci\untrusted.zip
 # Soft assertions: every check prints PASS/FAIL and the script continues, so one run shows ALL problems. Exit code = number of failures (capped).
 param([string]$Artifacts = '.')
 $ErrorActionPreference = 'Continue'
@@ -21,10 +21,30 @@ $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match
 Write-Host "runner private IPv4: $ip"
 $AdminPass = 'Ci-Admin-Pass-123'; $baseVer = ((Get-Content (Join-Path $A 'version.txt') -Raw).Trim())
 
+# ------------------------------------------------------------------------------------------------ 0. requirements check (RC)
+Stage '0. Requirements check (read-only) — a refused installation leaves the machine untouched'
+$pf = Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\preflight.ps1'
+$out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pf -Port $Port -PgPort 5433 -InstallDir $Root -DataDir $Data | Out-String); $pfCode = $LASTEXITCODE
+Check 'requirements check passes on a clean runner (exit 0, RESULT: OK)' ($pfCode -eq 0 -and $out -match 'RESULT: OK') $out
+$ids = 'windows', 'admin', 'disk-program', 'disk-data', 'port-3000', 'port-5433', 'port-3343', 'port-3400', 'chrome', 'clock'; $missing = $ids | Where-Object { $out -notmatch ('\] ' + [regex]::Escape($_) + ':') }
+Check 'it checks Windows version, administrator rights, disk space (program and data), the four ports, Chrome and the clock' (-not $missing) ($missing -join ',')
+$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 3000); $l.Start()
+$o2 = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pf -Port $Port -PgPort 5433 -InstallDir $Root -DataDir $Data | Out-String); $c2 = $LASTEXITCODE
+Check 'a busy web port (3000) is a BLOCKING problem (exit 3, [FAIL] port-3000)' ($c2 -eq 3 -and $o2 -match '\[FAIL\] port-3000') $o2
+$code = Run-Exe (Join-Path $A 'POMS-Setup.exe') @('/S', '/MODE=server', '/DATADIR=C:\POMS-Data', '/ADMINUSER=ciadmin', "/ADMINPASS=$AdminPass", '/D=C:\POMS')
+Check 'the installer REFUSES to install over a busy port (exit code 4)' ($code -eq 4) "exit $code"
+Check 'and nothing was installed: no services, no program files, no data folder' ((-not (Get-Service POMS-* -ErrorAction SilentlyContinue)) -and (-not (Test-Path "$Root\app")) -and (-not (Test-Path $Data)))
+$l.Stop()
+$l2 = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 3400); $l2.Start()
+$o3 = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pf -Port $Port -PgPort 5433 -InstallDir $Root -DataDir $Data | Out-String); $c3 = $LASTEXITCODE; $l2.Stop()
+Check 'a busy internal remote-manager port (3400) only WARNS (exit 0): the office can still be installed' ($c3 -eq 0 -and $o3 -match '\[WARN\] port-3400') $o3
+$o4 = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pf -Port $Port -PgPort 5433 -InstallDir $Root -DataDir $Data -MinProgramGB 99999 | Out-String); $c4 = $LASTEXITCODE
+Check 'too little free disk space is a BLOCKING problem (exit 3, [FAIL] disk-program)' ($c4 -eq 3 -and $o4 -match '\[FAIL\] disk-program') $o4
+
 # ------------------------------------------------------------------------------------------------ 1. clean install (Server)
 Stage '1. Server install (silent)'
 Check 'runner starts clean (no POMS services)' (-not (Get-Service POMS-* -ErrorAction SilentlyContinue))
-$code = Run-Exe (Join-Path $A 'POMS-Server-Setup.exe') @('/S', '/MODE=server', '/DATADIR=C:\POMS-Data', '/OFFICE="مكتب الاختبار"', '/ADMINUSER=ciadmin', "/ADMINPASS=$AdminPass", '/ADMINNAME="مدير الاختبار"', '/D=C:\POMS')
+$code = Run-Exe (Join-Path $A 'POMS-Setup.exe') @('/S', '/MODE=server', '/DATADIR=C:\POMS-Data', '/OFFICE="مكتب الاختبار"', '/ADMINUSER=ciadmin', "/ADMINPASS=$AdminPass", '/ADMINNAME="مدير الاختبار"', '/D=C:\POMS')
 Check 'installer exit code 0' ($code -eq 0) "exit $code"
 $h = Wait-Health; Check 'POMS answers the health check after installation' ($null -ne $h) 'no answer'
 Check "version is $baseVer" ($h.version -eq $baseVer) "$($h.version)"
@@ -58,6 +78,48 @@ Check 'diagnostics: integrity of program files verified (integrity.json)' (($dg.
 Check 'diagnostics: Windows services check = ok' (($dg.items | Where-Object { $_.id -eq 'services' }).status -eq 'ok')
 $cit = Api 'POST' '/api/citizens' @{ fullName = 'مواطن اختبار التثبيت'; age = 41; nationalId = '29001011234571'; phone = '01012345678'; governorate = 'القاهرة'; center = 'x'; detailedAddress = 'عنوان اختبار' } $T; Check 'register a citizen (dummy data)' ($cit.Status -eq 200) $cit.Error
 Set-Content -Path "$Data\office\ci-marker.txt" -Value 'archive-marker-ملف' -Encoding UTF8; $bk = Api 'POST' '/api/backups' @{ notes = 'ci' } $T
+
+# ------------------------------------------------------------------------------------------------ 2b. RC additions
+Stage '2b. Backup and restore on Windows, safe defaults, launcher, white-screen guard'
+$BKID = $bk.Data.backup.id
+Check 'a database backup is created on Windows' ($bk.Status -eq 200 -and $BKID) $bk.Error
+$vr = Api 'POST' "/api/backups/$BKID/verify" @{} $T
+Check 'the backup verifies (checksum + decryption), format v2' ($vr.Status -eq 200 -and $vr.Data.verified -eq $true -and $vr.Data.formatVersion -eq 2) ($vr.Data | ConvertTo-Json -Compress -Depth 3)
+$late = Api 'POST' '/api/citizens' @{ fullName = 'مواطن بعد النسخة الاحتياطية'; age = 33; nationalId = '29001011234588'; phone = '01012345679'; governorate = 'القاهرة'; center = 'x'; detailedAddress = 'عنوان اختبار' } $T
+Check 'a citizen registered AFTER the backup exists (the restore must undo it)' ($late.Status -eq 200) $late.Error
+$dry = Api 'POST' "/api/backups/$BKID/restore" @{ dryRun = $true } $T
+Check 'restore dry run returns the plan without changing anything' ($dry.Status -eq 200 -and $dry.Data.plan.planToken) ($dry.Data | ConvertTo-Json -Compress -Depth 3)
+Check 'nothing changed by the dry run (the late citizen is still there)' ((Api 'POST' '/api/c360/search' @{ q = '29001011234588'; pageSize = 5 } $T).Data.total -eq 1)
+$rs = Api 'POST' "/api/backups/$BKID/restore" @{ acceptPlan = $dry.Data.plan.planToken } $T
+Check 'the restore runs, reports its outcome and took a safety backup first' ($rs.Status -eq 200 -and $rs.Data.ok -eq $true -and $rs.Data.verification.preRestoreBackupId) ($rs.Data | ConvertTo-Json -Compress -Depth 3)
+Check 'after the restore: the citizen of the backup is there, the later one is gone' (((Api 'POST' '/api/c360/search' @{ q = '29001011234571'; pageSize = 5 } $T).Data.total -eq 1) -and ((Api 'POST' '/api/c360/search' @{ q = '29001011234588'; pageSize = 5 } $T).Data.total -eq 0))
+Check 'the administrator is still signed in and the service is healthy' ((Api 'GET' '/api/auth/me' $null $T).Status -eq 200 -and $null -ne (Wait-Health $baseVer 60))
+$pre = Api 'POST' "/api/backups/$($rs.Data.verification.preRestoreBackupId)/verify" @{} $T
+Check 'the safety backup (the state before the restore) is a real verified backup, so the restore itself can be undone' ($pre.Status -eq 200 -and $pre.Data.verified -eq $true) ($pre.Data | ConvertTo-Json -Compress -Depth 2)
+Check 'no backup was deleted by any of this (the first backup is still listed)' ((Api 'GET' '/api/backups' $null $T).Data.backups | Where-Object { $_.id -eq $BKID })
+$rst = (Api 'GET' '/api/remote/status' $null $T).Data
+Check 'external (remote) access is OFF by default - nothing opened to the outside automatically' ($rst.settings.enabled -eq $false)
+$rp = Get-NetTCPConnection -LocalPort 3400 -State Listen -ErrorAction SilentlyContinue
+Check 'the internal remote-manager port 3400 listens on loopback ONLY' ($rp -and -not ($rp | Where-Object { $_.LocalAddress -notin '127.0.0.1', '::1' })) (($rp | ForEach-Object { $_.LocalAddress }) -join ',')
+$fwPorts = @(Get-NetFirewallRule -Direction Inbound -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'POMS*' } | Get-NetFirewallPortFilter | ForEach-Object { $_.LocalPort }) -join ','
+Check 'the firewall opens only the web and HTTPS ports (never 3400 or PostgreSQL)' ($fwPorts -notmatch '3400' -and $fwPorts -notmatch '5433') $fwPorts
+Check 'Tailscale is not installed or started by POMS' (-not (Get-Service -Name 'Tailscale*' -ErrorAction SilentlyContinue))
+$csv = "الاسم,الهاتف`nأحمد علي,01000000001`n"; $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($csv))
+$sr = Api 'POST' '/api/spreadsheets/rows' @{ fileName = 'ci.csv'; contentBase64 = $b64 } $T
+Check 'spreadsheet reader works in the installed program (isolated worker, bundled runtime)' ($sr.Status -eq 200 -and @($sr.Data.rows).Count -eq 1 -and $sr.Data.rows[0].'الاسم' -eq 'أحمد علي') ($sr.Data | ConvertTo-Json -Compress -Depth 3)
+$xv = try { (Get-Content "$Root\app\server\node_modules\xlsx\package.json" -Raw | ConvertFrom-Json).version } catch { '' }
+Check 'the installed SheetJS is the fixed release 0.20.3' ($xv -eq '0.20.3') $xv
+$lh = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\open-poms.ps1" -Port $Port -Check | Out-String).Trim()
+Check 'launcher: READY when the service answers' ($lh -match '^READY' -and $LASTEXITCODE -eq 0) $lh
+$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:PUBLIC\Desktop\POMS Enterprise.lnk")
+Check 'the desktop shortcut goes through the launcher (waits for the service) and uses the program icon' ($lnk.Arguments -match 'open-poms\.ps1' -and $lnk.IconLocation -match 'poms\.ico') "$($lnk.TargetPath) $($lnk.Arguments) $($lnk.IconLocation)"
+$page = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/" -UseBasicParsing -TimeoutSec 30; $bg = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/boot-guard.js" -UseBasicParsing -TimeoutSec 30
+Check 'white-screen guard: the page carries the loading fallback and the guard script is served (JavaScript)' ($page.Content -match 'id="boot"' -and $page.Content -match '/boot-guard\.js' -and $bg.StatusCode -eq 200 -and $bg.Headers['Content-Type'] -match 'javascript') "$($bg.Headers['Content-Type'])"
+$chrome0 = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($chrome0) { $dom0 = & $chrome0 --headless=new --disable-gpu --no-sandbox --virtual-time-budget=20000 --dump-dom "http://localhost:$Port/" 2>$null | Out-String; Check 'Google Chrome on the server PC renders the real login screen (not blank, the loading guard is gone)' (($dom0 -match 'دخول إلى المنظومة') -and ($dom0 -notmatch 'id="boot"')) ($dom0.Substring(0, [Math]::Min(300, $dom0.Length))) } else { Write-Host 'INFO Chrome not found on this runner' }
+Stop-Service POMS-App -Force; $lh2 = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\open-poms.ps1" -Port $Port -WaitSeconds 6 -Check | Out-String).Trim(); $lc = $LASTEXITCODE
+Check 'launcher: with the service stopped it says NOT-READY (exit 2) instead of opening a blank browser' ($lh2 -match '^NOT-READY' -and $lc -eq 2) $lh2
+Start-Service POMS-App; Check 'the service starts again and answers' ($null -ne (Wait-Health $baseVer 120))
 
 Stage '3. Local network HTTPS (bundled openssl) and Client installer'
 $net = $null; for ($i = 0; $i -lt 40; $i++) { $net = (Api 'GET' '/api/network/status' $null $T).Data; if ($net.httpsReady) { break }; Start-Sleep -Seconds 3 }
@@ -118,12 +180,14 @@ Remove-Item "$Data\updates\last-result.json" -Force -ErrorAction SilentlyContinu
 $code = Run-Updater (Join-Path $A 'ci\tampered.zip'); Check 'the updater itself refuses a tampered package before touching anything' ($code -ne 0 -and (Svc 'POMS-App') -eq 'Running' -and (Wait-Health $v3 30))
 
 Stage '7. Restart persistence, uninstall keeps data, reinstall over existing data'
+$np = @(Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Root\runtime\node\*" }); Check 'the program process is running (found for the crash test)' ($np.Count -ge 1)
+$np | Stop-Process -Force; Start-Sleep -Seconds 3; Check 'a killed program process is restarted automatically by the service (crash recovery, no logon needed)' ($null -ne (Wait-Health $v3 180))
 Restart-Service POMS-App -Force; Check 'service restart works and the app comes back' ($null -ne (Wait-Health $v3 120))
 Stop-Service POMS-App -Force; Stop-Service POMS-PostgreSQL -Force; Start-Service POMS-PostgreSQL; Start-Service POMS-App; Check 'stop / start of both services works (dependency order)' ($null -ne (Wait-Health $v3 120))
 $code = Run-Exe "$Root\uninstall.exe" @('/S'); Check 'silent uninstall completes' ($code -eq 0) "exit $code"; Start-Sleep -Seconds 8
 Check 'services are removed' (-not (Get-Service POMS-App -ErrorAction SilentlyContinue)); Check 'program files removed' (-not (Test-Path "$Root\app"))
 Check 'OFFICE DATA IS KEPT (database cluster, archive marker, configuration)' ((Test-Path "$Data\pgdata\PG_VERSION") -and (Test-Path "$Data\office\ci-marker.txt") -and (Test-Path "$Root\config\poms.env"))
-$code = Run-Exe (Join-Path $A 'POMS-Server-Setup.exe') @('/S', '/MODE=server', '/DATADIR=C:\POMS-Data', '/D=C:\POMS'); Check 'reinstall over the existing data succeeds' ($code -eq 0) "exit $code"
+$code = Run-Exe (Join-Path $A 'POMS-Setup.exe') @('/S', '/MODE=server', '/DATADIR=C:\POMS-Data', '/D=C:\POMS'); Check 'reinstall over the existing data succeeds' ($code -eq 0) "exit $code"
 Check 'reinstall found the old database (no new cluster)' ($null -ne (Wait-Health $baseVer 150))
 $lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; Check 'the same administrator signs in after reinstalling (data was not replaced)' ($lg.Status -eq 200); $T = $lg.Data.token
 Check 'the citizen registered before the uninstall is still there' ((Api 'POST' '/api/c360/search' @{ q = '29001011234571'; pageSize = 5 } $T).Data.total -eq 1)

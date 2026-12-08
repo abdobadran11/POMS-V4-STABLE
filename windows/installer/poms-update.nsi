@@ -18,7 +18,10 @@ Caption "تحديث POMS Enterprise إلى ${VERSION}"
 OutFile "${OUTFILE}"
 RequestExecutionLevel admin
 BrandingText "POMS Enterprise ${VERSION} · تطوير وتنفيذ: عبده بدران"
-VIProductVersion "4.1.0.0"
+!ifndef NUMVER
+  !define NUMVER "4.1.0.0"   ; the numeric file version; windows/build-release.sh passes -DNUMVER=<x.y.z>.0 from the real version
+!endif
+VIProductVersion "${NUMVER}"
 VIAddVersionKey /LANG=1025 "ProductName" "POMS Enterprise Update"
 VIAddVersionKey /LANG=1025 "FileDescription" "POMS Enterprise signed update"
 VIAddVersionKey /LANG=1025 "FileVersion" "${VERSION}"
@@ -41,7 +44,7 @@ Section "Update"
   ReadRegStr $Root HKLM "${UNINST_KEY}" "InstallLocation"
   ${If} $Root == ""
   ${OrIfNot} ${FileExists} "$Root\runtime\node\node.exe"
-    MessageBox MB_ICONSTOP "لم يُعثر على تثبيت POMS Enterprise (الكمبيوتر الرئيسي) على هذا الجهاز.$\r$\nهذا الملف للتحديث فقط؛ ثبّت أولاً بـ POMS-Server-Setup.exe." /SD IDOK
+    MessageBox MB_ICONSTOP "لم يُعثر على تثبيت POMS Enterprise (الكمبيوتر الرئيسي) على هذا الجهاز.$\r$\nهذا الملف للتحديث فقط؛ ثبّت أولاً بـ POMS-Setup.exe." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}

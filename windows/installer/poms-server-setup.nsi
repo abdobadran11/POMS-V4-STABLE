@@ -1,5 +1,5 @@
 ; POMS Enterprise — Server / Standalone installer (Windows 10/11 x64). Built on Linux by windows/build-release.sh (makensis). Client PCs use POMS-Client-Setup.exe.
-; Silent install: POMS-Server-Setup.exe /S [/MODE=server|standalone] [/DATADIR=D:\POMS-Data] [/PORT=3000] [/PGPORT=5433] [/OFFICE="..."] [/ADMINUSER=x /ADMINPASS=y /ADMINNAME="..."] [/NOLAN]
+; Silent install: POMS-Setup.exe /S [/MODE=server|standalone] [/DATADIR=D:\POMS-Data] [/PORT=3000] [/PGPORT=5433] [/OFFICE="..."] [/ADMINUSER=x /ADMINPASS=y /ADMINNAME="..."] [/NOLAN]
 ; There is NO default administrator password: without /ADMINPASS the first administrator is created in the browser on this computer only (http://localhost).
 Unicode true
 ManifestDPIAware true
@@ -10,7 +10,7 @@ SetCompressorDictSize 64
   !define VERSION "4.1.0"
 !endif
 !ifndef OUTFILE
-  !define OUTFILE "..\output\POMS-Server-Setup.exe"
+  !define OUTFILE "..\output\POMS-Setup.exe"
 !endif
 !define APPNAME "POMS Enterprise — نظام إدارة مكتب النائب محمد كليب"
 !define SHORTNAME "POMS Enterprise"
@@ -22,7 +22,10 @@ OutFile "${OUTFILE}"
 InstallDir "C:\POMS"
 RequestExecutionLevel admin
 BrandingText "POMS Enterprise ${VERSION} · تطوير وتنفيذ: عبده بدران"
-VIProductVersion "4.1.0.0"
+!ifndef NUMVER
+  !define NUMVER "4.1.0.0"   ; the numeric file version; windows/build-release.sh passes -DNUMVER=<x.y.z>.0 from the real version
+!endif
+VIProductVersion "${NUMVER}"
 VIAddVersionKey /LANG=1025 "ProductName" "POMS Enterprise"
 VIAddVersionKey /LANG=1025 "FileDescription" "POMS Enterprise Server Setup"
 VIAddVersionKey /LANG=1025 "FileVersion" "${VERSION}"
@@ -472,23 +475,17 @@ Function WarnNoChrome
     ${EndIf}
   ${EndIf}
 FunctionEnd
+; The shortcuts and "open now" go through scripts\open-poms.ps1: it waits until the service answers (right after Windows starts or after an update the service needs a moment), then opens Google Chrome in
+; application mode. No blank window and no error page; if the service is not up, a clear Arabic message says what to check. Google Chrome missing is reported by the script.
 !macro AppShortcut LINK
   Call FindChrome
-  ${If} $ChromePath != ""
-    CreateShortCut "${LINK}" "$ChromePath" '--app=http://localhost:$AppPort' "$INSTDIR\poms.ico" 0
-  ${Else}
+  ${If} $ChromePath == ""
     Call WarnNoChrome
-    CreateShortCut "${LINK}" "$WINDIR\explorer.exe" '"http://localhost:$AppPort"' "$INSTDIR\poms.ico" 0
   ${EndIf}
+  CreateShortCut "${LINK}" "powershell.exe" '-WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\scripts\open-poms.ps1" -Port $AppPort' "$INSTDIR\poms.ico" 0
 !macroend
 Function OpenPoms
-  Call FindChrome
-  ${If} $ChromePath != ""
-    Exec '"$ChromePath" --app=http://localhost:$AppPort'
-  ${Else}
-    Call WarnNoChrome
-    ExecShell "open" "http://localhost:$AppPort"
-  ${EndIf}
+  Exec 'powershell.exe -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\scripts\open-poms.ps1" -Port $AppPort'
 FunctionEnd
 Function ShowConnectionInfo
   ExecShell "open" "$INSTDIR\connection-info.html"
@@ -497,6 +494,25 @@ FunctionEnd
 ; ------------------------------------------------------------------ 11-13. install, services test
 Section "POMS Enterprise" SecMain
   SetShellVarContext all
+  ; requirements check BEFORE anything is stopped, copied or changed: Windows version, free space, ports. A blocking problem ends the installation with nothing touched.
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\preflight.ps1" "..\scripts\preflight.ps1"
+  StrCpy $1 ""
+  ${If} $HasConfig == "1"
+    StrCpy $1 "-Upgrade"
+  ${EndIf}
+  DetailPrint "فحص المتطلبات (إصدار ويندوز، المساحة، المنافذ)..."
+  nsExec::ExecToStack '${PS} -File "$PLUGINSDIR\preflight.ps1" -Port $AppPort -PgPort $PgPort -InstallDir "$INSTDIR" -DataDir "$DataDir" -ReportFile "$TEMP\poms-preflight.txt" $1'
+  Pop $0
+  Pop $2
+  DetailPrint "$2"
+  ${If} $0 != "0"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP "لا يمكن متابعة التثبيت: المتطلبات غير مستوفاة. لم يتغير شيء على هذا الجهاز.$\r$\n$\r$\n$2$\r$\nتقرير الفحص: $TEMP\poms-preflight.txt"
+    ${EndIf}
+    SetErrorLevel 4
+    Abort
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File "poms.ico"
   ; upgrade: stop the running services before replacing their files

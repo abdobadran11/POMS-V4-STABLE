@@ -5,7 +5,7 @@ Branch `feature/windows-office-trial`. Everything here is for a **trial inside t
 ## Deliverables (built by `windows/build-release.sh`, never committed to Git)
 | File | What |
 |---|---|
-| `POMS-Server-Setup.exe` | Server / Standalone installer: bundled Node, PostgreSQL 18, OpenSSL, WinSW services, Arabic RTL wizard (14 screens), post-install self test |
+| `POMS-Setup.exe` | Server / Standalone installer: bundled Node, PostgreSQL 18, OpenSSL, WinSW services, Arabic RTL wizard (14 screens), post-install self test |
 | `POMS-Client-Setup.exe` | Employee PC: verified Chrome shortcut, pinned server id + office CA fingerprint, offline discovery, settings dialog |
 | `POMS-Update.exe` | Embeds a signed update package + the updater; updates an existing server in place |
 | `POMS-Update-<ver>.zip` | The signed package used by the in-app Update Center (GitHub Private Releases / USB) |

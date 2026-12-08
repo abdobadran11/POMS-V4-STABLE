@@ -33,7 +33,7 @@ jobs:
       - name: Stage artifacts
         run: |
           mkdir -p artifacts/ci
-          cp windows/output/POMS-Server-Setup.exe windows/output/POMS-Client-Setup.exe artifacts/
+          cp windows/output/POMS-Setup.exe windows/output/POMS-Client-Setup.exe artifacts/
           cp windows/output/ci/*.zip windows/output/ci/POMS-Update-ci3.exe artifacts/ci/
           node -p "require('./package.json').version" > artifacts/version.txt
           (cd artifacts && sha256sum *.exe ci/* > SHA256SUMS.txt)

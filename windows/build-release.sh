@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the office-trial release on Linux: POMS-Server-Setup.exe, POMS-Client-Setup.exe, POMS-Update.exe and the signed update package POMS-Update-<version>.zip (+ SHA256 files) in windows/output/.
+# Builds the office-trial release on Linux: POMS-Setup.exe, POMS-Client-Setup.exe, POMS-Update.exe and the signed update package POMS-Update-<version>.zip (+ SHA256 files) in windows/output/.
 #   windows/build-release.sh [--version 4.1.0-trial.1] [--key <private.pem> --key-id <id>] [--extra-trusted <public-keys.json>]
 # The update package is signed with the PRIVATE key (kept outside the repository); without --key an UNSIGNED build is refused unless --no-sign is given (CI test builds).
 # Needs: node, npm, makensis, 7z, zip and the offline packages (windows/fetch-packages.sh). Network is only needed here (npm install of the runtime readers), never on the installed PC.
@@ -37,10 +37,10 @@ rm -f "$ST"/runtime/pgsql/bin/{stackbuilder.exe,testplug.dll,test_cloexec.exe} "
 7z x -y -bd -bso0 -o"$TMP/ossl" "$OSSL_ZIP" "x64/bin/openssl.exe" "x64/bin/libcrypto-3-x64.dll" "x64/bin/libssl-3-x64.dll" "ssl/openssl.cnf" "LICENSE.txt"
 cp "$TMP"/ossl/x64/bin/* "$ST/runtime/openssl/"; cp "$TMP/ossl/ssl/openssl.cnf" "$ST/runtime/openssl/openssl.cnf"; cp "$TMP/ossl/LICENSE.txt" "$ST/runtime/openssl/LICENSE-OpenSSL.txt"
 cp "$VCREDIST" "$ST/runtime/vc_redist.x64.exe"; cp "$WINSW" "$ST/services/poms-app.exe"; cp "$PKG/winsw/LICENSE.txt" "$ST/services/WinSW-LICENSE.txt"
-for s in common install control backup-db restore-db stop-services uninstall post-test; do cp "$ROOT/scripts/$s.ps1" "$ST/scripts/"; done
+for s in common install control backup-db restore-db stop-services uninstall post-test preflight open-poms; do cp "$ROOT/scripts/$s.ps1" "$ST/scripts/"; done
 cp "$BW/scripts/apply-update.mjs" "$ST/scripts/"
 # Windows PowerShell 5.1 reads a script WITHOUT a byte-order mark as ANSI: any script with Arabic text must start with the UTF-8 BOM, or the text is corrupted / the parser fails.
-for f in "$ST"/scripts/*.ps1 "$ROOT"/installer/*.ps1 "$ROOT"/scripts/client-*.ps1; do if LC_ALL=C grep -q -P '[\x80-\xFF]' "$f" && ! [ "$(head -c3 "$f" | od -An -tx1 | tr -d ' \n')" = efbbbf ]; then echo "ERROR: $f has non-ASCII text but no UTF-8 BOM (Windows PowerShell 5.1 would misread it)" >&2; exit 1; fi; done
+for f in "$ST"/scripts/*.ps1 "$ROOT"/installer/*.ps1 "$ROOT"/scripts/client-*.ps1 "$ROOT"/scripts/preflight.ps1 "$ROOT"/scripts/open-poms.ps1; do if LC_ALL=C grep -q -P '[\x80-\xFF]' "$f" && ! [ "$(head -c3 "$f" | od -An -tx1 | tr -d ' \n')" = efbbbf ]; then echo "ERROR: $f has non-ASCII text but no UTF-8 BOM (Windows PowerShell 5.1 would misread it)" >&2; exit 1; fi; done
 cp "$ROOT/docs/دليل_التشغيل_ويندوز.html" "$ST/"
 # integrity manifest (program files only: server bundle, web app, migrations) used by the diagnostics screen
 ( cd "$ST/app" && node -e '
@@ -48,15 +48,15 @@ const fs=require("fs"),path=require("path"),crypto=require("crypto");const files
 const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);const rel=path.relative(".",p).split(path.sep).join("/");if(rel.startsWith("server/node_modules")||rel.startsWith("server/fonts"))continue;if(e.isDirectory())walk(p);else if(e.isFile()&&rel!=="integrity.json")files.push({path:rel,sha256:crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")});}};
 walk(".");fs.writeFileSync("integrity.json",JSON.stringify({version:process.argv[1],files},null,0));' "$VERSION" )
 echo "==> Client installer"
-( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DOUTFILE="$OUT/POMS-Client-Setup.exe" poms-client-setup.nsi ); cp "$OUT/POMS-Client-Setup.exe" "$ST/downloads/"
+( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DOUTFILE="$OUT/POMS-Client-Setup.exe" poms-client-setup.nsi ); cp "$OUT/POMS-Client-Setup.exe" "$ST/downloads/"
 echo "==> Server installer"
-( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DOUTFILE="$OUT/POMS-Server-Setup.exe" poms-server-setup.nsi )
+( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DOUTFILE="$OUT/POMS-Setup.exe" poms-server-setup.nsi )
 echo "==> signed update package"
 UPD="$OUT/POMS-Update-$VERSION.zip"; UST="$TMP/upd"; mkdir -p "$UST"; cp -r "$ST/app" "$ST/scripts" "$UST/"; mkdir -p "$UST/docs"; cp "$ST/دليل_التشغيل_ويندوز.html" "$UST/docs/"
 NOTES="$ROOT/release-notes-ar.txt"; [[ -f "$NOTES" ]] || echo "" > "$TMP/notes.txt"; [[ -f "$NOTES" ]] && cp "$NOTES" "$TMP/notes.txt"
 if [[ -n "$KEY" ]]; then node "$APP/tools/release/make-update.mjs" --stage "$UST" --version "$VERSION" --out "$UPD" --key "$KEY" --key-id "$KEYID" --min-from 4.0.0 --commit "$COMMIT" --notes-file "$TMP/notes.txt" --min-client 4.1.0
 else echo "(no signing key: update package not produced)"; fi
 cp "$BW/scripts/apply-update.mjs" "$ROOT/installer/apply-update.mjs"
-if [[ -f "$UPD" ]]; then ( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DOUTFILE="$OUT/POMS-Update.exe" -DPACKAGE="$UPD" poms-update.nsi ); fi
+if [[ -f "$UPD" ]]; then ( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DOUTFILE="$OUT/POMS-Update.exe" -DPACKAGE="$UPD" poms-update.nsi ); fi
 rm -f "$ROOT/installer/apply-update.mjs"
 ( cd "$OUT" && sha256sum POMS-*.exe POMS-Update-*.zip 2>/dev/null | sed 's#  \./#  #' > SHA256SUMS.txt ); ls -la "$OUT"; cat "$OUT/SHA256SUMS.txt"
