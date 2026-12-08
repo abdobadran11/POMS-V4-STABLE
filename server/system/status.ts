@@ -8,7 +8,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { q } from '../dms/store.ts';
 import { getLanController, lanAddresses, caInfo, certInfo, tlsDirPath } from '../network/lan.ts';
-import { remoteSettings } from './security.ts';
+import { remoteProxy, remoteSettings } from './security.ts';
 import { versionInfo } from './version.ts';
 
 const run = promisify(execFile);
@@ -55,12 +55,17 @@ export async function windowsServices(): Promise<{ supported: boolean; services:
 
 // ----------------------------------------------------------------------------------------------- tailscale
 export const tailscaleExe = () => { const c = IS_WIN ? ['C:\\Program Files\\Tailscale\\tailscale.exe', 'C:\\Program Files (x86)\\Tailscale\\tailscale.exe'] : ['/usr/bin/tailscale', '/usr/local/bin/tailscale']; return process.env.POMS_TAILSCALE_EXE || c.find((f) => fs.existsSync(f)) || 'tailscale'; };
-export async function tailscaleStatus(): Promise<{ installed: boolean; state: string; dnsName: string; ips: string[]; httpsCertsEnabled: boolean; serving: boolean; error?: string }> {
+export async function tailscaleStatus(): Promise<{ installed: boolean; state: string; dnsName: string; ips: string[]; httpsCertsEnabled: boolean; serving: boolean; serveTargetOk: boolean | null; error?: string }> {
   try {
     const { stdout } = await run(tailscaleExe(), ['status', '--json'], { timeout: 6000, windowsHide: true, maxBuffer: 4_000_000 }); const j = JSON.parse(stdout);
-    let serving = false; try { const sv = await run(tailscaleExe(), ['serve', 'status', '--json'], { timeout: 6000, windowsHide: true }); serving = /"Web"|"TCP"/.test(sv.stdout) && sv.stdout.trim() !== '{}'; } catch { /* old CLI */ }
-    return { installed: true, state: String(j.BackendState ?? 'Unknown'), dnsName: String(j.Self?.DNSName ?? '').replace(/\.$/, ''), ips: j.Self?.TailscaleIPs ?? [], httpsCertsEnabled: (j.CertDomains ?? []).length > 0, serving };
-  } catch (e: any) { return { installed: e?.code !== 'ENOENT', state: e?.code === 'ENOENT' ? 'NotInstalled' : 'Error', dnsName: '', ips: [], httpsCertsEnabled: false, serving: false, error: e?.code === 'ENOENT' ? 'tailscale-missing' : redact(String(e?.message ?? e)).slice(0, 160) }; }
+    let serving = false; let serveTargetOk: boolean | null = null;
+    try {
+      const sv = await run(tailscaleExe(), ['serve', 'status', '--json'], { timeout: 6000, windowsHide: true }); serving = /"Web"|"TCP"/.test(sv.stdout) && sv.stdout.trim() !== '{}';
+      // every proxy target must be the dedicated remote-manager port; an older publication still pointing at the main port would bypass the remote rules for devices without an identity header
+      const targets = [...sv.stdout.matchAll(/"Proxy"\s*:\s*"([^"]+)"/g)].map((m) => m[1]); if (serving && targets.length) serveTargetOk = targets.every((t) => t === `http://127.0.0.1:${remoteProxy().port}`);
+    } catch { /* old CLI */ }
+    return { installed: true, state: String(j.BackendState ?? 'Unknown'), dnsName: String(j.Self?.DNSName ?? '').replace(/\.$/, ''), ips: j.Self?.TailscaleIPs ?? [], httpsCertsEnabled: (j.CertDomains ?? []).length > 0, serving, serveTargetOk };
+  } catch (e: any) { return { installed: e?.code !== 'ENOENT', state: e?.code === 'ENOENT' ? 'NotInstalled' : 'Error', dnsName: '', ips: [], httpsCertsEnabled: false, serving: false, serveTargetOk: null, error: e?.code === 'ENOENT' ? 'tailscale-missing' : redact(String(e?.message ?? e)).slice(0, 160) }; }
 }
 
 // ----------------------------------------------------------------------------------------------- control center
@@ -126,7 +131,7 @@ export async function diagnostics(opts: { port: number; userAgent: string; clien
   else { const days = ce.present && (ce as any).notAfter ? Math.round((new Date((ce as any).notAfter).getTime() - Date.now()) / 86400000) : null; items.push(item('https', 'HTTPS والشهادات المحلية', ce.present ? (days !== null && days < 30 ? 'warn' : 'ok') : 'warn', ce.present ? `الشهادة صالحة${days !== null ? ` ${days} يوماً` : ''} · بصمة المرجع ${ci.present ? String((ci as any).sha256 ?? '').slice(0, 17) + '…' : '—'}` : 'لا توجد شهادة بعد', 'جدد الشهادة من الإعدادات ← الشبكة.')); }
   // vpn
   const rs = await remoteSettings(); const ts = await tailscaleStatus();
-  items.push(rs.enabled ? item('vpn', 'اتصال VPN (Tailscale)', ts.installed && ts.state === 'Running' && ts.serving ? 'ok' : 'fail', ts.installed ? `الحالة ${ts.state}${ts.serving ? '' : ' · نشر HTTPS غير مفعّل'}` : 'Tailscale غير مثبت', 'افتح مركز النظام ← الوصول عن بُعد واتبع معالج الإعداد.') : item('vpn', 'اتصال VPN (Tailscale)', 'na', 'الوصول عن بُعد معطّل (الإعداد الافتراضي)'));
+  items.push(rs.enabled ? item('vpn', 'اتصال VPN (Tailscale)', ts.installed && ts.state === 'Running' && ts.serving && ts.serveTargetOk !== false ? 'ok' : 'fail', ts.installed ? `الحالة ${ts.state}${ts.serving ? '' : ' · نشر HTTPS غير مفعّل'}${ts.serveTargetOk === false ? ' · النشر قديم ويشير إلى المنفذ الرئيسي: عطّل الوصول عن بُعد ثم فعّله من جديد' : ''}` : 'Tailscale غير مثبت', 'افتح مركز النظام ← الوصول عن بُعد واتبع معالج الإعداد.') : item('vpn', 'اتصال VPN (Tailscale)', 'na', 'الوصول عن بُعد معطّل (الإعداد الافتراضي)'));
   // windows services
   const sv = await windowsServices(); items.push(sv.supported ? item('services', 'خدمات Windows', sv.services.every((s) => s.state === 'RUNNING') ? 'ok' : 'fail', sv.services.map((s) => `${s.label}: ${s.state}`).join(' · '), 'شغّل الخدمات من services.msc أو أعد التثبيت (البيانات تبقى).') : item('services', 'خدمات Windows', 'na', 'يعمل خارج Windows (بيئة تطوير)'));
   // chrome

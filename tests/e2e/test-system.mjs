@@ -14,9 +14,10 @@ const results = []; const check = (n, c, d = '') => { results.push(!!c); console
 const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
 const REMOTE = { 'Tailscale-User-Login': 'someone@example.com', 'Tailscale-User-Name': 'Someone' };
 const jar = () => ({ cookie: '' });
+const REMOTE_PORT = Number(process.env.POMS_REMOTE_PORT) || 0;   // a "remote" request is sent to the loopback-only port `tailscale serve` forwards to (that port, not the header, makes it remote)
 async function api(method, p, body, o = {}) {
   const h = { 'X-Requested-With': 'XMLHttpRequest', ...(body !== undefined && !o.raw ? { 'Content-Type': 'application/json' } : {}), ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}), ...(o.remote ? REMOTE : {}), ...(o.headers ?? {}), ...(o.jar?.cookie ? { Cookie: o.jar.cookie } : {}) };
-  const r = await fetch(BASE + p, { method, headers: h, body: body === undefined ? undefined : o.raw ? body : JSON.stringify(body) });
+  const r = await fetch((o.remote && REMOTE_PORT ? BASE.replace(/:\d+$/, `:${REMOTE_PORT}`) : BASE) + p, { method, headers: h, body: body === undefined ? undefined : o.raw ? body : JSON.stringify(body) });
   const sc = r.headers.getSetCookie?.() ?? []; if (o.jar) for (const c of sc) { const [kv] = c.split(';'); const [k, v] = kv.split('='); const cur = Object.fromEntries(o.jar.cookie.split('; ').filter(Boolean).map((x) => x.split('='))); cur[k] = v; o.jar.cookie = Object.entries(cur).map(([a, b]) => `${a}=${b}`).join('; '); }
   const txt = await r.text(); let data = null; try { data = JSON.parse(txt); } catch { data = txt; } return { status: r.status, data, headers: r.headers, setCookie: sc, text: txt };
 }

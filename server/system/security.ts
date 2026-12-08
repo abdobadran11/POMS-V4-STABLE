@@ -30,17 +30,31 @@ export const remoteSettings = () => getSetting<RemoteSettings>('remote_access', 
 export const devicePolicy = () => getSetting<DevicePolicy>('device_policy', { requireApprovalLocal: false, alertNewDevice: true });
 
 // ----------------------------------------------------------------------------------------------- origin
-/** "remote" only when the request came through our own `tailscale serve` proxy (loopback socket + the header it adds). The LAN listeners have non-loopback sockets, so a LAN client cannot forge it. */
+// `tailscale serve` forwards to a DEDICATED loopback-only port (the "remote proxy port"). A request is REMOTE because of the port it arrived on, never because of a header a client can leave out:
+// Tailscale does not add identity headers for tagged devices, so header-only classification let such a request pass as "local" and skip the second factor and device approval.
+let proxyPort = 0; let proxyReady = false;
+export const setRemoteProxy = (port: number, ready: boolean) => { proxyPort = port; proxyReady = ready; };
+export const remoteProxy = () => ({ port: proxyPort, ready: proxyReady });
+const TS_IDENTITY = /^[^\s@<>"'\\]{1,100}@[^\s@<>"'\\]{1,100}$/;
+const idHeader = (req: Request | import('node:http').IncomingMessage) => String((req.headers as any)['tailscale-user-login'] ?? '').trim();
+/** The identity `tailscale serve` vouches for (e.g. alice@example.com), or '' when it is absent or malformed. Only meaningful on the remote proxy port. */
+export const tailscaleLogin = (req: Request | import('node:http').IncomingMessage) => { const v = idHeader(req); return TS_IDENTITY.test(v) ? v : ''; };
+/** "remote" = arrived on the loopback remote-proxy port. Safety net for a publication made before the dedicated port existed (still pointing at the main port): loopback + identity header also counts as remote (stricter, never looser).
+ *  Everything else — LAN listeners, the main port without the header — is "local". */
 export function originOf(req: Request | import('node:http').IncomingMessage): Via {
-  const sock = String((req.socket as any)?.remoteAddress ?? ''); const login = String((req.headers as any)['tailscale-user-login'] ?? '').trim();
-  return LOOP.has(sock) && login ? 'remote' : 'local';
+  const sock = req.socket as import('node:net').Socket | undefined; if (!LOOP.has(String(sock?.remoteAddress ?? ''))) return 'local';
+  if (proxyPort > 0 && sock?.localPort === proxyPort) return 'remote';
+  return idHeader(req) ? 'remote' : 'local';
 }
-export const tailscaleLogin = (req: Request) => String(req.headers['tailscale-user-login'] ?? '').trim().slice(0, 120);
+/** Deny by default: a remote request without a trustworthy identity (tagged device, header missing or forged-looking) never gets further. */
+export const remoteIdentityMissing = (req: Request | import('node:http').IncomingMessage) => originOf(req) === 'remote' && !tailscaleLogin(req);
+const NO_IDENTITY = { error: 'تعذّر التحقق من هوية الجهاز البعيد (جهاز غير مصرّح به في شبكة Tailscale أو بلا هوية موثوقة). تم رفض الدخول.', code: 'remote_identity_missing' };
 
-/** Blocks everything that arrives through the remote proxy while remote access is switched off (default). Public health/identity stay answerable for the setup check. */
+/** Blocks everything that arrives through the remote proxy while remote access is switched off (default), and anything without a trusted identity. */
 export function remoteGuard() {
   return async (req: Request, res: Response, next: NextFunction) => {
     if (originOf(req) !== 'remote') return next();
+    if (remoteIdentityMissing(req)) { res.status(403).json(NO_IDENTITY); return; }
     const s = await remoteSettings();
     if (!s.enabled) { res.status(403).json({ error: 'الوصول من خارج المكتب غير مفعّل. يفعّله مدير النظام من مركز النظام.', code: 'remote_disabled' }); return; }
     next();
@@ -112,6 +126,7 @@ export async function loginGate(req: Request, res: Response, emp: { id: string; 
   if (device.revoked_at) return deny(403, 'device_revoked', 'تم إلغاء اعتماد هذا الجهاز. تواصل مع مدير النظام.');
   let totpOk = false;
   if (via === 'remote') {
+    if (remoteIdentityMissing(req)) return deny(403, NO_IDENTITY.code, NO_IDENTITY.error);
     const key = `${emp.id}|${req.socket.remoteAddress}`; const f = remoteFails.get(key); if (f && f.until > Date.now() && f.n >= 5) return deny(429, 'remote_rate_limited', 'محاولات كثيرة. حاول بعد 15 دقيقة.');
     if (!rs.enabled) return deny(403, 'remote_disabled', 'الوصول من خارج المكتب غير مفعّل.');
     if (!hasPermission(emp as any, 'remote.access')) return deny(403, 'remote_not_allowed', 'حسابك غير مصرح له بالدخول من خارج المكتب.');
@@ -145,6 +160,7 @@ export async function enforceSession(req: Request, sessionId: string, emp: { per
   if (s === undefined) { s = (await q<{ via: Via; device_id: string }>('SELECT via, device_id FROM sessions WHERE id = $1', [sessionId]))[0] ?? null; sessCache.set(sessionId, { at: Date.now(), v: s }); }
   if (!s) return { ok: true }; const now = originOf(req);
   if (s.via !== now) return { ok: false, status: 401, error: 'هذه الجلسة لا تصلح لهذا النوع من الاتصال. سجّل الدخول مجدداً.' };
+  if (now === 'remote' && remoteIdentityMissing(req)) return { ok: false, status: 403, error: NO_IDENTITY.error };
   if (s.via === 'remote') {
     const rs = await remoteSettings(); if (!rs.enabled || !hasPermission(emp as any, 'remote.access')) return { ok: false, status: 401, error: 'انتهى تصريح الوصول من خارج المكتب.' };
   }

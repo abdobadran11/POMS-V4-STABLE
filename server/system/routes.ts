@@ -12,7 +12,7 @@ import { appendAuditPg } from '../pgStore.ts';
 import { q } from '../dms/store.ts';
 import { caInfo, tlsDirPath } from '../network/lan.ts';
 import { controlCenter, diagnostics, installErrorCapture, supportReport, tailscaleExe, tailscaleStatus } from './status.ts';
-import { devicePolicy, getSetting, hasTotp, pruneIdempotency, remoteSettings, revokeSessions, setSetting, decSecret, encSecret, verifyTotpFor, dropSessionCache } from './security.ts';
+import { devicePolicy, getSetting, hasTotp, pruneIdempotency, remoteProxy, remoteSettings, revokeSessions, setSetting, decSecret, encSecret, verifyTotpFor, dropSessionCache } from './security.ts';
 import { newTotpSecret, otpauthUri, totpVerify } from './totp.ts';
 import { applyStaged, checkForUpdate, clearStaged, downloadUpdate, getSchedule, getStaged, hasToken, importUpdateResult, inWindow, lastCheckResult, listReleases, setSchedule, setToken, stagePackage, startUpdateScheduler, updateLog, updateSettings, updatesDir } from './update.ts';
 import { versionInfo } from './version.ts';
@@ -75,7 +75,7 @@ export function registerSystemRoutes(app: Express, ctx: ChatContext, o: { port: 
   const serveApply = async (enable: boolean) => {
     const ts = await tailscaleStatus(); if (!ts.installed) return { ok: false, note: 'Tailscale غير مثبت على السيرفر.' };
     try {
-      if (enable) { if (ts.state !== 'Running') return { ok: false, note: `Tailscale غير متصل (الحالة: ${ts.state}). سجّل الدخول في تطبيق Tailscale ثم أعد المحاولة.` }; await run(tailscaleExe(), ['serve', '--bg', '--https=443', `http://127.0.0.1:${o.port}`], { timeout: 25000, windowsHide: true }); return { ok: true, note: 'تم نشر النظام داخل شبكتك الخاصة فقط (ليس على الإنترنت العام).' }; }
+      if (enable) { const rp = remoteProxy(); if (!rp.ready) return { ok: false, note: `منفذ الإدارة عن بُعد (127.0.0.1:${rp.port || '؟'}) غير جاهز على هذا الخادم، فلا يمكن تفعيل الوصول عن بُعد. أعد تشغيل الخادم أو حرّر المنفذ.` }; if (ts.state !== 'Running') return { ok: false, note: `Tailscale غير متصل (الحالة: ${ts.state}). سجّل الدخول في تطبيق Tailscale ثم أعد المحاولة.` }; await run(tailscaleExe(), ['serve', '--bg', '--https=443', `http://127.0.0.1:${rp.port}`], { timeout: 25000, windowsHide: true }); return { ok: true, note: 'تم نشر النظام داخل شبكتك الخاصة فقط (ليس على الإنترنت العام).' }; }
       await run(tailscaleExe(), ['serve', 'reset'], { timeout: 15000, windowsHide: true }); return { ok: true, note: 'أُوقف النشر عبر Tailscale.' };
     } catch (e: any) { return { ok: false, note: `تعذر تنفيذ أمر Tailscale: ${String(e?.stderr || e?.message || e).slice(0, 200)}. تأكد من تفعيل HTTPS Certificates في لوحة Tailscale.` }; }
   };
