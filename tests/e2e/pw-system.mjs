@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const { Client } = require('pg');
+const VERSION_RE = new RegExp(JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));   // the screen shows the REAL version of this build (no hard-coded number)
 const [BASE, OUT, STATE, WORK, PGURL] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
 const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
@@ -83,7 +84,7 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-testid=conn-badge]')?.getAttribute('data-state') === 'online', null, { timeout: 25000 }).catch(() => undefined); check('the badge returns to connected', (await badge.getAttribute('data-state')) === 'online');
   await page.keyboard.press('Escape');
   // ---- update center
-  await go('system'); await page.getByTestId('tab-updates').click(); await page.getByTestId('sys-updates').waitFor(); check('update center shows the current version', /4\.1\.0/.test(await page.getByTestId('upd-current').innerText()));
+  await go('system'); await page.getByTestId('tab-updates').click(); await page.getByTestId('sys-updates').waitFor(); check('update center shows the current version', VERSION_RE.test(await page.getByTestId('upd-current').innerText()));
   await call('DELETE', '/api/update/staged'); await page.reload(); await page.getByTestId('tab-updates').click(); await page.getByTestId('sys-updates').waitFor();
   await page.getByTestId('upd-check').click(); await page.waitForSelector('[data-testid=upd-last-check]:has-text("تعذر")', { timeout: 25000 }); check('checking without GitHub access gives a clear Arabic message (offline-safe)', /تعذر|المستودع|الرمز|أحدث/.test(await page.getByTestId('upd-last-check').innerText()));
   const stage = fs.mkdtempSync(path.join(WORK, 'pwstage-')); fs.mkdirSync(path.join(stage, 'app/server'), { recursive: true }); fs.writeFileSync(path.join(stage, 'app/server/server.js'), '// 9.9.0'); fs.writeFileSync(path.join(stage, 'app/version.json'), '{"version":"9.9.0"}'); fs.writeFileSync(path.join(WORK, 'pw-notes.txt'), 'تحسينات تجريبية للاختبار.');
@@ -97,7 +98,7 @@ try {
   check('"install now" takes the mandatory backup and hands over to the updater', fs.existsSync(path.join(WORK, 'updater-called.txt')) && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8').includes('POMS-Update-9.9.0.zip') && fs.readFileSync(path.join(WORK, 'updater-called.txt'), 'utf8') !== callsBefore);
   // ---- Settings hosts the same update panel; approved releases can be listed and one chosen
   await go('settings'); await page.getByTestId('settings-updates').waitFor({ timeout: 25000 }); const sp = page.getByTestId('settings-updates'); await sp.getByTestId('upd-current').waitFor({ timeout: 15000 });
-  check('Settings shows the update card with the same panel (current version + check button)', /4\.1\.0/.test(await sp.getByTestId('upd-current').innerText()) && await sp.getByTestId('upd-check').isVisible());
+  check('Settings shows the update card with the same panel (current version + check button)', VERSION_RE.test(await sp.getByTestId('upd-current').innerText()) && await sp.getByTestId('upd-check').isVisible());
   await sp.getByTestId('upd-list').click(); await page.waitForSelector('[data-testid=settings-updates] [role=alert]', { timeout: 25000 });
   check('listing releases without GitHub access shows a clear Arabic message (no crash, nothing listed)', /تعذر|الرمز|المستودع/.test(await sp.locator('[role=alert]').first().innerText()) && (await sp.getByTestId('upd-release').count()) === 0);
   let sentTag = ''; await page.route('**/api/update/releases', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ current: '4.1.0-trial.1', releases: [{ tag: 'v9.6.0', version: '9.6.0', prerelease: true, publishedAt: '2026-12-02T00:00:00Z', sizeBytes: 5242880, hasSha: true }, { tag: 'v9.5.0', version: '9.5.0', prerelease: false, publishedAt: '2026-12-01T00:00:00Z', sizeBytes: 5000000, hasSha: false }] }) }));

@@ -12,6 +12,9 @@ const results: boolean[] = []; const check = (n: string, c: unknown, d: unknown 
 check('4.1.0-trial.2 > 4.1.0-trial.1', cmpVersion('4.1.0-trial.2', '4.1.0-trial.1') === 1);
 check('trial.10 > trial.9 (numeric, not text)', cmpVersion('4.1.0-trial.10', '4.1.0-trial.9') === 1);
 check('4.1.0 final > 4.1.0-trial.9', cmpVersion('4.1.0', '4.1.0-trial.9') === 1);
+check('release candidate: 4.2.0-rc.1 is newer than 4.1.0-trial.2 (the update offered to the trial installations)', cmpVersion('4.2.0-rc.1', '4.1.0-trial.2') === 1);
+check('rc.2 > rc.1 (numeric) and the final 4.2.0 > 4.2.0-rc.2', cmpVersion('4.2.0-rc.2', '4.2.0-rc.1') === 1 && cmpVersion('4.2.0', '4.2.0-rc.2') === 1);
+check('a trial of the older line is never newer than a candidate of the newer one (4.1.0-trial.9 < 4.2.0-rc.1)', cmpVersion('4.1.0-trial.9', '4.2.0-rc.1') === -1);
 check('4.1.0-trial.1 > 4.0.9', cmpVersion('4.1.0-trial.1', '4.0.9') === 1);
 check('equal versions compare 0, v-prefix ignored', cmpVersion('v4.1.0', '4.1.0') === 0);
 check('4.0.9 < 4.1.0-trial.1', cmpVersion('4.0.9', '4.1.0-trial.1') === -1);

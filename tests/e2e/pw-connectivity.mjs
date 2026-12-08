@@ -18,7 +18,9 @@ try {
   await page.getByTestId('net-health').waitFor({ timeout: 15000 });
   check('health strip: server running and database connected', /الخادم يعمل/.test(await page.innerText('[data-testid=net-health-server]')) && /قاعدة البيانات متصلة/.test(await page.innerText('[data-testid=net-health-db]')) && (await page.getByTestId('net-health-db').getAttribute('data-ok')) === 'true');
   check('no error card while everything works', (await page.getByTestId('net-error').count()) === 0);
-  check('header badge: connected, no failure reason', (await badge().getAttribute('data-state')) === 'online' && (await badge().getAttribute('data-reason')) === 'none');
+  // the badge turns «online» with the first successful answer; on a slow runner the page can still be settling when the health strip appears: wait for it (and print what it shows if it never does)
+  await page.waitForFunction(() => document.querySelector('[data-testid=conn-badge]')?.getAttribute('data-state') === 'online', null, { timeout: 15000 }).catch(() => undefined);
+  check('header badge: connected, no failure reason', (await badge().getAttribute('data-state')) === 'online' && (await badge().getAttribute('data-reason')) === 'none', [await badge().getAttribute('data-state'), await badge().getAttribute('data-reason')]);
   await page.getByTestId('net-settings').screenshot({ path: path.join(OUT, 'conn-healthy.png') });
 
   console.log('--- server up, database down (health answers 503 "unavailable")');
