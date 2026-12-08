@@ -120,6 +120,7 @@ fi
 
 npx tsx "$E2E/test-post.mts" > "$OUT/post.txt" 2>&1 || rc=1                      # voice text clean-up (numbers, ministries, names untouched)
 bash "$E2E/run-network.sh" "$OUT/network-run" > "$OUT/network-run.log" 2>&1 || rc=1 # LAN mode API + Chrome (own throwaway cluster)
+bash "$E2E/run-connectivity.sh" "$OUT/connectivity-run" > "$OUT/connectivity-run.log" 2>&1 || rc=1 # five employees at once + connection failure messages (own throwaway cluster)
 cp -f "$OUT/network-run/network.txt" "$OUT/network.txt" 2>/dev/null; cp -f "$OUT/network-run/pw-network.txt" "$OUT/pw-network.txt" 2>/dev/null
 
 bash "$E2E/run-c360.sh" "$OUT/c360-run" > "$OUT/c360-run.log" 2>&1 || rc=1 # Citizen 360 / directory / health / correspondence: API + real Chrome (own throwaway cluster, legacy rows migrated)

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { makeQrDataUrl } from '../../utils/qr';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
+import { probeHealth, reasonOf, type Health } from '../../lib/connection';
+import { FAILURE_TEXT } from '../system/ConnectionBadge';
 
 export interface NetIface { interfaceName: string; kind: 'wifi' | 'ethernet' | 'other'; address: string; httpActive: boolean; httpsActive: boolean; httpUrl: string; httpsUrl: string; openUrl: string | null; caUrl: string; setupUrl: string; reachable: boolean; dbExposed: boolean }
 export interface NetStatus { mode: 'isolated' | 'lan' | 'open'; lanEnabled: boolean; httpsEnabled: boolean; httpsReady: boolean; tlsError: string; port: number; httpsPort: number; interfaces: NetIface[]; errors: Record<string, string>; ca: { present: boolean; sha256?: string; notAfter?: string }; cert: { present: boolean; notAfter?: string }; dbExposed: boolean; openHost: boolean }
@@ -13,15 +15,33 @@ const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - ne
 /** Admin screen: LAN mode on/off (default off), HTTPS + certificate, addresses with QR codes (refreshed automatically when the IP changes), connected devices and sessions. */
 export function NetworkSettings() {
   const { showToast } = useToast(); const [s, setS] = useState<NetStatus | null>(null); const [devs, setDevs] = useState<Device[]>([]); const [busy, setBusy] = useState(false); const [qr, setQr] = useState<Record<string, string>>({});
+  const [health, setHealth] = useState<Health | null>(null); const [fail, setFail] = useState<{ title: string; advice: string } | null>(null);
   const load = useCallback(async () => {
-    const st = await apiRequest<NetStatus>('/api/network/status'); setS(st);
+    const h = await probeHealth(); setHealth(h);
+    try { setS(await apiRequest<NetStatus>('/api/network/status')); setFail(null); } catch (e) {
+      const why = reasonOf(h); const known = why === 'none' ? null : FAILURE_TEXT[why];
+      setFail(known ? { title: known.label, advice: known.advice } : { title: 'تعذّر تحميل حالة الشبكة', advice: `الخادم وقاعدة البيانات يردّان لكن هذه الشاشة لم تُحمَّل${e instanceof Error && e.message ? ` (${e.message})` : ''}. أعد المحاولة، وإن تكرر فأبلغ مسؤول النظام.` });
+      return;
+    }
     try { setDevs((await apiRequest<{ devices: Device[] }>('/api/network/devices')).devices); } catch { setDevs([]); }
   }, []);
   // QR codes follow the live addresses: regenerated whenever the set of URLs changes (new IP, HTTPS on/off)
   const urlKey = (s?.interfaces ?? []).flatMap((i) => [i.openUrl, i.httpsActive ? i.setupUrl : null]).filter(Boolean).join('|');
   useEffect(() => { let on = true; const urls = urlKey ? urlKey.split('|') : []; void Promise.all(urls.map(async (u) => [u, await makeQrDataUrl(u, QR_OPTS)] as const)).then((r) => { if (on) setQr(Object.fromEntries(r)); }); return () => { on = false; }; }, [urlKey]);
   useEffect(() => { void load().catch(() => undefined); const t = setInterval(() => void load().catch(() => undefined), 8000); return () => clearInterval(t); }, [load]);
-  if (!s) return null;
+  const failBox = fail && (
+    <div className="rounded-ui-sm bg-ui-danger-soft text-ui-danger p-3 flex items-start justify-between gap-3 text-xs" role="alert" data-testid="net-error">
+      <div><b data-testid="net-error-title">{fail.title}</b><div className="mt-1">{fail.advice}</div></div>
+      <button type="button" className="border rounded-ui-sm px-3 py-1.5 shrink-0" onClick={() => void load().catch(() => undefined)}>إعادة المحاولة</button>
+    </div>);
+  const chip = (ok: boolean, text: string, testid: string) => <span data-testid={testid} data-ok={ok} className={`rounded-ui-sm px-2 py-1 font-bold ${ok ? 'bg-ui-success-soft text-ui-success' : 'bg-ui-danger-soft text-ui-danger'}`}>{ok ? '● ' : '✕ '}{text}</span>;
+  const healthStrip = health && (
+    <div className="flex flex-wrap items-center gap-2 text-xs mb-4" data-testid="net-health" aria-label="حالة اتصال الخادم وقاعدة البيانات">
+      {chip(health.server === 'up', health.server === 'up' ? 'الخادم يعمل' : 'الخادم لا يردّ', 'net-health-server')}
+      {chip(health.database === 'ok', health.server === 'down' ? 'قاعدة البيانات: غير معروفة' : health.database === 'ok' ? 'قاعدة البيانات متصلة' : 'قاعدة البيانات لا تستجيب', 'net-health-db')}
+      {health.server === 'up' && <span className="text-ui-muted" dir="ltr">{health.ms} ms{health.version ? ` · v${health.version}` : ''}</span>}
+    </div>);
+  if (!s) return fail ? <div className="bg-ui-surface border border-ui-border rounded-ui-md p-6 lg:col-span-2 space-y-3" data-testid="net-settings">{healthStrip}{failBox}</div> : null;
   const save = async (patch: Record<string, unknown>) => { setBusy(true); try { setS(await apiRequest<NetStatus>('/api/network/settings', { method: 'PUT', body: JSON.stringify(patch) })); showToast('تم حفظ إعدادات الشبكة', 'success'); void load(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر الحفظ', 'error'); } finally { setBusy(false); } };
   const renew = async () => { setBusy(true); try { await apiRequest('/api/network/regenerate-cert', { method: 'POST', body: JSON.stringify({}) }); showToast('تم تجديد شهادة الخادم', 'success'); void load(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر التجديد', 'error'); } finally { setBusy(false); } };
   const revoke = async (id: string) => { if (!window.confirm('إنهاء هذه الجلسة؟ سيُطلب من المستخدم تسجيل الدخول من جديد.')) return; try { await apiRequest(`/api/sessions/${id}/revoke`, { method: 'POST', body: JSON.stringify({}) }); void load(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر الإنهاء', 'error'); } };
@@ -30,6 +50,7 @@ export function NetworkSettings() {
   return (
     <div className="bg-ui-surface border border-ui-border rounded-ui-md p-6 lg:col-span-2" aria-label="إعدادات الشبكة المحلية" data-testid="net-settings">
       <h2 className="text-base font-bold text-ui-link border-b border-ui-border pb-3 mb-4">الشبكة المحلية (LAN) والاتصال من الهاتف</h2>
+      {healthStrip}{failBox && <div className="mb-4">{failBox}</div>}
       <div className="grid gap-4 md:grid-cols-2 text-xs">
         <div className="space-y-3">
           <div className={`rounded-ui-sm p-3 font-bold ${s.mode === 'isolated' ? 'bg-ui-surface-2 text-ui-text' : 'bg-ui-success-soft text-ui-success'}`} data-testid="net-mode">{modeLabel}</div>

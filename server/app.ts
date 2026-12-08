@@ -502,6 +502,10 @@ const SetupAdminSchema = z.object({
   phone: z.string().trim().max(30).optional(),
 });
 
+// Citizen sequence numbers are MAX+1. Two desks registering at the same moment read the same maximum, and one of them failed on the unique key (shown to the employee as a vague data error).
+// A transaction-scoped advisory lock makes the allocation one-at-a-time; it is released by commit or rollback and blocks nothing else.
+const lockCitizenSequence = (tx: { execute: typeof db.execute }) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('poms.citizens.seq'))`);
+
 const CitizenCreateSchema = z.object({
   fullName: z.string().trim().min(3).max(120),
   age: z.coerce.number().int().min(15).max(115).default(30),
@@ -1434,6 +1438,7 @@ export function createPomsApp() {
         await tx.insert(requestHistory).values({ id: crypto.randomUUID(), requestId: reqId, requestNumber, fromStatus: 'مسودة', toStatus: 'جديد', actionNote: `طلب من البوابة العامة على ملف مسجل — الهوية غير موثقة (${reference})`, actorUid: 'public', actorName: 'بوابة المواطن' });
         return { kind: 'existing' as const, citizenId: existing.id, requestNumber };
       }
+      await lockCitizenSequence(tx);
       const [{ maxSeq }] = await tx.select({ maxSeq: sql<number>`COALESCE(MAX(${citizens.seqNumber}), 0)::int` }).from(citizens);
       const nextSeq = maxSeq + 1; const registrationNumber = `REG-${year}-${String(nextSeq).padStart(5, '0')}`; const citizenId = crypto.randomUUID();
       const gov = clip(b.governorate || 'القاهرة', 60); const center = clip(b.center, 80); const village = clip(b.village, 80); const addr = clip(b.detailedAddress, 300); const wa = clip(b.whatsapp || phone, 20);
@@ -1812,6 +1817,7 @@ export function createPomsApp() {
       }
 
       const created = await db.transaction(async (tx) => {
+        await lockCitizenSequence(tx);
         const [{ maxSeq }] = await tx
           .select({ maxSeq: sql<number>`COALESCE(MAX(${citizens.seqNumber}), 0)::int` })
           .from(citizens);
@@ -1917,6 +1923,7 @@ export function createPomsApp() {
       let skippedCount = 0;
 
       await db.transaction(async (tx) => {
+        await lockCitizenSequence(tx);
         const [{ maxSeq }] = await tx
           .select({ maxSeq: sql<number>`COALESCE(MAX(${citizens.seqNumber}), 0)::int` })
           .from(citizens);
