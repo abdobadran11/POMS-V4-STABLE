@@ -11,6 +11,7 @@ import { contentSecurityPolicy } from './server/securityHeaders.ts';
 import { pool } from './src/db/index.ts';
 import { startAutomatedBackupScheduler } from './server/backupService.ts';
 import { createLanController, httpsPortNum, tlsDirPath } from './server/network/lan.ts';
+import { setRemoteProxy } from './server/system/security.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -38,6 +39,7 @@ async function startServer() {
     shutdownStarted = true;
 
     console.log(`[POMS] Received ${signal}; shutting down gracefully...`);
+    try { remoteServer.close(); remoteServer.closeAllConnections(); } catch { /* the remote-manager port was never opened */ }
 
     const forceCloseTimer = setTimeout(() => {
       console.error('[POMS] Shutdown timeout reached; closing remaining HTTP connections.');
@@ -166,6 +168,12 @@ export class ErrorOverlay extends HTMLElement {}
 
   // Opt-in LAN mode (admin toggle, default OFF): private-address listeners are opened/closed at runtime without a restart. See server/network/lan.ts.
   const lan = createLanController({ app, attach: attachRealtime, port: PORT, bindHost: HOST, httpsPort: httpsPortNum(), tlsDir: tlsDirPath(), dbPort: Number(process.env.SQL_PORT) || 5432 });
+  // Remote-manager proxy port: LOOPBACK ONLY, never reachable from the LAN. `tailscale serve` forwards here, and a request is "remote" because of this port (server/system/security.ts originOf), not because of a header.
+  const REMOTE_PORT = Number(process.env.POMS_REMOTE_PORT) || PORT + 400;
+  const remoteServer = http.createServer(app); attachRealtime(remoteServer);
+  setRemoteProxy(REMOTE_PORT, false);
+  remoteServer.on('error', (err) => { setRemoteProxy(REMOTE_PORT, false); console.warn(`Remote-manager port 127.0.0.1:${REMOTE_PORT} unavailable (${(err as NodeJS.ErrnoException).code ?? err.message}); remote access cannot be enabled until it is free.`); });
+  remoteServer.listen(REMOTE_PORT, '127.0.0.1', () => { setRemoteProxy(REMOTE_PORT, true); });
   httpServer.listen(PORT, HOST, () => {
     lan.start();
     console.log(`POMS V4 Enterprise running on http://localhost:${PORT}`);

@@ -16,7 +16,9 @@ try {
   await page.waitForSelector('[data-testid=net-iface]', { timeout: 15000 }); check('the detected Wi-Fi/Ethernet address is listed (closed while isolated)', /مغلق/.test(await page.innerText('[data-testid=net-iface]')));
   await page.getByTestId('net-lan-toggle').click(); await page.waitForFunction(() => /مفعّل/.test(document.querySelector('[data-testid=net-mode]')?.textContent ?? ''), null, { timeout: 15000 });
   await page.waitForFunction((u) => document.querySelector('[data-testid=net-open-url]')?.textContent === u, `https://${LAN_IP}:3578`, { timeout: 30000 });
-  check('LAN on: the open address is HTTPS on the LAN IP (discovered, not hard-coded)', true); check('a QR code image is shown for the open address', await page.$eval('[data-testid=net-iface] img', (i) => i.naturalWidth > 50 && i.src.startsWith('data:image/png')));
+  check('LAN on: the open address is HTTPS on the LAN IP (discovered, not hard-coded)', true); // the QR is generated asynchronously after the address appears (a slow runner showed the address first): wait for the image itself, then check it exactly as before
+  await page.waitForFunction(() => { const i = document.querySelector('[data-testid=net-iface] img'); return !!i && i.complete && i.naturalWidth > 0; }, null, { timeout: 20000 }).catch(() => undefined);
+  check('a QR code image is shown for the open address', await page.$eval('[data-testid=net-iface] img', (i) => i.naturalWidth > 50 && i.src.startsWith('data:image/png')));
   const fp = (await page.innerText('[data-testid=net-fp]')).trim(); const want = new crypto.X509Certificate(fs.readFileSync(`${TLS}/ca.crt`)).fingerprint256;
   check('the CA fingerprint shown equals the real CA fingerprint', fp === want, [fp, want]); check('phone steps (Android / iPhone) are shown', /أندرويد/.test(await page.innerText('[data-testid=net-steps]')) && /آيفون/.test(await page.innerText('[data-testid=net-steps]')));
   const devs = await page.innerText('[data-testid=net-devices]'); check('the device list shows the signed-in administrator session', /المدير العام/.test(devs), devs);

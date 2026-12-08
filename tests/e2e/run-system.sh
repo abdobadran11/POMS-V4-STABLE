@@ -9,9 +9,10 @@ APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 E2E="$APP/tests/e2e"; OUT="${1:-$(mktemp -d)}"; WORK="$(mktemp -d)"
 export POMS_KEY_DIR="${POMS_KEY_DIR:-$WORK/poms-keys}"   # test servers never write backup keys into the real home folder (~/.local/share/poms/keys)
 PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"; PGPORT=55496; PORT=3238; GHPORT=4599
+export POMS_REMOTE_PORT=$((PORT + 400))   # loopback-only port `tailscale serve` forwards to; the suite sends its simulated remote requests there
 mkdir -p "$OUT"; PIDS=()
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
-kill_ports() { local p pid; for p in $PORT $GHPORT; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid"; done; done; for p in 4601 4602 4603 4604 4605 4606; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == /tmp/* ]] && kill "$pid"; done; done; }
+kill_ports() { local p pid; for p in $PORT $GHPORT $POMS_REMOTE_PORT; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid"; done; done; for p in 4601 4602 4603 4604 4605 4606; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == /tmp/* ]] && kill "$pid"; done; done; }
 cleanup() { kill_ports; for p in "${PIDS[@]}"; do killtree "$p"; done; "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT; kill_ports
 curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/" && { echo "port $PORT in use"; exit 2; }
@@ -32,7 +33,7 @@ cat > "$WORK/fake-tailscale.sh" <<EOF
 echo "\$@" >> "$WORK/ts.log"
 case "\$1 \$2" in
   "status --json") echo '{"BackendState":"Running","Self":{"DNSName":"poms-office.tail1234.ts.net.","TailscaleIPs":["100.101.102.103"]},"CertDomains":["poms-office.tail1234.ts.net"]}';;
-  "serve status") if [ -f "$WORK/serving" ]; then echo '{"Web":{"poms-office.tail1234.ts.net:443":{}}}'; else echo '{}'; fi;;
+  "serve status") if [ -f "$WORK/serving" ]; then if [ -f "$WORK/legacy-serve" ]; then T=$PORT; else T=$POMS_REMOTE_PORT; fi; echo "{\"Web\":{\"poms-office.tail1234.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:\$T\"}}}}}"; else echo '{}'; fi;;
   "serve --bg") touch "$WORK/serving";;
   "serve reset") rm -f "$WORK/serving";;
 esac
@@ -54,5 +55,6 @@ curl -sf -o /dev/null "http://127.0.0.1:$PORT/api/health" || { echo "server did 
 PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
 echo "== api"; POMS_GITHUB_API="http://127.0.0.1:$GHPORT" node "$E2E/test-system.mjs" "http://127.0.0.1:$PORT" "$PGURL" "$WORK/state.json" "$WORK" > "$OUT/system.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/system.txt"
 echo "== chrome"; mkdir -p "$OUT/screenshots"; node "$E2E/pw-system.mjs" "http://127.0.0.1:$PORT" "$OUT/screenshots" "$WORK/state.json" "$WORK" "$PGURL" > "$OUT/pw-system.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/pw-system.txt"
+echo "== remote origin"; node "$E2E/test-remote-origin.mjs" "http://127.0.0.1:$PORT" "$WORK/state.json" "$WORK" > "$OUT/remote-origin.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/remote-origin.txt"
 if [[ -f "$E2E/test-updater.mjs" ]]; then echo "== updater"; node "$E2E/test-updater.mjs" "$PGURL" "$WORK" "$PGBIN" "$APPPW" "$PGPORT" > "$OUT/updater.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/updater.txt"; fi
 echo "results: $OUT"; exit $rc
