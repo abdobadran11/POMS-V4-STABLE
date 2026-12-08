@@ -10,6 +10,7 @@ import { arNorm, csvCell, newId, sectionPerm, STATUSES, STATUS_LABEL, validateMa
 import { startEformsScheduler } from './eforms/scheduler.ts';
 import { loadServiceAccount, probeSheet, syncForm } from './eforms/sync.ts';
 import { KeyError, parseServiceAccountKey, seal, unseal } from './eforms/vault.ts';
+import { describeVaultKey } from './eforms/vaultKeys.ts';
 
 type R = Request & { employee: Emp };
 const str = (v: unknown, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -106,6 +107,7 @@ export function registerEformsRoutes(app: Express, ctx: ChatContext) {
     const checks: Check[] = []; const add = (id: string, label: string, level: Check['level'], detail: string, hint = '') => checks.push({ id, label, ok: level !== 'fail', level, detail, hint });
     try { const probe = 'poms-vault-selftest'; if (unseal(seal(probe)) !== probe) throw new Error('mismatch'); add('vault', 'خزنة المفاتيح (التشفير)', 'ok', 'التشفير وفكّه يعملان.'); }
     catch { add('vault', 'خزنة المفاتيح (التشفير)', 'fail', 'تعذّر تشغيل التشفير.', 'تأكد أن مجلد المكتب قابل للكتابة أو حدّد EFORMS_VAULT_KEY.'); }
+    try { const v = describeVaultKey(); add('vault-key', 'مكان مفتاح الخزنة', v.separatedFromData ? 'ok' : 'warn', v.source === 'env' ? 'المفتاح في إعدادات الخدمة (خارج مجلد المكتب).' : v.separatedFromData ? 'المفتاح في مجلد المفاتيح الخاص بالمستخدم، خارج مجلد المكتب.' : 'المفتاح داخل مجلد المكتب (.system_db) بجوار النسخ الاحتياطية: من ينسخ المجلد يأخذ المفتاح معه.', v.separatedFromData ? '' : 'انسخ المفتاح (ولا تنقله) إلى مجلد المفاتيح بالأمر «npx tsx tools/dev/eforms-vault-key.ts copy-legacy» أو حدّد EFORMS_VAULT_KEY في إعدادات الخدمة؛ لا يُنقل المفتاح تلقائيًا حتى لا تضيع بيانات الاعتماد.'); } catch { /* the vault check above already reports a broken key store */ }
     const [tk, sh] = await Promise.all([reachToken(), reachSheets()]);
     add('token', 'الوصول إلى خادم دخول Google', tk.ok ? 'ok' : 'fail', tk.ok ? `وصل الرد خلال ${tk.ms} مللي ثانية.` : tk.error === 'timeout' ? 'انتهت المهلة.' : 'لا يوجد اتصال.', tk.ok ? '' : 'تحقق من إنترنت السيرفر ومن أن جدار الحماية/الوكيل يسمح بـ oauth2.googleapis.com عبر HTTPS (المنفذ 443).');
     add('sheets', 'الوصول إلى Google Sheets API', sh.ok ? 'ok' : 'fail', sh.ok ? `وصل الرد خلال ${sh.ms} مللي ثانية.` : sh.error === 'timeout' ? 'انتهت المهلة.' : 'لا يوجد اتصال.', sh.ok ? '' : 'اسمح بـ sheets.googleapis.com عبر HTTPS (المنفذ 443).');

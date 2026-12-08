@@ -26,4 +26,5 @@ export SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW
 for _ in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3232/api/health && break; sleep 1; done
 curl -sf -o /dev/null http://127.0.0.1:3232/api/health || { echo "bundled server did not start"; tail -20 "$OUT/bundle-server.log"; exit 1; }
 node "$E2E/test-completion.mjs" http://127.0.0.1:3232 "$WORK/completion" "$WORK/state.json" > "$OUT/bundle-completion.txt" 2>&1; rc=$?
-grep -E "^FAIL|passed" "$OUT/bundle-completion.txt"; echo "bundle size: $(du -sh "$B/server" | cut -f1)"; echo "results: $OUT"; exit $rc
+node "$E2E/test-bundle-xlsx.mjs" http://127.0.0.1:3232 "$WORK/state.json" > "$OUT/bundle-xlsx.txt" 2>&1 || rc=1   # hardening: the isolated spreadsheet worker works inside the single-file bundle
+grep -E "^FAIL|passed" "$OUT/bundle-completion.txt" "$OUT/bundle-xlsx.txt"; echo "bundle size: $(du -sh "$B/server" | cut -f1)"; echo "results: $OUT"; exit $rc
