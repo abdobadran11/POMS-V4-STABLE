@@ -16,6 +16,7 @@ import { registerListRoutes } from './lists.ts';
 import { registerEformsRoutes } from './eforms.ts';
 import { registerC360Routes } from './c360/routes.ts';
 import { registerDirectoryRoutes } from './directory/routes.ts';
+import { registerSpreadsheetRoutes } from './spreadsheets.ts';
 import { registerHealthRoutes } from './directory/health.ts';
 import { registerCorrRoutes } from './directory/corr.ts';
 import { getLanController, tlsDirPath, httpsPortNum } from './network/lan.ts';
@@ -28,7 +29,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../src/db/index.ts';
-import { REQUEST_TYPES } from '../src/types/poms.ts';
+import { REQUEST_STATUSES, REQUEST_TYPES } from '../src/types/poms.ts';
 import {
   accountRecoveryKeys,
   archiveDocs,
@@ -502,9 +503,25 @@ const SetupAdminSchema = z.object({
   phone: z.string().trim().max(30).optional(),
 });
 
-// Citizen sequence numbers are MAX+1. Two desks registering at the same moment read the same maximum, and one of them failed on the unique key (shown to the employee as a vague data error).
-// A transaction-scoped advisory lock makes the allocation one-at-a-time; it is released by commit or rollback and blocks nothing else.
-const lockCitizenSequence = (tx: { execute: typeof db.execute }) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('poms.citizens.seq'))`);
+// Registration numbers must never repeat, even after deletions and restores, and two desks working at the same instant must not draw the same number.
+// Both used to fail: citizens drew MAX(seq)+1 (a second desk drew the same number and failed on the unique key), requests drew count(*)+1 (after ANY deletion the next number clashed with a live one, every time).
+// Now one transaction-scoped advisory lock serialises the draw (released by commit or rollback, blocks nothing else), and the draw looks above the live rows AND the rows waiting in the trash, so a restore can never clash with a number issued meanwhile.
+type Tx = { execute: typeof db.execute };
+const nextCitizenSeq = async (tx: Tx): Promise<number> => {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('poms.citizens.seq'))`);
+  const r = await tx.execute(sql`SELECT GREATEST(
+    COALESCE((SELECT MAX(seq_number) FROM citizens), 0),
+    COALESCE((SELECT MAX(CASE WHEN payload->>'seqNumber' ~ '^[0-9]+$' THEN (payload->>'seqNumber')::int END) FROM trash_items WHERE entity_type = 'citizen'), 0))::int AS n`);
+  return Number((r.rows[0] as { n: number }).n) + 1;
+};
+const nextRequestSeq = async (tx: Tx, year: number): Promise<number> => {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('poms.requests.seq'))`);
+  const like = `REQ-${year}-%`;
+  const r = await tx.execute(sql`SELECT GREATEST(
+    COALESCE((SELECT MAX(CAST(substring(request_number from '[0-9]+$') AS int)) FROM requests WHERE request_number LIKE ${like}), 0),
+    COALESCE((SELECT MAX(CAST(substring(payload->>'requestNumber' from '[0-9]+$') AS int)) FROM trash_items WHERE entity_type = 'request' AND payload->>'requestNumber' LIKE ${like}), 0))::int AS n`);
+  return Number((r.rows[0] as { n: number }).n) + 1;
+};
 
 const CitizenCreateSchema = z.object({
   fullName: z.string().trim().min(3).max(120),
@@ -1422,9 +1439,8 @@ export function createPomsApp() {
         const [{ recent }] = await tx.select({ recent: sql<number>`count(*)::int` }).from(requests).where(sql`${requests.citizenId} = ${existing.id} AND ${requests.createdByUid} = 'public' AND ${requests.createdAt} > now() - interval '24 hours'`);
         if (recent >= 3) return { kind: 'capped' as const, citizenId: existing.id };
       }
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('portal-request-number'))`);
       const year = new Date().getFullYear();
-      const [{ n }] = await tx.select({ n: sql<number>`COALESCE(MAX(CAST(substring(${requests.requestNumber} from '[0-9]+$') AS int)), 0)::int` }).from(requests).where(sql`${requests.requestNumber} LIKE ${`REQ-${year}-%`}`);
+      const n = (await nextRequestSeq(tx, year)) - 1;
       const requestNumber = `REQ-${year}-${String(n + 1).padStart(5, '0')}`;
       const reqId = crypto.randomUUID(); const nowIso = new Date().toISOString();
       if (existing) {
@@ -1438,9 +1454,7 @@ export function createPomsApp() {
         await tx.insert(requestHistory).values({ id: crypto.randomUUID(), requestId: reqId, requestNumber, fromStatus: 'مسودة', toStatus: 'جديد', actionNote: `طلب من البوابة العامة على ملف مسجل — الهوية غير موثقة (${reference})`, actorUid: 'public', actorName: 'بوابة المواطن' });
         return { kind: 'existing' as const, citizenId: existing.id, requestNumber };
       }
-      await lockCitizenSequence(tx);
-      const [{ maxSeq }] = await tx.select({ maxSeq: sql<number>`COALESCE(MAX(${citizens.seqNumber}), 0)::int` }).from(citizens);
-      const nextSeq = maxSeq + 1; const registrationNumber = `REG-${year}-${String(nextSeq).padStart(5, '0')}`; const citizenId = crypto.randomUUID();
+      const nextSeq = await nextCitizenSeq(tx); const registrationNumber = `REG-${year}-${String(nextSeq).padStart(5, '0')}`; const citizenId = crypto.randomUUID();
       const gov = clip(b.governorate || 'القاهرة', 60); const center = clip(b.center, 80); const village = clip(b.village, 80); const addr = clip(b.detailedAddress, 300); const wa = clip(b.whatsapp || phone, 20);
       const newCitizenData: StoredCitizen = {
         id: citizenId, seqNumber: nextSeq, registrationNumber, fullName: clip(fullName, 120), age, nationalId: nid, phone, whatsapp: wa, governorate: gov, center, village, detailedAddress: addr,
@@ -1726,18 +1740,23 @@ export function createPomsApp() {
         res.status(400).json({ error: 'يرجى كتابة عنوان التكليف وتفاصيل العمل المطلوب.' });
         return;
       }
+      if (b.title.trim().length > 200 || b.message.trim().length > 4000) {
+        res.status(400).json({ error: 'عنوان التكليف أو تفاصيله أطول من المسموح (200 و4000 حرف).' });
+        return;
+      }
       const notif = await pushNotificationPg({
         recipientUid: recipient.uid,
         recipientName: recipient.fullName,
         senderUid: req.employee!.uid,
         senderName: req.employee!.fullName,
         senderJobTitle: req.employee!.jobTitle,
-        category: b.category || 'direct_task',
-        priority: b.priority || 'عادي',
+        // a task from a colleague is always a direct task: staff cannot forge the system / administrator alert categories (admin_delete_alert, system…) that the application itself raises
+        category: 'direct_task',
+        priority: String(b.priority || 'عادي').slice(0, 20),
         title: b.title.trim(),
         message: b.message.trim(),
-        targetSection: b.targetSection || 'requests',
-        targetRef: (b.targetRef || '').trim(),
+        targetSection: String(b.targetSection || 'requests').slice(0, 40),
+        targetRef: (b.targetRef || '').trim().slice(0, 120),
       });
       await appendAuditPg({
         actorUid: req.employee!.uid,
@@ -1817,11 +1836,7 @@ export function createPomsApp() {
       }
 
       const created = await db.transaction(async (tx) => {
-        await lockCitizenSequence(tx);
-        const [{ maxSeq }] = await tx
-          .select({ maxSeq: sql<number>`COALESCE(MAX(${citizens.seqNumber}), 0)::int` })
-          .from(citizens);
-        const nextSeq = maxSeq + 1;
+        const nextSeq = await nextCitizenSeq(tx);
         const regNo = `REG-${new Date().getFullYear()}-${String(nextSeq).padStart(5, '0')}`;
         const citizenId = crypto.randomUUID();
         const nowIso = new Date().toISOString();
@@ -1923,11 +1938,7 @@ export function createPomsApp() {
       let skippedCount = 0;
 
       await db.transaction(async (tx) => {
-        await lockCitizenSequence(tx);
-        const [{ maxSeq }] = await tx
-          .select({ maxSeq: sql<number>`COALESCE(MAX(${citizens.seqNumber}), 0)::int` })
-          .from(citizens);
-        let nextSeq = maxSeq + 1;
+        let nextSeq = await nextCitizenSeq(tx);
         const existingNids = new Set(
           (await tx.select({ nationalId: citizens.nationalId }).from(citizens)).map((r) => r.nationalId)
         );
@@ -2270,6 +2281,10 @@ export function createPomsApp() {
     asyncHandler(async (req, res) => {
       const emp = req.employee!;
       const b = req.body as Record<string, unknown>;
+      if (b.requestType !== undefined && b.requestType !== '' && !(REQUEST_TYPES as readonly string[]).includes(String(b.requestType))) {
+        res.status(400).json({ error: `نوع الطلب غير معروف. الأنواع المسموحة: ${REQUEST_TYPES.join('، ')}.` });
+        return;
+      }
       const [citRow] = await db
         .select()
         .from(citizens)
@@ -2321,9 +2336,8 @@ export function createPomsApp() {
         : [undefined];
 
       const created = await db.transaction(async (tx) => {
-        const [{ count }] = await tx.select({ count: sql<number>`count(*)::int` }).from(requests);
-        const seq = String(count + 1).padStart(5, '0');
         const year = new Date().getFullYear();
+        const seq = String(await nextRequestSeq(tx, year)).padStart(5, '0');
         const direction = b.direction === 'صادر' ? 'صادر' : 'وارد';
         const requestNumber = `REQ-${year}-${seq}`;
         const reqId = crypto.randomUUID();
@@ -2800,6 +2814,11 @@ export function createPomsApp() {
         handwrittenAttachments?: unknown;
       };
 
+      if (b.status !== undefined && !(REQUEST_STATUSES as readonly string[]).includes(String(b.status))) {
+        res.status(400).json({ error: `حالة الطلب غير معروفة. الحالات المسموحة: ${REQUEST_STATUSES.join('، ')}.` });
+        return;
+      }
+
       if (b.expectedVersion !== undefined && Number(b.expectedVersion) !== existingRow.version) {
         res.status(409).json({
           error: 'تم تحديث هذا الطلب بواسطة موظف آخر. يرجى تحديث البيانات والمحاولة مجدداً.',
@@ -3115,6 +3134,8 @@ export function createPomsApp() {
       const target = mapRequestRow(targetRow);
       const relatedHist = await db.select().from(requestHistory).where(eq(requestHistory.requestId, target.id));
       const relatedArch = await db.select().from(archiveDocs).where(eq(archiveDocs.requestId, target.id));
+      // the ministry links (dispatch status, per-ministry numbers, replies) are deleted with the request by the database: keep them in the snapshot so a restore brings them back
+      const relatedLinks = await db.select().from(requestMinistries).where(eq(requestMinistries.requestId, target.id));
       const trashId = crypto.randomUUID();
 
       await db.transaction(async (tx) => {
@@ -3124,7 +3145,7 @@ export function createPomsApp() {
           entityId: target.id,
           title: `${target.requestNumber} · ${target.title}`,
           subtitle: `${target.citizenName} · ${target.requestType} · ${target.status}`,
-          payload: target as unknown as Record<string, unknown>,
+          payload: { ...target, ministryLinks: relatedLinks.map((l) => ({ ...l, sentAt: l.sentAt ? l.sentAt.toISOString() : null, createdAt: l.createdAt.toISOString(), updatedAt: l.updatedAt.toISOString() })) } as unknown as Record<string, unknown>,
           relatedHistory: relatedHist.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })),
           relatedArchiveDocs: relatedArch.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
           deletedByUid: emp.uid,
@@ -3878,6 +3899,20 @@ export function createPomsApp() {
         })
         .where(eq(secretariats.id, existing.id))
         .returning();
+      await appendAuditPg({
+        actorUid: req.employee!.uid,
+        actorUsername: req.employee!.username,
+        actorName: req.employee!.fullName,
+        action: existing.isActive && !updated.isActive ? 'تعطيل أمانة / قسم' : 'تعديل أمانة / قسم',
+        module: 'secretariats',
+        targetType: 'secretariat',
+        targetId: updated.id,
+        details: `${updated.code} - ${updated.name}`,
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+        prevValues: { name: existing.name, code: existing.code, isActive: existing.isActive, leaderUid: existing.leaderUid },
+        newValues: { name: updated.name, code: updated.code, isActive: updated.isActive, leaderUid: updated.leaderUid },
+      });
       res.json({
         secretariat: { ...updated, createdAt: updated.createdAt.toISOString(), updatedAt: updated.updatedAt.toISOString() },
       });
@@ -4211,6 +4246,18 @@ export function createPomsApp() {
           updatedByUid: req.employee!.uid,
         })
         .returning();
+      await appendAuditPg({
+        actorUid: req.employee!.uid,
+        actorUsername: req.employee!.username,
+        actorName: req.employee!.fullName,
+        action: 'إنشاء قالب خطاب',
+        module: 'letters',
+        targetType: 'letter_template',
+        targetId: tpl.id,
+        details: tpl.name,
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
       void syncLocalOfficeMirrorFromPg();
       res.json({ template: { ...tpl, createdAt: tpl.createdAt.toISOString(), updatedAt: tpl.updatedAt.toISOString() } });
     })
@@ -4896,7 +4943,7 @@ export function createPomsApp() {
       await db.transaction(async (tx) => {
         if (item.entityType === 'citizen') {
           const cit = item.payload as unknown as StoredCitizen;
-          await tx
+          const restoredCitizen = await tx
             .insert(citizens)
             .values({
               id: cit.id,
@@ -4921,7 +4968,11 @@ export function createPomsApp() {
               hasFrontId: cit.hasFrontId,
               hasBackId: cit.hasBackId,
             })
-            .onConflictDoNothing();
+            .onConflictDoNothing()
+            .returning({ id: citizens.id });
+          if (restoredCitizen.length === 0) {
+            throw new AppError('تعذّر استعادة المواطن لأن رقمه القومي أو رقم تسجيله موجود بالفعل في السجلات الحالية. لم يُحذف شيء من سلة المهملات.', 409);
+          }
 
           for (const d of (item.relatedDocs as StoredCitizenDoc[]) || []) {
             await tx
@@ -4940,7 +4991,7 @@ export function createPomsApp() {
           }
         } else if (item.entityType === 'request') {
           const r = item.payload as unknown as StoredRequest;
-          await tx
+          const restoredRequest = await tx
             .insert(requests)
             .values({
               id: r.id,
@@ -4971,7 +5022,24 @@ export function createPomsApp() {
               handwrittenAttachments: r.handwrittenAttachments || [],
               ministryReplyAttachments: r.ministryReplyAttachments || [],
             })
-            .onConflictDoNothing();
+            .onConflictDoNothing()
+            .returning({ id: requests.id });
+          if (restoredRequest.length === 0) {
+            // nothing was inserted (the id or the number is already taken): do NOT report success and drop the trash item
+            throw new AppError('تعذّر استعادة الطلب لأن رقمه أو معرّفه موجود بالفعل في السجلات الحالية. لم يُحذف شيء من سلة المهملات.', 409);
+          }
+          const savedLinks = (r as unknown as { ministryLinks?: Array<Record<string, unknown>> }).ministryLinks ?? [];
+          if (savedLinks.length > 0) {
+            const liveMinistries = new Set((await tx.select({ id: ministries.id }).from(ministries)).map((m) => m.id));
+            for (const l of savedLinks) {
+              if (!liveMinistries.has(String(l.ministryId))) continue;
+              await tx.insert(requestMinistries).values({
+                id: String(l.id), requestId: r.id, ministryId: String(l.ministryId), ministryName: String(l.ministryName ?? ''), ministryRequestNumber: String(l.ministryRequestNumber),
+                dispatchStatus: String(l.dispatchStatus ?? 'not_sent'), sentAt: l.sentAt ? new Date(String(l.sentAt)) : null, sentByUid: (l.sentByUid as string | null) ?? null, sentByName: (l.sentByName as string | null) ?? null,
+                officialResponse: (l.officialResponse as string | null) ?? null, replyAttachments: (Array.isArray(l.replyAttachments) ? l.replyAttachments : []) as unknown[], actionNote: (l.actionNote as string | null) ?? null, version: Number(l.version ?? 1),
+              }).onConflictDoNothing();
+            }
+          }
 
           for (const h of (item.relatedHistory as StoredRequestHistory[]) || []) {
             await tx
@@ -5289,6 +5357,10 @@ export function createPomsApp() {
       await ensurePgBootstrapDefaults();
       const [existing] = await db.select().from(officeSettings).where(eq(officeSettings.id, 'main')).limit(1);
       const b = req.body as Record<string, unknown>;
+      if (b.backupRetentionDays !== undefined && !(Number.isInteger(Number(b.backupRetentionDays)) && Number(b.backupRetentionDays) >= 1 && Number(b.backupRetentionDays) <= 3650)) {
+        res.status(400).json({ error: 'مدة الاحتفاظ بالنسخ الاحتياطية يجب أن تكون عددًا صحيحًا من 1 إلى 3650 يومًا.' });
+        return;
+      }
       const [updated] = await db
         .update(officeSettings)
         .set({
@@ -5546,6 +5618,7 @@ export function createPomsApp() {
   registerVoiceRoutes(app, chatCtx);
   registerC360Routes(app, chatCtx);
   registerDirectoryRoutes(app, chatCtx);
+  registerSpreadsheetRoutes(app, chatCtx);
   registerHealthRoutes(app, chatCtx);
   registerCorrRoutes(app, chatCtx);
   registerNetworkRoutes(app, chatCtx, { tlsDir: tlsDirPath(), port: PORT, httpsPort: httpsPortNum() });

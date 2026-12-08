@@ -121,6 +121,7 @@ fi
 npx tsx "$E2E/test-post.mts" > "$OUT/post.txt" 2>&1 || rc=1                      # voice text clean-up (numbers, ministries, names untouched)
 bash "$E2E/run-network.sh" "$OUT/network-run" > "$OUT/network-run.log" 2>&1 || rc=1 # LAN mode API + Chrome (own throwaway cluster)
 bash "$E2E/run-connectivity.sh" "$OUT/connectivity-run" > "$OUT/connectivity-run.log" 2>&1 || rc=1 # five employees at once + connection failure messages (own throwaway cluster)
+bash "$E2E/run-functional.sh" "$OUT/functional-run" > "$OUT/functional-run.log" 2>&1 || rc=1 # phase 3: numbering, validation, permissions, audit, dashboard, imports, five-user WebSocket (own throwaway cluster)
 cp -f "$OUT/network-run/network.txt" "$OUT/network.txt" 2>/dev/null; cp -f "$OUT/network-run/pw-network.txt" "$OUT/pw-network.txt" 2>/dev/null
 
 bash "$E2E/run-c360.sh" "$OUT/c360-run" > "$OUT/c360-run.log" 2>&1 || rc=1 # Citizen 360 / directory / health / correspondence: API + real Chrome (own throwaway cluster, legacy rows migrated)
@@ -134,7 +135,7 @@ bash "$E2E/run-backup.sh" "$OUT/backup-run" > "$OUT/backup-run.log" 2>&1 || rc=1
 for f in backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys backup-credentials pw-backup; do cp -f "$OUT/backup-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
 bash "$E2E/run-security.sh" "$OUT/security-run" > "$OUT/security-run.log" 2>&1 || rc=1 # Security hardening: vault key location, hostile spreadsheets, strict CSP + permissions + hostile uploads on a PRODUCTION-mode server, every screen in Chrome under the policy (own throwaway cluster)
-for f in eforms-vault-keys xlsx-safe sec-completion security-api pw-csp pw-csp-archive pw-csp-classic; do cp -f "$OUT/security-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
+for f in eforms-vault-keys xlsx-safe crash-guards sec-completion security-api pw-csp pw-csp-archive pw-csp-classic; do cp -f "$OUT/security-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done

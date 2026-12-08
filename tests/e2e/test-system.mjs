@@ -63,7 +63,10 @@ check('control center: Windows-only data is not faked on Linux', ov.services.ser
 const dg = (await api('GET', '/api/system/diagnostics', undefined, bo)).data; const ids = dg.items.map((i) => i.id);
 check('diagnostics cover db, server, client, compat, ports, https, vpn, services, chrome, disk, perms, integrity, optional', ['db', 'server', 'client', 'compat', 'ports', 'https', 'vpn', 'services', 'chrome', 'disk', 'perms', 'integrity', 'optional'].every((x) => ids.includes(x)), ids);
 check('diagnostics: db ok, server ok, database not exposed, data folder writable', ['db', 'server', 'ports', 'perms'].every((x) => dg.items.find((i) => i.id === x).status === 'ok'), dg.items.filter((i) => i.status === 'fail'));
-check('diagnostics: every item is explained in Arabic', dg.items.every((i) => /[؀-ۿ]/.test(i.title + i.detail)));
+
+const vols = ov.storage?.volumes ?? []; const sepBackup = !!process.env.POMS_FILE_BACKUP_DIR && fs.existsSync('/dev/shm');
+check('the control center reports the free space of the data disk and, when backups live on another disk, of that disk too', vols.some((v) => v.id === 'data' && v.free > 0 && v.total > 0) && (!sepBackup || vols.some((v) => v.id === 'backups' && v.free > 0)) && typeof ov.storage.lowSpace === 'boolean', vols);
+check('diagnostics include the backup-disk item when backups are on another disk, and it is not failing', !sepBackup || ['ok', 'warn'].includes(dg.items.find((i) => i.id === 'backup_disk')?.status), dg.items.find((i) => i.id === 'backup_disk'));check('diagnostics: every item is explained in Arabic', dg.items.every((i) => /[؀-ۿ]/.test(i.title + i.detail)));
 const SECRET_NID = '29001011234599'; await api('POST', '/api/citizens', { fullName: 'مواطن سري للتقرير', age: 35, nationalId: SECRET_NID, phone: '01099999999', governorate: 'القاهرة', center: 'x', detailedAddress: 'عنوان خاص جدا' }, bo);
 const rep = await api('POST', '/api/system/support-report', {}, bo); const repTxt = rep.text;
 check('support report is downloadable JSON with counts and checks', rep.status === 200 && /attachment/.test(rep.headers.get('content-disposition') ?? '') && rep.data.counts?.citizens >= 1 && rep.data.checks?.length >= 10, rep.status);

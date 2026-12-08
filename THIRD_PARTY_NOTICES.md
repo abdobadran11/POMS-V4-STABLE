@@ -43,7 +43,7 @@ MIT 539 · ISC 39 · Apache-2.0 25 · BSD-2-Clause 16 · BSD-3-Clause 11 · Blue
 | vite-plugin-pwa | 2.0.0 | MIT |
 | word-extractor | 1.0.4 | MIT |
 | ws | 8.23.0 | MIT |
-| xlsx | 0.18.5 | Apache-2.0 |
+| xlsx (SheetJS) | 0.20.3 (vendored, see vendor/README.md) | Apache-2.0 |
 | zod | 4.6.7 | MIT |
 
 (حزم `@types/*` للتطوير فقط وغير مدرجة.) حُذفت في المرحلة 8 التبعيات غير المستخدمة (`firebase-admin`، `@google/genai`، `@firebase/eslint-plugin-security-rules`، `pdfkit` و`@types/pdfkit`، `vitest`، `eslint`، `autoprefixer`، `motion`) بعد التحقق من أنها غير مستعملة في التشغيل أو البناء أو الاختبارات (انظر `docs/ui/28-PHASE8-FINAL-REPORT.md`). القائمة تُولَّد آليًا: `node tools/legal/license-inventory.mjs`.

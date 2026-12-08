@@ -1,3 +1,4 @@
+import { readSpreadsheetRows } from '../../lib/spreadsheet';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
@@ -224,10 +225,7 @@ export function MinistriesView({
     const file = e.target.files?.[0];
     if (!file || !canManage) return;
     try {
-      const buf = await file.arrayBuffer();
-      const XLSX = await import('xlsx'); // loaded on first import, not at start-up
-      const wb = XLSX.read(buf);
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]]);
+      const rows = await readSpreadsheetRows(file); // parsed on the server in an isolated worker, not in this page
       const res = await apiRequest<{ added: number }>('/api/ministries/import', {
         method: 'POST',
         body: JSON.stringify({ rows }),

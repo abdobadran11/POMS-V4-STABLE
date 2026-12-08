@@ -5,11 +5,12 @@
 set -euo pipefail
 OUT="$(cd "$(dirname "$1")" 2>/dev/null && pwd)/$(basename "$1")"; WIN="${2:-}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+node "$ROOT/tools/dev/verify-vendor.mjs"   # the vendored tarball must be byte-for-byte the one that was reviewed (no network involved)
 mkdir -p "$OUT"; cd "$OUT"
 node -e '
 const deps = require(process.argv[1] + "/package.json").dependencies;
 const need = ["pdfjs-dist","tesseract.js","@tesseract.js-data/ara","@tesseract.js-data/eng","@napi-rs/canvas","utif","mammoth","mailparser","word-extractor","@kenjiuno/msgreader","xlsx"];
-const pick = {}; for (const n of need) { if (!deps[n]) throw new Error("missing dependency " + n); pick[n] = deps[n]; }
+const pick = {}; for (const n of need) { if (!deps[n]) throw new Error("missing dependency " + n); pick[n] = /^file:/.test(deps[n]) ? "file:" + require("path").resolve(process.argv[1], deps[n].slice(5)) : deps[n]; }   // a vendored tarball (xlsx) is referenced by its absolute path from here
 require("fs").writeFileSync("package.json", JSON.stringify({ name: "poms-runtime", private: true, dependencies: pick }, null, 2));' "$ROOT"
 FLAGS=(--omit=dev --no-audit --no-fund --loglevel=error)
 if [[ "$WIN" == "--win" ]]; then FLAGS+=(--os=win32 --cpu=x64); fi

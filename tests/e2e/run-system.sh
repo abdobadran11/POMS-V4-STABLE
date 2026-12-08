@@ -9,15 +9,17 @@ APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 E2E="$APP/tests/e2e"; OUT="${1:-$(mktemp -d)}"; WORK="$(mktemp -d)"
 export POMS_KEY_DIR="${POMS_KEY_DIR:-$WORK/poms-keys}"   # test servers never write backup keys into the real home folder (~/.local/share/poms/keys)
 PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"; PGPORT=55496; PORT=3238; GHPORT=4599
+export POMS_FILE_BACKUP_DIR="/dev/shm/poms-sys-backup-$$"   # a backup folder on another filesystem, so the backup-disk watch is exercised end to end
 export POMS_REMOTE_PORT=$((PORT + 400))   # loopback-only port `tailscale serve` forwards to; the suite sends its simulated remote requests there
 mkdir -p "$OUT"; PIDS=()
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 kill_ports() { local p pid; for p in $PORT $GHPORT $POMS_REMOTE_PORT; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid"; done; done; for p in 4601 4602 4603 4604 4605 4606; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == /tmp/* ]] && kill "$pid"; done; done; }
-cleanup() { kill_ports; for p in "${PIDS[@]}"; do killtree "$p"; done; "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1; rm -rf "$WORK"; }
+cleanup() { rm -rf "/dev/shm/poms-sys-backup-$$" 2>/dev/null; kill_ports; for p in "${PIDS[@]}"; do killtree "$p"; done; "$PGBIN/pg_ctl" -D "$WORK/pgdata" -m fast stop >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT; kill_ports
 curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/" && { echo "port $PORT in use"; exit 2; }
 rc=0
 echo "== units"; npx tsx "$E2E/test-system-units.mts" > "$OUT/system-units.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/system-units.txt"
+echo "== disk watch"; npx tsx "$E2E/test-disk-watch.mts" > "$OUT/disk-watch.txt" 2>&1 || rc=1; grep -E "^FAIL|passed" "$OUT/disk-watch.txt"
 openssl rand -hex 16 > "$WORK/su"; APPPW="$(openssl rand -hex 12)"
 "$PGBIN/initdb" -D "$WORK/pgdata" -U postgres --pwfile="$WORK/su" -E UTF8 --locale=C -A scram-sha-256 >/dev/null
 "$PGBIN/pg_ctl" -D "$WORK/pgdata" -o "-p $PGPORT -k $WORK -c listen_addresses=127.0.0.1" -l "$WORK/pg.log" -w start >/dev/null
