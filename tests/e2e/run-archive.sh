@@ -60,6 +60,7 @@ if command -v google-chrome >/dev/null; then
   node "$E2E/pw-archive.mjs" http://127.0.0.1:3231 "$OUT/screenshots" "$WORK/completion-state.json" "$WORK/completion" > "$OUT/pw-archive.txt" 2>&1 || rc=1
   node "$E2E/pw-classic.mjs" http://127.0.0.1:3231 "$OUT/screenshots" "$WORK/completion-state.json" > "$OUT/pw-classic.txt" 2>&1 || rc=1
 fi
+for p in 3230 3231; do cp "$WORK/server-$p.log" "$OUT/server-$p.log" 2>/dev/null; done   # kept as a CI artifact when a stage fails
 grep -E "^FAIL|passed" "$OUT/completion.txt" "$OUT/archive.txt"; for f in ui-archive pw-archive pw-classic; do [[ -f "$OUT/$f.txt" ]] && grep -E "^FAIL|passed" "$OUT/$f.txt"; done
 echo "results: $OUT"
 exit $rc

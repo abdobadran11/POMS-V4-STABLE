@@ -12,10 +12,14 @@ const [BASE, WORK, STATE] = process.argv.slice(2);
 const results = [];
 const check = (name, cond, detail = '') => { results.push([name, !!cond]); console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${!cond && detail !== '' ? `  -> ${JSON.stringify(detail).slice(0, 300)}` : ''}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let lastApiEnd = Date.now();
 async function api(method, p, body, token, opts = {}) {
   const headers = { 'X-Requested-With': 'XMLHttpRequest', ...(token ? { Authorization: `Bearer ${token}` } : {}) }; let payload;
   if (Buffer.isBuffer(body)) { headers['Content-Type'] = 'application/octet-stream'; payload = body; } else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
-  const res = await fetch(BASE + p, { method, headers, body: payload });
+  const t0 = Date.now(); let res;
+  try { res = await fetch(BASE + p, { method, headers, body: payload }); }
+  catch (e) { throw new Error(`${method} ${p.split('?')[0]} failed: ${e.cause?.code ?? e.message} after ${Date.now() - t0} ms (client idle for ${t0 - lastApiEnd} ms before it, ${payload ? payload.length : 0} bytes sent)`, { cause: e }); }   // CI diagnosis: which request, how long the connection sat idle
+  lastApiEnd = Date.now();
   if (opts.raw) return { status: res.status, buf: Buffer.from(await res.arrayBuffer()), headers: res.headers };
   const text = await res.text(); let data; try { data = JSON.parse(text); } catch { data = text; } return { status: res.status, data };
 }

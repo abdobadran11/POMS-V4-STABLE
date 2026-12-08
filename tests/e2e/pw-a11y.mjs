@@ -85,6 +85,10 @@ try {
     check('the closed menu trigger no longer points (aria-controls) at a missing element', (await acc.getAttribute('aria-controls')) === null);
     // global search with the keyboard
     await page.keyboard.press('Control+k'); const combo = page.getByRole('combobox', { name: 'بحث شامل' }); check('keyboard: Ctrl+K focuses the global search', await combo.evaluate((e) => e === document.activeElement));
+    // regression (found on a slow CI runner): the focus must not depend on a timer — an already DISPATCHED Ctrl+K event has to leave the focus in the field before any timer can fire
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    const syncFocus = await page.evaluate(() => { document.activeElement?.blur?.(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); const el = document.activeElement; return el?.getAttribute('role') === 'combobox' && el.getAttribute('aria-label') === 'بحث شامل'; });
+    check('keyboard: Ctrl+K puts the focus in the search field immediately, not after a timer (a slow machine cannot miss it)', syncFocus);
     await page.keyboard.press('Escape'); check('keyboard: Esc leaves the global search without a dialog stuck open', (await page.locator('dialog[open]').count()) === 0);
     // archive hub tabs: arrows follow the reading direction on the real screen
     await go(page, 'archive'); const t1 = page.getByRole('tab', { name: 'المستكشف' }); await t1.focus(); await page.keyboard.press('ArrowLeft');

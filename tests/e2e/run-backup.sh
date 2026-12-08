@@ -7,7 +7,7 @@ set -uo pipefail
 export DOTENV_CONFIG_PATH=/dev/null
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; E2E="$APP/tests/e2e"
 OUT="${1:-$(mktemp -d)}"; WORK="$(mktemp -d)"; PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"; PGPORT=55494
-OLD_REF="${POMS_BACKUP_OLD_REF:-9787c20}"      # develop before this fix: its code writes format-v1 backups
+OLD_REF="${POMS_BACKUP_OLD_REF:-9787c20eeb05d19d3396bfaf5c1978401cb0f77a}"      # develop before this fix: its code writes format-v1 backups
 mkdir -p "$OUT"; PIDS=()
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 kill_ports() { local p pid; for p in 3243 3244 3245 3246 3247 3248 3249 3250; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do kill "$pid" 2>/dev/null; done; done; }

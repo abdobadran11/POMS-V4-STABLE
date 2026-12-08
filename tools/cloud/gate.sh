@@ -14,6 +14,8 @@ declare -A TIME=( [static]="~2 min" [security]="~8 min" [backup]="~10 min" [efor
 [[ -z "${POMS_SKIP_VOICE:-}" && ! -d "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" ]] && export POMS_SKIP_VOICE=1
 export DOTENV_CONFIG_PATH=/dev/null   # a .env must never leak into a test server
 rc=0
+# the backup suite restores a backup written by the PREVIOUS release's own code (git archive of a pinned commit): a shallow clone (CI, cloud sessions) lacks it, so fetch exactly that one commit
+ensure_old_ref() { local ref; ref="$(sed -n 's/.*POMS_BACKUP_OLD_REF:-\([0-9a-f]\{40\}\)}.*/\1/p' "$E2E/run-backup.sh" | head -1)"; [[ -z "$ref" ]] && return 0; git cat-file -e "${ref}^{commit}" 2>/dev/null || git fetch --quiet --no-tags --depth=1 origin "$ref" || echo "WARN could not fetch the previous-release commit $ref: the backup v1 / key suites will fail"; }
 guard() { bash "$APP/tools/cloud/guard.sh" >/dev/null || { echo "isolation guard FAILED — refusing to run tests (bash tools/cloud/guard.sh shows why)"; exit 2; }; }
 stage_static() {
   echo "== static"; [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null
@@ -30,9 +32,9 @@ guard
 for s in "$@"; do
   case "$s" in
     static) stage_static || rc=1 ;;
-    all) echo "== all (run-all.sh)"; mkdir -p "$OUT_BASE/all"; POMS_TEST_HTTPS_PORT="${POMS_TEST_HTTPS_PORT:-3445}" bash "$E2E/run-all.sh" "$OUT_BASE/all" || rc=1 ;;
+    all) echo "== all (run-all.sh)"; ensure_old_ref; mkdir -p "$OUT_BASE/all"; POMS_TEST_HTTPS_PORT="${POMS_TEST_HTTPS_PORT:-3445}" bash "$E2E/run-all.sh" "$OUT_BASE/all" || rc=1 ;;
     *) [[ -n "${SCRIPT[$s]:-}" ]] || { echo "unknown stage: $s (bash tools/cloud/gate.sh list)"; exit 2; }
-       echo "== $s (${TIME[$s]})"; mkdir -p "$OUT_BASE/$s"; bash "$E2E/${SCRIPT[$s]}" "$OUT_BASE/$s" 2>&1 | tail -40 | cut -c1-220; [[ ${PIPESTATUS[0]} -eq 0 ]] || rc=1 ;;
+       [[ "$s" == backup ]] && ensure_old_ref; echo "== $s (${TIME[$s]})"; mkdir -p "$OUT_BASE/$s"; bash "$E2E/${SCRIPT[$s]}" "$OUT_BASE/$s" 2>&1 | tail -40 | cut -c1-220; [[ ${PIPESTATUS[0]} -eq 0 ]] || rc=1 ;;
   esac
 done
 [[ $rc -eq 0 ]] && echo "GATE OK ($*)" || echo "GATE FAILED ($*)"; exit $rc
