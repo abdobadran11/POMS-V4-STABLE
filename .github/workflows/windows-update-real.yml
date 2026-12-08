@@ -10,8 +10,8 @@ on:
     branches: ['ci/update-real']
 
 env:
-  EXPECT: 4.1.0-trial.2
-  FROM: 4.1.0-trial.1
+  EXPECT: 4.2.0-rc.1      # the release candidate under test (a DRAFT release: invisible to every installed program, never published by this workflow)
+  FROM: 4.1.0-trial.2      # the previous PUBLISHED release it must update from
 
 jobs:
   stage:
