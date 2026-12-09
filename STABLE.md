@@ -1,6 +1,6 @@
 # STABLE.md — what this archive is, and exactly what was verified
 
-> **Update 2026-12-09 — release candidate 2:** the production-readiness work (backup retention fix, pinned and updated runtimes, key custody tools, new-computer restore test, V5-readiness docs) is on the branch `release/4.2.0-rc.2`; its Draft release `v4.2.0-rc.2` and evidence are in `docs/RC2-REPORT-AR.md`. The sections below describe **rc.1** exactly as archived on `main` and the tag `v4.2.0-rc.1`, which are unchanged; items §5 and §6 are historical (most are closed in rc.2).
+> **Update 2026-12-09 — release candidate 2:** the production-readiness work (backup retention fix, pinned and updated runtimes, key custody tools, new-computer restore test, V5-readiness docs) is on the branch `release/4.2.0-rc.2`; its pre-release `v4.2.0-rc.2` (tag -> build commit fbb43ba) and evidence are in `docs/RC2-REPORT-AR.md`. The sections below describe **rc.1** exactly as archived on `main` and the tag `v4.2.0-rc.1`, which are unchanged; items §5 and §6 are historical (most are closed in rc.2).
 
 
 Created 2026-12-09 from the private development repository `abdobadran11/POMS-Enterprise`. Nothing in the stable line (`main`/`develop` there), the office services, or any production database was touched to make it.
