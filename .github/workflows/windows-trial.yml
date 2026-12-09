@@ -14,6 +14,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,17 +40,29 @@ jobs:
           cp windows/output/ci/*.zip windows/output/ci/POMS-Update-ci3.exe artifacts/ci/
           node -p "require('./package.json').version" > artifacts/version.txt
           (cd artifacts && sha256sum *.exe ci/* > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
-        with: { name: poms-windows-trial, path: artifacts, retention-days: 7 }
+      - name: Hand the installers to the Windows job (temporary draft release)
+        # Not through Actions artifacts: the Free plan has a 500 MB artifact quota for the whole account and the installers alone are ~600 MB.
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          gh release create "ci-${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --draft --title "CI transfer ${{ github.run_id }} (temporary, deleted by the test job)" --notes "Temporary: carries the CI-built installers to the Windows job. Safe to delete." \
+            artifacts/*.exe artifacts/ci/* artifacts/version.txt artifacts/SHA256SUMS.txt
 
   windows-test:
     needs: build
     runs-on: ${{ inputs.os || 'windows-2025' }}
     timeout-minutes: 90
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: poms-windows-trial, path: artifacts }
+      - name: Fetch the installers from the temporary draft release
+        shell: pwsh
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          New-Item -ItemType Directory -Force artifacts/ci | Out-Null
+          $rel = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.tag_name -eq "ci-${{ github.run_id }}" -and $_.draft } | Select-Object -First 1
+          if (-not $rel) { throw 'the CI transfer release was not found' }
+          foreach ($a in $rel.assets) { $dest = if ($a.name -match '^(ci\d|ci-|tampered|untrusted|POMS-Update-ci)') { "artifacts/ci/$($a.name)" } else { "artifacts/$($a.name)" }; gh api -H 'Accept: application/octet-stream' $a.url > $dest }
+          Get-ChildItem -Recurse artifacts | Select-Object FullName, Length | Format-Table -AutoSize
       - name: Verify checksums
         shell: pwsh
         run: |
@@ -70,4 +83,12 @@ jobs:
           Get-Service POMS-* -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-String | Set-Content ci-logs\services.txt
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true   # the account's artifact quota may be exhausted: the PASS/FAIL lines are in the job log anyway
         with: { name: poms-windows-logs, path: ci-logs, if-no-files-found: ignore }
+      - name: Delete the temporary transfer release
+        if: always()
+        shell: pwsh
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          $rel = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.tag_name -eq "ci-${{ github.run_id }}" -and $_.draft } | Select-Object -First 1
+          if ($rel) { gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/releases/$($rel.id)" }

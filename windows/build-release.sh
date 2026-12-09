@@ -10,7 +10,7 @@ VERSION="$(node -p "require('$APP/package.json').version")"; KEY=""; KEYID=""; N
 while [[ $# -gt 0 ]]; do case "$1" in --version) VERSION="$2"; shift 2;; --key) KEY="$2"; shift 2;; --key-id) KEYID="$2"; shift 2;; --no-sign) NOSIGN=1; shift;; --extra-trusted) EXTRA="$2"; shift 2;; *) echo "unknown option $1"; exit 2;; esac; done
 [[ -n "$KEY" || $NOSIGN == 1 ]] || { echo "refusing to build without a signing key (use --key, or --no-sign for CI test builds)"; exit 2; }
 COMMIT="$(git -C "$APP" rev-parse --short=12 HEAD)"; ST="$ROOT/staging"; OUT="$ROOT/output"; BW="$APP/build-win"
-NODE_ZIP="$PKG/node/node-v24.22.3-win-x64.zip"; PG_ZIP="$PKG/postgresql/postgresql-18.4-1-windows-x64-binaries.zip"; OSSL_ZIP="$PKG/openssl/openssl-3.5.4.zip"; VCREDIST="$PKG/vcredist/vc_redist.x64.exe"; WINSW="$PKG/winsw/WinSW-x64.exe"
+NODE_ZIP="$PKG/node/node-v24.24.0-win-x64.zip"; PG_ZIP="$PKG/postgresql/postgresql-18.7-2-windows-x64-binaries.zip"; OSSL_ZIP="$PKG/openssl/openssl-3.5.10.zip"; VCREDIST="$PKG/vcredist/vc_redist.x64.exe"; WINSW="$PKG/winsw/WinSW-x64.exe"
 # The third-party runtimes that go into the installer must be the pinned ones (windows/offline-packages.SHA256); POMS_ALLOW_UNPINNED=1 only for experiments, never for a release.
 if [[ -z "${POMS_ALLOW_UNPINNED:-}" ]]; then ( cd "$PKG" && sha256sum -c --quiet "$ROOT/offline-packages.SHA256" ) || { echo "refusing to build: the runtimes in $PKG do not match windows/offline-packages.SHA256" >&2; exit 1; }; fi
 for f in "$NODE_ZIP" "$PG_ZIP" "$OSSL_ZIP" "$VCREDIST" "$WINSW" "$PKG/winsw/LICENSE.txt"; do [[ -f "$f" ]] || { echo "Missing offline package: $f" >&2; exit 1; }; done

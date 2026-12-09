@@ -41,6 +41,7 @@ jobs:
         shell: pwsh
         run: ./windows/ci/test-update-real.ps1 -Mode stage -Artifacts artifacts -Expect $env:EXPECT -From $env:FROM
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always()
         with: { name: update-stage-results, path: artifacts/update-real-results-stage.txt, if-no-files-found: ignore }
 
@@ -61,6 +62,7 @@ jobs:
         shell: pwsh
         run: ./windows/ci/test-update-real.ps1 -Mode github -Artifacts artifacts -Expect $env:EXPECT -From $env:FROM
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always()
         with: { name: update-github-results, path: artifacts/update-real-results-github.txt, if-no-files-found: ignore }
 
@@ -90,6 +92,7 @@ jobs:
           windows/build-release.sh --key "$RUNNER_TEMP/unused.pem" --key-id unused-lower-build --version 4.1.0-trial.1.5
           mkdir -p artifacts && cp windows/output/POMS-Setup.exe artifacts/POMS-Server-Setup.exe   # same file, the old name the test script expects for a base installer
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with: { name: poms-lower-installer, path: artifacts, retention-days: 3 }
 
   picker:
@@ -106,5 +109,6 @@ jobs:
         shell: pwsh
         run: ./windows/ci/test-update-real.ps1 -Mode picker -Artifacts artifacts -Expect $env:EXPECT -From $env:FROM
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always()
         with: { name: update-picker-results, path: artifacts/update-real-results-picker.txt, if-no-files-found: ignore }

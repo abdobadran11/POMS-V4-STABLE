@@ -27,6 +27,7 @@ stage_static() {
     pwsh -NoProfile -File windows/ci/test-keys-vault.ps1 | tail -1 | grep -q ' 0 failed' && echo "PASS office secrets vault round trip (pwsh unit test)" || { echo "FAIL keys vault unit test"; return 1; }
   else echo "SKIP pwsh not installed: backup policy and keys vault unit tests"; fi
   bash tests/e2e/test-keys-custody.sh | tail -1 | grep -q ' 0 failed' && echo "PASS signing-key custody (throw-away key)" || { echo "FAIL key custody test"; return 1; }
+  npx tsx tools/dev/gen-v5-docs.mts --check >/dev/null 2>&1 && echo "PASS V5-readiness documents match the code (generated)" || { echo "FAIL docs/v5-readiness out of date (npx tsx tools/dev/gen-v5-docs.mts)"; return 1; }
   node tools/dev/check-ui-rtl.mjs >/dev/null && echo "PASS RTL check" || { echo "FAIL RTL check"; return 1; }
   node tests/e2e/test-ui-tokens.mjs >/dev/null && echo "PASS UI tokens" || { echo "FAIL UI tokens"; return 1; }
   local base; base="$(git rev-parse --verify -q origin/develop || git rev-parse --verify -q develop || echo HEAD~1)"
