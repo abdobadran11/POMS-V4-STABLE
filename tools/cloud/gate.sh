@@ -21,6 +21,12 @@ stage_static() {
   echo "== static"; [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null
   npm run lint --silent && echo "PASS type-check" || { echo "FAIL type-check"; return 1; }
   node tools/dev/verify-vendor.mjs >/dev/null && echo "PASS vendored packages are the reviewed bytes (xlsx)" || { echo "FAIL vendored package check (node tools/dev/verify-vendor.mjs shows why)"; return 1; }
+  node tools/release/make-runtime-lock.mjs --check >/dev/null && echo "PASS Windows runtime lock matches package-lock.json (pinned versions)" || { echo "FAIL Windows runtime lock (node tools/release/make-runtime-lock.mjs --check shows why)"; return 1; }
+  if command -v pwsh >/dev/null; then
+    pwsh -NoProfile -File windows/ci/test-backup-policy.ps1 | tail -1 | grep -q ' 0 failed' && echo "PASS backup retention policy never deletes (pwsh unit test)" || { echo "FAIL backup policy unit test"; return 1; }
+    pwsh -NoProfile -File windows/ci/test-keys-vault.ps1 | tail -1 | grep -q ' 0 failed' && echo "PASS office secrets vault round trip (pwsh unit test)" || { echo "FAIL keys vault unit test"; return 1; }
+  else echo "SKIP pwsh not installed: backup policy and keys vault unit tests"; fi
+  bash tests/e2e/test-keys-custody.sh | tail -1 | grep -q ' 0 failed' && echo "PASS signing-key custody (throw-away key)" || { echo "FAIL key custody test"; return 1; }
   node tools/dev/check-ui-rtl.mjs >/dev/null && echo "PASS RTL check" || { echo "FAIL RTL check"; return 1; }
   node tests/e2e/test-ui-tokens.mjs >/dev/null && echo "PASS UI tokens" || { echo "FAIL UI tokens"; return 1; }
   local base; base="$(git rev-parse --verify -q origin/develop || git rev-parse --verify -q develop || echo HEAD~1)"

@@ -121,6 +121,28 @@ Stop-Service POMS-App -Force; $lh2 = (& powershell.exe -NoProfile -ExecutionPoli
 Check 'launcher: with the service stopped it says NOT-READY (exit 2) instead of opening a blank browser' ($lh2 -match '^NOT-READY' -and $lc -eq 2) $lh2
 Start-Service POMS-App; Check 'the service starts again and answers' ($null -ne (Wait-Health $baseVer 120))
 
+Stage '2c. Backup retention (production blocker M1): the daily dump never deletes a backup; real dump + policy on Windows'
+$bkDir = "$Data\db-backups"; New-Item -ItemType Directory -Force -Path $bkDir | Out-Null
+foreach ($i in 1..35) { $f = Join-Path $bkDir ('poms-20250101-{0:000000}.dump' -f $i); [IO.File]::WriteAllText($f, "seed $i"); (Get-Item $f).LastWriteTime = (Get-Date).AddDays(-400 - $i) }
+$nBefore = @(Get-ChildItem $bkDir -Filter '*.dump' -File).Count
+$o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\backup-db.ps1" 2>&1 | Out-String); $c = $LASTEXITCODE; $nAfter = @(Get-ChildItem $bkDir -Filter '*.dump' -File).Count
+Check 'daily backup script (Windows PowerShell 5.1, real pg_dump + readability check) succeeds' ($c -eq 0) "exit $c $o"
+Check 'it added one dump and deleted NOTHING (the old rotation kept only 30 files and would have removed old ones)' ($nAfter -eq $nBefore + 1) "$nBefore -> $nAfter"
+Check 'the backup log records the dump' ((Get-Content "$Root\logs\backup.log" -Raw -ErrorAction SilentlyContinue) -match 'backup ok')
+$o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\backup-policy.ps1" -Show 2>&1 | Out-String); Check 'with no policy file the active policy is keep-all' ($o -match 'mode=keep-all')
+$o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\backup-policy.ps1" -Set -Mode archive-old -KeepRecent 5 -ArchiveAfterDays 30 2>&1 | Out-String); Check 'an administrator can set archive-old (keep 5, archive after 30 days)' ((Test-Path "$Root\config\backup-policy.json") -and $o -match 'mode=archive-old') $o
+$o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\backup-policy.ps1" -Set -Mode delete-all 2>&1 | Out-String); Check 'an unknown mode (delete-all) is refused and not saved' ((Get-Content "$Root\config\backup-policy.json" -Raw) -notmatch 'delete-all')
+$nBefore = @(Get-ChildItem $bkDir -Filter '*.dump' -File -Recurse).Count
+$o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\backup-db.ps1" 2>&1 | Out-String); $c = $LASTEXITCODE; $nAfter = @(Get-ChildItem $bkDir -Filter '*.dump' -File -Recurse).Count
+$nArch = @(Get-ChildItem "$bkDir\archive" -Filter '*.dump' -File -Recurse -ErrorAction SilentlyContinue).Count
+Check 'archive-old: the run succeeds, old dumps were MOVED to db-backups\archive, the total number of dumps only grew by the new one' ($c -eq 0 -and $nArch -ge 30 -and $nAfter -eq $nBefore + 1) "exit $c archived=$nArch $nBefore -> $nAfter $o"
+Check 'archive-old: the newest dumps stay in place' (@(Get-ChildItem $bkDir -Filter 'poms-*.dump' -File).Count -ge 5)
+Remove-Item "$Root\config\backup-policy.json" -Force -ErrorAction SilentlyContinue
+$ut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'test-backup-policy.ps1') 2>&1 | Out-String; $utc = $LASTEXITCODE
+$vt = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'test-keys-vault.ps1') 2>&1 | Out-String; $vtc = $LASTEXITCODE
+Check 'unit test of the secrets vault (14 checks) passes on Windows PowerShell 5.1' ($vtc -eq 0 -and $vt -match '14 passed, 0 failed') ($vt.Substring([Math]::Max(0, $vt.Length - 400)))
+Check 'unit test of the policy (15 checks) passes on Windows PowerShell 5.1' ($utc -eq 0 -and $ut -match '15 passed, 0 failed') ($ut.Substring([Math]::Max(0, $ut.Length - 400)))
+
 Stage '3. Local network HTTPS (bundled openssl) and Client installer'
 $net = $null; for ($i = 0; $i -lt 40; $i++) { $net = (Api 'GET' '/api/network/status' $null $T).Data; if ($net.httpsReady) { break }; Start-Sleep -Seconds 3 }
 Check 'LAN mode: HTTPS certificate issued with the bundled openssl (httpsReady)' ($net.httpsReady -eq $true) ($net | ConvertTo-Json -Compress -Depth 3)
@@ -204,6 +226,50 @@ Check 'client uninstall removes the saved connection' (-not (Test-Path "$env:Pro
 Check 'client uninstall removes the office CA it had trusted' (-not (Get-ChildItem Cert:\LocalMachine\Root | Where-Object { (Sha256Hex $_.RawData) -eq $cj.caSha256 }))
 Check 'client program files are removed' (-not (Test-Path "$env:ProgramFiles\POMS Client\client-launch.ps1"))
 Check 'server was untouched by the client uninstall' ($null -ne (Wait-Health $baseVer 30))
+
+Stage '10. A NEW computer: everything wiped, fresh install, then restore from the saved dump + encrypted backup + saved key'
+$o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\backup-db.ps1" 2>&1 | Out-String); Check 'a final dump is taken (what the owner keeps off the computer)' ($LASTEXITCODE -eq 0) $o
+$media = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }) 'newpc-media'; Remove-Item $media -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path $media | Out-Null
+$dumpSrc = Get-ChildItem "$Data\db-backups" -Filter 'poms-*.dump' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+Copy-Item $dumpSrc.FullName "$media\latest.dump"; Copy-Item "$Data\office\ci-marker.txt" "$media\ci-marker.txt"
+Copy-Item "$Data\office\.system_db\encrypted_backups" "$media\encrypted_backups" -Recurse
+$vp = 'Vault-Passphrase-For-CI-1'
+$vx = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$Root\scripts\keys-vault.ps1'; `$i = [ordered]@{ 'config/poms.env' = '$Root\config\poms.env'; 'config/data-dir.txt' = '$Root\config\data-dir.txt'; 'office/.system_db/.eforms_key' = '$Data\office\.system_db\.eforms_key' }; (Export-KeyVault `$i '$media\keys.poms-keys' '$vp') -join ','" 2>&1 | Out-String).Trim()
+Check 'the office secrets (poms.env with the backup key) are packed into ONE encrypted vault file by the installed keys-vault.ps1' ((Test-Path "$media\keys.poms-keys") -and $vx -match 'config/poms\.env') $vx
+Check 'the vault does not show the key in clear text' ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$media\keys.poms-keys")) -notmatch 'BACKUP_ENCRYPTION_KEY')
+Check 'the media holds a dump, the vault, the archive file and the encrypted backups' ((Test-Path "$media\latest.dump") -and (Test-Path "$media\encrypted_backups") -and @(Get-ChildItem "$media\encrypted_backups" -File).Count -ge 1)
+$code = Run-Exe "$Root\uninstall.exe" @('/S'); Start-Sleep -Seconds 10; Get-Process node, postgres -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 'C:\POMS*' } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3
+Remove-Item $Data, $Root -Recurse -Force -ErrorAction SilentlyContinue
+Check 'the old computer is gone: no services, no program, no data' ((-not (Get-Service POMS-* -ErrorAction SilentlyContinue)) -and (-not (Test-Path $Root)) -and (-not (Test-Path $Data)))
+$NewPass = 'Ci-New-Pc-Pass-456'
+$code = Run-Exe (Join-Path $A 'POMS-Setup.exe') @('/S', '/MODE=server', '/DATADIR=C:\POMS-Data', '/ADMINUSER=newadmin', "/ADMINPASS=$NewPass", '/D=C:\POMS'); Check 'fresh installation on the "new computer" succeeds' ($code -eq 0) "exit $code"
+Check 'the new system is healthy' ($null -ne (Wait-Health $baseVer 180))
+Check 'it is a NEW system: the old administrator cannot sign in, the new one can' (((Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }).Status -ne 200) -and ((Api 'POST' '/api/auth/login' @{ username = 'newadmin'; password = $NewPass }).Status -eq 200))
+$newKey = ((Get-Content "$Root\config\poms.env") | Where-Object { $_ -match '^BACKUP_ENCRYPTION_KEY=' } | Select-Object -First 1) -replace '^BACKUP_ENCRYPTION_KEY=', ''
+$vi = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$Root\scripts\keys-vault.ps1'; (Import-KeyVault '$media\keys.poms-keys' '$media\unpacked' '$vp') -join ','" 2>&1 | Out-String).Trim()
+$vbad = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$Root\scripts\keys-vault.ps1'; try { Import-KeyVault '$media\keys.poms-keys' '$media\unpacked2' 'a wrong passphrase' ; 'OPENED' } catch { 'REFUSED' }" 2>&1 | Out-String).Trim()
+Check 'the vault is opened on the new computer with its passphrase, and refused with a wrong one' ((Test-Path "$media\unpacked\config\poms.env") -and $vbad -eq 'REFUSED') "$vi | $vbad"
+$oldKey = ((Get-Content "$media\unpacked\config\poms.env") | Where-Object { $_ -match '^BACKUP_ENCRYPTION_KEY=' } | Select-Object -First 1) -replace '^BACKUP_ENCRYPTION_KEY=', ''
+Check 'the new installation generated its OWN backup key (different from the lost computer, which the vault still holds)' ($newKey.Length -ge 32 -and $oldKey.Length -ge 32 -and $newKey -ne $oldKey)
+$rr = (('YES' | & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\restore-db.ps1" -DumpFile "$media\latest.dump") 2>&1 | Out-String); $rc = $LASTEXITCODE
+Check 'restore-db.ps1 restores the saved dump into the new system (safety backup first, then pg_restore)' ($rc -eq 0 -and $rr -match 'Restore complete') "exit $rc $($rr.Substring([Math]::Max(0, $rr.Length - 600)))"
+Check 'the restored system comes back healthy' ($null -ne (Wait-Health $baseVer 180))
+$lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; Check 'the administrator of the LOST computer signs in with the same password' ($lg.Status -eq 200 -and $lg.Data.token); $T = $lg.Data.token
+Check 'the citizen registered on the lost computer is back' ((Api 'POST' '/api/c360/search' @{ q = '29001011234571'; pageSize = 5 } $T).Data.total -eq 1)
+Copy-Item "$media\ci-marker.txt" "$Data\office\ci-marker.txt" -Force; Check 'the archive file is copied back into the new data folder' ((Get-Content "$Data\office\ci-marker.txt" -Raw -Encoding UTF8) -match 'archive-marker')
+New-Item -ItemType Directory -Force -Path "$Data\office\.system_db\encrypted_backups" | Out-Null; Copy-Item "$media\encrypted_backups\*" "$Data\office\.system_db\encrypted_backups\" -Force
+$list = (Api 'GET' '/api/backups' $null $T).Data.backups
+Check 'the encrypted backup made on the lost computer is listed (its record came with the dump)' (@($list | Where-Object { $_.id -eq $BKID }).Count -eq 1) (($list | ForEach-Object { $_.id }) -join ',')
+$v1 = Api 'POST' "/api/backups/$BKID/verify" @{} $T
+Check 'WITHOUT the old key the backup is NOT opened and the message names the missing key file' (-not ($v1.Status -eq 200 -and $v1.Data.verified -eq $true) -and ($v1 | ConvertTo-Json -Compress -Depth 4) -match 'backup-[0-9a-f]{8}') ($v1 | ConvertTo-Json -Compress -Depth 4)
+$envLines = Get-Content "$Root\config\poms.env" -Encoding UTF8 | ForEach-Object { if ($_ -match '^BACKUP_ENCRYPTION_KEY=') { "BACKUP_ENCRYPTION_KEY=$oldKey" } else { $_ } }
+[IO.File]::WriteAllLines("$Root\config\poms.env", [string[]]$envLines, (New-Object Text.UTF8Encoding($false)))
+Restart-Service POMS-App -Force; Check 'service restarts with the old backup key in place' ($null -ne (Wait-Health $baseVer 150))
+$T = (Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }).Data.token
+$v2 = Api 'POST' "/api/backups/$BKID/verify" @{} $T; Check 'WITH the saved key the encrypted backup verifies on the new computer' ($v2.Status -eq 200 -and $v2.Data.verified -eq $true) ($v2 | ConvertTo-Json -Compress -Depth 4)
+$d2 = Api 'POST' "/api/backups/$BKID/restore" @{ dryRun = $true } $T; Check 'and its restore plan can be produced (dry run)' ($d2.Status -eq 200 -and $d2.Data.plan.planToken) ($d2 | ConvertTo-Json -Compress -Depth 3)
+$r2 = Api 'POST' "/api/backups/$BKID/restore" @{ acceptPlan = $d2.Data.plan.planToken } $T; Check 'and the full restore from the encrypted backup completes on the new computer' ($r2.Status -eq 200 -and $r2.Data.ok -eq $true) ($r2 | ConvertTo-Json -Compress -Depth 3)
+Check 'the system is healthy after the encrypted restore' ($null -ne (Wait-Health $baseVer 120))
 
 "`n==== RESULT: $($script:passes) passed, $($script:fails) failed ====" | Tee-Object -Variable summary | Write-Host
 $script:rep += $summary; $script:rep | Set-Content (Join-Path $A 'windows-test-results.txt') -Encoding UTF8

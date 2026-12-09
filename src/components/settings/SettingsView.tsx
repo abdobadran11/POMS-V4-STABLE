@@ -643,7 +643,7 @@ export function SettingsView({
               </Field>
             </div>
             <div>
-              <Field label="مدة الاحتفاظ بالنسخ (أيام)">
+              <Field label="مدة الاحتفاظ بالنسخ (أيام)" hint="لا يحذف النظام أي نسخة احتياطية تلقائيًا. تُحفظ كل النسخ حتى تنقلها أو تحذفها يدويًا؛ سياسة نقل النسخ القديمة إلى الأرشيف (دون حذف) تُضبط من ملف config\backup-policy.json.">
                 {(p) => <Input {...p} type="number" min={7} max={365} value={backupRetentionDays} onChange={(e) => setBackupRetentionDays(Number(e.target.value) || 30)} className="font-mono-num" />}
               </Field>
             </div>

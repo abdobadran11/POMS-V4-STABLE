@@ -7,6 +7,8 @@ on:
     branches: ['feature/windows-office-trial']
     paths: ['windows/**', 'server/system/**', 'tools/update/**', 'tools/release/**', 'scripts/lan-info.ts', 'server/network/**', '.github/workflows/windows-trial.yml']
   workflow_dispatch:
+    inputs:
+      os: { description: 'Windows runner image (windows-2022 or windows-2025)', default: 'windows-2025' }
 
 jobs:
   build:
@@ -22,7 +24,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: windows/offline-packages
-          key: poms-offline-packages-v2-${{ hashFiles('windows/fetch-packages.sh') }}
+          key: poms-offline-packages-v2-${{ hashFiles('windows/fetch-packages.sh', 'windows/offline-packages.SHA256') }}
       - name: Download runtimes
         run: |
           windows/fetch-packages.sh
@@ -42,8 +44,8 @@ jobs:
 
   windows-test:
     needs: build
-    runs-on: windows-latest
-    timeout-minutes: 75
+    runs-on: ${{ inputs.os || 'windows-2025' }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

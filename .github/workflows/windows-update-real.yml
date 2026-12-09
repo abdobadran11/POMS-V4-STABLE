@@ -10,8 +10,9 @@ on:
     branches: ['ci/update-real']
 
 env:
-  EXPECT: 4.2.0-rc.1      # the release candidate under test (a DRAFT release: invisible to every installed program, never published by this workflow)
-  FROM: 4.1.0-trial.2      # the previous PUBLISHED release it must update from
+  EXPECT: 4.2.0-rc.2      # the release candidate under test (a DRAFT release: invisible to every installed program, never published by this workflow)
+  FROM: 4.2.0-rc.1      # the previous PUBLISHED release it must update from
+  BASE_ASSET: POMS-Setup.exe   # its installer (the test script expects the name POMS-Server-Setup.exe: renamed after the download)
 
 jobs:
   stage:
@@ -26,7 +27,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY -p POMS-Server-Setup.exe -D artifacts
+          gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY -p $env:BASE_ASSET -D artifacts; if ($env:BASE_ASSET -ne 'POMS-Server-Setup.exe') { Move-Item "artifacts/$env:BASE_ASSET" artifacts/POMS-Server-Setup.exe -Force }
           $rel = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.tag_name -eq "v$env:EXPECT" -and $_.draft } | Select-Object -First 1
           if (-not $rel) { throw "draft release v$env:EXPECT not found" }
           foreach ($n in @("POMS-Update-$env:EXPECT.zip", "POMS-Update-$env:EXPECT.zip.sha256")) {
@@ -55,7 +56,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY -p POMS-Server-Setup.exe -D artifacts
+          gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY -p $env:BASE_ASSET -D artifacts; if ($env:BASE_ASSET -ne 'POMS-Server-Setup.exe') { Move-Item "artifacts/$env:BASE_ASSET" artifacts/POMS-Server-Setup.exe -Force }
       - name: Install v${{ env.FROM }}, update to ${{ env.EXPECT }} through the Update Center (GitHub)
         shell: pwsh
         run: ./windows/ci/test-update-real.ps1 -Mode github -Artifacts artifacts -Expect $env:EXPECT -From $env:FROM

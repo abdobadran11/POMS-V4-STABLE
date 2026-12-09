@@ -11,6 +11,8 @@ while [[ $# -gt 0 ]]; do case "$1" in --version) VERSION="$2"; shift 2;; --key) 
 [[ -n "$KEY" || $NOSIGN == 1 ]] || { echo "refusing to build without a signing key (use --key, or --no-sign for CI test builds)"; exit 2; }
 COMMIT="$(git -C "$APP" rev-parse --short=12 HEAD)"; ST="$ROOT/staging"; OUT="$ROOT/output"; BW="$APP/build-win"
 NODE_ZIP="$PKG/node/node-v24.22.3-win-x64.zip"; PG_ZIP="$PKG/postgresql/postgresql-18.4-1-windows-x64-binaries.zip"; OSSL_ZIP="$PKG/openssl/openssl-3.5.4.zip"; VCREDIST="$PKG/vcredist/vc_redist.x64.exe"; WINSW="$PKG/winsw/WinSW-x64.exe"
+# The third-party runtimes that go into the installer must be the pinned ones (windows/offline-packages.SHA256); POMS_ALLOW_UNPINNED=1 only for experiments, never for a release.
+if [[ -z "${POMS_ALLOW_UNPINNED:-}" ]]; then ( cd "$PKG" && sha256sum -c --quiet "$ROOT/offline-packages.SHA256" ) || { echo "refusing to build: the runtimes in $PKG do not match windows/offline-packages.SHA256" >&2; exit 1; }; fi
 for f in "$NODE_ZIP" "$PG_ZIP" "$OSSL_ZIP" "$VCREDIST" "$WINSW" "$PKG/winsw/LICENSE.txt"; do [[ -f "$f" ]] || { echo "Missing offline package: $f" >&2; exit 1; }; done
 NUMERIC="${VERSION%%-*}"
 mkdir -p "$OUT"; rm -rf "$ST" "$BW"
@@ -37,7 +39,7 @@ rm -f "$ST"/runtime/pgsql/bin/{stackbuilder.exe,testplug.dll,test_cloexec.exe} "
 7z x -y -bd -bso0 -o"$TMP/ossl" "$OSSL_ZIP" "x64/bin/openssl.exe" "x64/bin/libcrypto-3-x64.dll" "x64/bin/libssl-3-x64.dll" "ssl/openssl.cnf" "LICENSE.txt"
 cp "$TMP"/ossl/x64/bin/* "$ST/runtime/openssl/"; cp "$TMP/ossl/ssl/openssl.cnf" "$ST/runtime/openssl/openssl.cnf"; cp "$TMP/ossl/LICENSE.txt" "$ST/runtime/openssl/LICENSE-OpenSSL.txt"
 cp "$VCREDIST" "$ST/runtime/vc_redist.x64.exe"; cp "$WINSW" "$ST/services/poms-app.exe"; cp "$PKG/winsw/LICENSE.txt" "$ST/services/WinSW-LICENSE.txt"
-for s in common install control backup-db restore-db stop-services uninstall post-test preflight open-poms; do cp "$ROOT/scripts/$s.ps1" "$ST/scripts/"; done
+for s in common install control backup-db backup-policy keys-vault restore-db stop-services uninstall post-test preflight open-poms; do cp "$ROOT/scripts/$s.ps1" "$ST/scripts/"; done
 cp "$BW/scripts/apply-update.mjs" "$ST/scripts/"
 # Windows PowerShell 5.1 reads a script WITHOUT a byte-order mark as ANSI: any script with Arabic text must start with the UTF-8 BOM, or the text is corrupted / the parser fails.
 for f in "$ST"/scripts/*.ps1 "$ROOT"/installer/*.ps1 "$ROOT"/scripts/client-*.ps1 "$ROOT"/scripts/preflight.ps1 "$ROOT"/scripts/open-poms.ps1; do if LC_ALL=C grep -q -P '[\x80-\xFF]' "$f" && ! [ "$(head -c3 "$f" | od -An -tx1 | tr -d ' \n')" = efbbbf ]; then echo "ERROR: $f has non-ASCII text but no UTF-8 BOM (Windows PowerShell 5.1 would misread it)" >&2; exit 1; fi; done
