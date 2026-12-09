@@ -17,7 +17,7 @@ import { APP_VERSION, cmpVersion } from './version.ts';
 
 const run = promisify(execFile);
 export interface UpdateSettings { repo: string; channel: 'stable' | 'prerelease'; autoCheck: boolean; windowStart: string; windowEnd: string }
-export const updateSettings = () => getSetting<UpdateSettings>('update', { repo: 'abdobadran11/POMS-Enterprise', channel: 'prerelease', autoCheck: false, windowStart: '01:00', windowEnd: '05:00' });
+export const updateSettings = () => getSetting<UpdateSettings>('update', { repo: 'abdobadran11/POMS-V4-STABLE', channel: 'prerelease', autoCheck: false, windowStart: '01:00', windowEnd: '05:00' });
 const dataDir = () => process.env.OFFICE_STORAGE_DIR || path.join(process.cwd(), 'storage');
 // updates live NEXT TO the office folder's parent data (survive program swaps): <data>/updates
 export const updatesDir = () => process.env.POMS_UPDATES_DIR || path.join(dataDir(), 'updates');
