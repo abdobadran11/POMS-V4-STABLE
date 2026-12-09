@@ -145,5 +145,6 @@ for f in whatsapp auth chat chat-restart ui pw-comms archive ui-archive completi
 done
 echo "-- search timings (limit 1500 ms) --"
 for f in search search-stress; do [[ -f "$OUT/$f.txt" ]] && { printf '%-14s ' "$f"; grep -hE 'exact search under' "$OUT/$f.txt" | sed -E 's/^(PASS|FAIL) //' | head -1; grep -hE '^INFO search timings|^search-stress: wall' "$OUT/$f.txt" | sed 's/^/               /'; }; done
+if [[ $rc -ne 0 ]]; then echo "-- failing checks (every result file and runner log) --"; grep -rHE '^FAIL|[1-9][0-9]* failed|Error:|✘' "$OUT" --include='*.txt' --include='*.log' 2>/dev/null | cut -c1-320 | head -60; fi
 echo "results: $OUT"
 exit $rc
