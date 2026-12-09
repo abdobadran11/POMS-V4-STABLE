@@ -62,10 +62,11 @@ Needs: node 24, npm, `makensis`, `7z`, `zip`, `curl`, `git`.
 npm ci
 bash windows/fetch-packages.sh                         # downloads Node 24.22.3, PostgreSQL 18.4-1, OpenSSL 3.5.4, VC++ redist, WinSW 2.12.0 (~800 MB, not in Git)
 curl -fL https://raw.githubusercontent.com/winsw/winsw/v2.12.0/LICENSE.txt -o windows/offline-packages/winsw/LICENSE.txt   # the build also needs the WinSW licence text
-( cd windows/offline-packages && sha256sum -c ../offline-packages.SHA256 )   # must print OK for every file
-POMS_PKG="$PWD/windows/offline-packages" bash windows/build-release.sh --no-sign   # CI/test build, UNSIGNED update package
+( cd windows/offline-packages && sha256sum -c ../offline-packages.SHA256 )   # Node, OpenSSL, VC++ and the WinSW licence must be OK; PostgreSQL zip and WinSW exe are EXPECTED to differ today, see STABLE.md §5
+POMS_PKG="$PWD/windows/offline-packages" bash windows/build-release.sh --no-sign   # CI/test build: the two installers only (no update package without a key)
+bash windows/ci/make-ci-packages.sh                                                  # everything (installers + update .exe/.zip) signed with THROW-AWAY keys, as CI does
 ```
-Outputs in `windows/output/`: `POMS-Setup.exe` (server/standalone), `POMS-Client-Setup.exe`, `POMS-Update.exe`, `POMS-Update-<version>.zip` (+ `.sha256`). A production build is signed: `--key <private.pem> --key-id poms-trial-2026-12` (see "Signing"). The build embeds `version.json` (version, commit, time), so two builds of the same commit differ in timestamps and are not byte-identical.
+Outputs in `windows/output/`: `POMS-Setup.exe` (server/standalone), `POMS-Client-Setup.exe`, and (only when a key is given) `POMS-Update.exe`, `POMS-Update-<version>.zip` (+ `.sha256`). A production build is signed: `--key <private.pem> --key-id poms-trial-2026-12` (see "Signing"). The build embeds `version.json` (version, commit, time) and resolves the unpinned runtime readers (nodemailer, mailparser) from npm at build time, so two builds of the same commit are functionally equal but **not byte-identical** (STABLE.md §5 lists every difference found).
 Version lives in `package.json` (+ lock) ; the update-test workflow has `EXPECT`/`FROM` versions; release notes in `windows/release-notes-ar.md`.
 Release tooling: `tools/release/publish.sh <version> --draft|--promote`, `assemble.sh`, `make-test-report.mjs`, `make-docs.mjs` (guide PDFs through headless Chrome).
 

@@ -1,3 +1,6 @@
+> **POMS-V4-STABLE — أرشيف مصدر مجمَّد ومتحقَّق منه للإصدار `4.2.0-rc.1` (مرشّح للتجربة على Windows، لم يُعتمد للإنتاج).**
+> اقرأ [`STABLE.md`](STABLE.md) (الالتزام الذي بُني منه المثبّت، البصمات، ما تحقّقنا منه وما لم نتحقق) و[`CLAUDE.md`](CLAUDE.md) (المعمارية والبناء والصيانة) و[`docs/DISASTER-RECOVERY-AR.md`](docs/DISASTER-RECOVERY-AR.md) (الاستعادة عند فقدان الجهاز). لا تعدّل `main` هنا: العمل الجديد في مستودع التطوير `POMS-Enterprise`. الأقسام التالية هي README المشروع الأصلي كما كان.
+
 # POMS Enterprise — نظام إدارة مكتب النائب محمد كليب
 
 React 19 + Vite + Tailwind (واجهة) · Express + WebSocket (خادم) · PostgreSQL + Drizzle (قاعدة بيانات).
