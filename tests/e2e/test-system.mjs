@@ -236,5 +236,15 @@ check('the grant is visible in the list and audited', (await api('GET', '/api/sy
 await api('DELETE', `/api/system/support-grants/${plain.id}`, undefined, bo); check('revoking the grant withdraws the permission again', !(await permsOf(plain.id)).includes('remote.access'));
 await api('POST', '/api/system/support-grants', { employeeId: plain.id, hours: 1 }, bo); await sql(`UPDATE sys_settings SET value = jsonb_set(value, '{list,0,until}', to_jsonb($1::text)) WHERE key = 'support_grants'`, [new Date(Date.now() - 1000).toISOString()]);
 await new Promise((r) => setTimeout(r, 3500)); check('an expired grant ends BY ITSELF (permission removed, expiry audited)', !(await permsOf(plain.id)).includes('remote.access') && Number((await sql(`SELECT count(*) FROM audit_logs WHERE action LIKE 'انتهاء تصريح الدعم%'`))[0].count) >= 1);
+// migration 0012 (rc.2): installations carrying the ORIGINAL default update repository are moved to the stable repository; a repository chosen by an administrator is left alone
+{
+  const fsMod = await import('node:fs'); const m12 = fsMod.readFileSync(new URL('../../drizzle/0012_update_repo_default.sql', import.meta.url), 'utf8');
+  const keep = (await sql(`SELECT value FROM sys_settings WHERE key = 'update'`))[0].value;
+  await sql(`UPDATE sys_settings SET value = jsonb_set(value, '{repo}', '"abdobadran11/POMS-Enterprise"') WHERE key = 'update'`); await pg.query(m12);
+  check('migration 0012: the original default repository (POMS-Enterprise) becomes POMS-V4-STABLE, other fields untouched', (await sql(`SELECT value FROM sys_settings WHERE key = 'update'`))[0].value.repo === 'abdobadran11/POMS-V4-STABLE' && (await sql(`SELECT value FROM sys_settings WHERE key = 'update'`))[0].value.channel === keep.channel);
+  await sql(`UPDATE sys_settings SET value = jsonb_set(value, '{repo}', '"someone/else"') WHERE key = 'update'`); await pg.query(m12);
+  check('migration 0012: a repository chosen on purpose is NOT changed', (await sql(`SELECT value FROM sys_settings WHERE key = 'update'`))[0].value.repo === 'someone/else');
+  await sql(`UPDATE sys_settings SET value = $1::jsonb WHERE key = 'update'`, [JSON.stringify(keep)]);
+}
 gh.close(); await pg.end();
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
