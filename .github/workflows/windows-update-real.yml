@@ -5,6 +5,7 @@ name: Windows update test — real release assets + real GitHub
 # Triggered by pushing to ci/update-real with a flag in the commit message:  [update-stage]  (new package still a DRAFT, installed from a file)
 #                                                                            [update-github] (published release: found, downloaded, verified and installed through the Update Center)
 #                                                                            [update-picker] (published release: chosen from the release list of the "Update software" screen)
+#                                                                            [update-setup]  (published release: the NEW POMS-Setup.exe run over the live previous installation, no uninstall)
 on:
   push:
     branches: ['ci/update-real']
@@ -44,6 +45,29 @@ jobs:
         continue-on-error: true
         if: always()
         with: { name: update-stage-results, path: artifacts/update-real-results-stage.txt, if-no-files-found: ignore }
+
+  setup-over:
+    if: contains(github.event.head_commit.message, '[update-setup]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
+    env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the published previous installer and the published new installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY -p $env:BASE_ASSET -D artifacts; Move-Item "artifacts/$env:BASE_ASSET" artifacts/POMS-Server-Setup.exe
+          gh release download "v$env:EXPECT" --repo $env:GITHUB_REPOSITORY -p POMS-Setup.exe -D artifacts; Move-Item artifacts/POMS-Setup.exe artifacts/POMS-Setup-new.exe
+          Get-ChildItem artifacts | Format-Table Name, Length
+      - name: Install v${{ env.FROM }}, then run the new POMS-Setup.exe over it
+        shell: pwsh
+        run: ./windows/ci/test-setup-over.ps1 -Artifacts artifacts -Expect $env:EXPECT -From $env:FROM
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: always()
+        with: { name: setup-over-results, path: artifacts/setup-over-results.txt, if-no-files-found: ignore }
 
   github:
     if: contains(github.event.head_commit.message, '[update-github]')
