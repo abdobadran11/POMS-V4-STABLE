@@ -28,7 +28,7 @@ React 19 + Vite 8 + Tailwind 4 · Express 4 + WebSocket · PostgreSQL 18 + drizz
 | Network / remote | `server/network/` (LAN, HTTPS, local CA), `server/system/security.ts` (origin classification: loopback port `PORT+400` for Tailscale-proxied requests, default deny without identity) | docs `docs/NETWORK.md` |
 | System center, updates | `server/system/` (`status.ts`, `update.ts`, `package.ts`, `version.ts`, `disk.ts`, `trusted-keys.json`), `tools/update/apply-update.ts` | signed update packages (Ed25519), automatic rollback to `app.prev` |
 | Robustness | `server/crashGuards.ts` (a rejected background promise is logged, process stays up) | a synchronous crash ends the process; the Windows service restarts it |
-| Database | `drizzle/*.sql` (13 SQL migrations), `scripts/migrate.ts` | never edit an applied migration; add a new one |
+| Database | `drizzle/*.sql` (13 SQL files, 0000-0012), `scripts/migrate.ts` | never edit an applied migration; add a new one |
 | Windows packaging | `windows/` | see below |
 | Tests | `tests/e2e/` (API suites `test-*.mjs`/`.mts`, Chrome suites `pw-*.mjs`, runners `run-*.sh`) | each runner makes its own throw-away PostgreSQL cluster |
 | Tooling | `tools/dev` (doctor, setup, scan-secrets, verify-vendor), `tools/cloud/gate.sh` (staged gate), `tools/release` (assemble/publish/docs), `tools/ui`, `tools/directory` | |
