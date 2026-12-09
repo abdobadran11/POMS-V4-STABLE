@@ -58,6 +58,8 @@ $gh = Invoke-WebRequest -Uri 'http://127.0.0.1:8899/repos/NOT-THIS-REPO/releases
 Restart-Service POMS-App; $hr = Wait-Health $baseVer 150; Check 'service restarted with the pass-through configured' ($null -ne $hr)
 $envTxt = Get-Content "$Root\config\poms.env" -Raw   # new baseline: only this line differs from the installed configuration
 $lg = Api 'POST' '/api/auth/login' @{ username = 'ciadmin'; password = $AdminPass }; $T = $lg.Data.token
+# The BASE version may predate the current default update repository (rc.1 defaults to the old POMS-Enterprise repository, rc.2 to POMS-V4-STABLE): point the Update Center at THIS repository explicitly, as an administrator would.
+$r = Api 'PUT' '/api/update/settings' @{ repo = $Repo; channel = 'prerelease'; autoCheck = $false; windowStart = '01:00'; windowEnd = '05:00' } $T; Check "the update repository is set to $Repo" ($r.Status -eq 200) (($r | ConvertTo-Json -Compress -Depth 3))
 $r = Api 'PUT' '/api/update/token' @{ token = 'poms-ci-forwarder-placeholder' } $T; Check 'a (placeholder) token is saved; the pass-through supplies the real one' ($r.Status -eq 200 -and $r.Data.tokenSet -eq $true) "status $($r.Status) $(($r.Data | ConvertTo-Json -Compress))"
 $r = Api 'POST' '/api/update/check' $null $T; Check 'the private repository is reached through real GitHub (no connection / authorisation error)' ($r.Status -eq 200 -and -not $r.Data.error) (($r.Data | ConvertTo-Json -Compress))
 Check 'GitHub itself answered the release list with 200 (pass-through log)' ((Get-Content $fwLog -Raw -ErrorAction SilentlyContinue) -match '/releases -> 200') ((Get-Content $fwLog -Raw -ErrorAction SilentlyContinue))
