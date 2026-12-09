@@ -82,7 +82,7 @@ Ed25519. The public key(s) are in `server/system/trusted-keys.json` (id `poms-tr
 - Unsigned installers (SmartScreen warning; study in `docs/CODE-SIGNING-AR.md`, no certificate purchased).
 - Not verifiable in CI: real Windows 10/11 desktop, reboot, phones, printers, real Tailscale. The Windows job runs on Windows Server images (2022/2025).
 - GitHub branch protection is unavailable for a private repository on the Free plan.
-- The in-app / `POMS-Update.exe` update does not refresh old shortcuts: run `POMS-Setup.exe` over the existing install. Reports are generated in the browser.
+- The in-app / `POMS-Update.exe` update does not refresh old shortcuts: get new runtimes/shortcuts by uninstalling with "keep data" and installing `POMS-Setup.exe` (CI-proven); running it over a live install is designed but NOT yet proven (`windows/ci/test-setup-over.ps1`, trigger `[update-setup]`; blocked: GitHub Actions billing). Reports are generated in the browser.
 
 ## V5 readiness
 `docs/v5-readiness/` (architecture, API contracts, database, permissions, design tokens, migrations, integrations, integration guide). The generated files are checked by the static gate (`npx tsx tools/dev/gen-v5-docs.mts --check`). V5 is developed elsewhere; **no V5 integration is performed in this repository**.
