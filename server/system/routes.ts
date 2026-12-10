@@ -39,11 +39,12 @@ export function registerSystemRoutes(app: Express, ctx: ChatContext, o: { port: 
 
   // ------------------------------------------------------------------------------------------- public identity (no data): lets a client verify it talks to the right server and whether versions are compatible
   app.get('/api/system/identity', ah(async (_req, res) => {
-    let id = (await getSetting<{ id?: string }>('server_identity', {})).id;
+    const readIdentity = async () => (await q<{ id: string }>(`SELECT value->>'id' AS id FROM sys_settings WHERE key = 'server_identity'`))[0]?.id;
+    let id = await readIdentity();
     if (!id) {
       await q(`INSERT INTO sys_settings (key, value) VALUES ('server_identity', jsonb_build_object('id', $1::text))
         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE NULLIF(sys_settings.value->>'id', '') IS NULL`, [crypto.randomUUID()]);
-      id = (await getSetting<{ id?: string }>('server_identity', {})).id;
+      id = await readIdentity();
     }
     const v = versionInfo(); const office = await getSetting<{ name?: string }>('office', {}); res.set('Cache-Control', 'no-store').json({ product: 'POMS Enterprise', office: String(office.name ?? '').slice(0, 120), serverId: id, version: v.version, minClient: v.minClient, channel: v.channel, caSha256: (caInfo(tlsDirPath()) as any).sha256 ?? '', time: new Date().toISOString() });
   }));
