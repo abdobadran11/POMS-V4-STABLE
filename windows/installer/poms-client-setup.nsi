@@ -1,4 +1,4 @@
-; POMS Enterprise — Client installer for employee / manager PCs (Windows 10/11 x64). No database, no services: a verified shortcut that opens POMS in Google Chrome.
+﻿; POMS Enterprise — Client installer for employee / manager PCs (Windows 10/11 x64). No database, no services: a verified shortcut that opens POMS in Google Chrome.
 ; Silent: POMS-Client-Setup.exe /S /SERVER=192.168.1.10 /FINGERPRINT=AA:BB:... [/SKIPTRUST]     (the fingerprint is the SHA-256 of the office CA shown on the main computer)
 Unicode true
 ManifestDPIAware true
@@ -89,6 +89,7 @@ Function .onInit
   ${EndIf}
   InitPluginsDir
   File "/oname=$PLUGINSDIR\client-setup.ps1" "..\scripts\client-setup.ps1"
+  File "/oname=$PLUGINSDIR\client-discovery.ps1" "..\scripts\client-discovery.ps1"
 FunctionEnd
 
 ; --- probe the server (public identity only) -> $PLUGINSDIR\probe.txt
@@ -249,6 +250,7 @@ Section "POMS Client" SecMain
   SetOutPath "$INSTDIR"
   File "poms.ico"
   File "..\scripts\client-launch.ps1"
+  File "..\scripts\client-discovery.ps1"
   File "..\scripts\client-setup.ps1"
   File "..\scripts\client-settings.ps1"
   ${If} ${Silent}
@@ -315,6 +317,7 @@ Section "Uninstall"
   Pop $0
   Delete "$INSTDIR\poms.ico"
   Delete "$INSTDIR\client-launch.ps1"
+  Delete "$INSTDIR\client-discovery.ps1"
   Delete "$INSTDIR\client-setup.ps1"
   Delete "$INSTDIR\client-settings.ps1"
   Delete "$INSTDIR\uninstall.exe"

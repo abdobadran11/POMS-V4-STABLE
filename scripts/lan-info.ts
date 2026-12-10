@@ -1,9 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
-import { isPrivateV4 } from '../server/network/lan.ts';
+import { lanAddresses } from '../server/network/lan.ts';
 
 // Writes an offline HTML page with this server's office-network addresses (HTTPS when the local certificate exists), a QR code for each, the fingerprint of the
 // office's local certificate authority (to compare on every new device) and the Client installer address.
@@ -15,21 +14,14 @@ async function main() {
   const lan = (process.argv[4] || 'lan') === 'lan';
   const tlsDir = process.argv[5] || '';
   const httpsPort = port + 343;
-  const addresses: string[] = [];
-  if (lan) {
-    for (const list of Object.values(os.networkInterfaces())) {
-      for (const a of list || []) {
-        if (a.family === 'IPv4' && !a.internal && isPrivateV4(a.address)) addresses.push(a.address);
-      }
-    }
-  }
+  const addresses = lan ? [...new Set(lanAddresses().map(({ address }) => address))] : [];
   let fp = ''; let httpsReady = false;
   try { if (tlsDir) { fp = new crypto.X509Certificate(fs.readFileSync(path.join(tlsDir, 'ca.crt'))).fingerprint256; httpsReady = fs.existsSync(path.join(tlsDir, 'server.crt')); } } catch { /* certificate not created yet */ }
   const cards = await Promise.all(
     addresses.map(async (ip) => {
       const url = httpsReady ? `https://${ip}:${httpsPort}` : `http://${ip}:${port}`;
       const qr = await QRCode.toDataURL(url, { margin: 3, width: 240 });
-      return `<div class="card"><img src="${qr}" alt="QR" style="background:#fff;padding:6px"><p class="url">${url}</p><p class="note">تثبيت جهاز موظف: <span class="url" style="font-size:13px">http://${ip}:${port}/downloads/POMS-Client-Setup.exe</span></p></div>`;
+      return `<div class="card"><img src="${qr}" alt="QR" style="background:#fff;padding:6px"><p class="url">${url}</p><p class="note">تثبيت جهاز موظف: <span class="url" style="font-size:13px">${url}/downloads/POMS-Client-Setup.exe</span></p></div>`;
     })
   );
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>عناوين الاتصال بنظام POMS Enterprise</title>

@@ -21,7 +21,14 @@ function Write-Out([hashtable]$kv) { $lines = foreach ($k in $kv.Keys) { "$k=$($
 
 switch ($Action) {
     'Discover' {
-        $found = @()
+        . (Join-Path $PSScriptRoot 'client-discovery.ps1')
+        $found = @(foreach ($address in (Find-PomsLanAddress $Port)) {
+            try {
+                $id = Get-Json "http://${address}:$Port/api/system/identity" 2
+                if ($id.product -ceq 'POMS Enterprise') { "$address|$($id.office)|$($id.version)" }
+            } catch { }
+        })
+        if ($found.Count) { $found | Select-Object -Unique; break }
         $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)' -and $_.PrefixLength -ge 16 }
         foreach ($ip in $ips) {
             $base = ($ip.IPAddress -split '\.')[0..2] -join '.'

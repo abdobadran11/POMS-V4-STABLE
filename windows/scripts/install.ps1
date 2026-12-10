@@ -184,7 +184,9 @@ try {
     if (-not $NoLan) {
         $httpsPort = $Port + 343
         New-NetFirewallRule -DisplayName $FirewallRuleName -Direction Inbound -Protocol TCP -LocalPort $Port, $httpsPort `
-            -Action Allow -Profile Private, Domain | Out-Null
+            -Action Allow -Profile Private, Domain -RemoteAddress LocalSubnet | Out-Null
+        New-NetFirewallRule -DisplayName $FirewallRuleName -Direction Inbound -Protocol UDP -LocalPort $Port `
+            -Action Allow -Profile Private, Domain -RemoteAddress LocalSubnet | Out-Null
         Write-Host "Allowed inbound TCP $Port and $httpsPort on Private/Domain networks only (PostgreSQL port $PgPort is NOT opened)."
     } else {
         Write-Host 'LAN access disabled; no firewall rule added.'

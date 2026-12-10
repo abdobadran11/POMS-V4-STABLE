@@ -54,7 +54,7 @@ echo "==> Client installer"
 echo "==> Server installer"
 ( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DOUTFILE="$OUT/POMS-Setup.exe" poms-server-setup.nsi )
 echo "==> signed update package"
-UPD="$OUT/POMS-Update-$VERSION.zip"; UST="$TMP/upd"; mkdir -p "$UST"; cp -r "$ST/app" "$ST/scripts" "$UST/"; mkdir -p "$UST/docs"; cp "$ST/دليل_التشغيل_ويندوز.html" "$UST/docs/"
+UPD="$OUT/POMS-Update-$VERSION.zip"; UST="$TMP/upd"; mkdir -p "$UST"; cp -r "$ST/app" "$ST/scripts" "$UST/"; mkdir -p "$UST/docs" "$UST/app/downloads"; cp "$OUT/POMS-Client-Setup.exe" "$UST/app/downloads/"; cp "$ST/دليل_التشغيل_ويندوز.html" "$UST/docs/"
 NOTES="$ROOT/release-notes-ar.txt"; [[ -f "$NOTES" ]] || echo "" > "$TMP/notes.txt"; [[ -f "$NOTES" ]] && cp "$NOTES" "$TMP/notes.txt"
 if [[ -n "$KEY" ]]; then node "$APP/tools/release/make-update.mjs" --stage "$UST" --version "$VERSION" --out "$UPD" --key "$KEY" --key-id "$KEYID" --min-from 4.0.0 --commit "$COMMIT" --notes-file "$TMP/notes.txt" --min-client 4.1.0
 else echo "(no signing key: update package not produced)"; fi

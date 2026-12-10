@@ -39,11 +39,17 @@ export function registerSystemRoutes(app: Express, ctx: ChatContext, o: { port: 
 
   // ------------------------------------------------------------------------------------------- public identity (no data): lets a client verify it talks to the right server and whether versions are compatible
   app.get('/api/system/identity', ah(async (_req, res) => {
-    const s = await getSetting<{ id?: string }>('server_identity', {}); let id = s.id; if (!id) { id = crypto.randomUUID(); await setSetting('server_identity', { id }, 'system'); }
+    let id = (await getSetting<{ id?: string }>('server_identity', {})).id;
+    if (!id) {
+      await q(`INSERT INTO sys_settings (key, value) VALUES ('server_identity', jsonb_build_object('id', $1::text))
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE NULLIF(sys_settings.value->>'id', '') IS NULL`, [crypto.randomUUID()]);
+      id = (await getSetting<{ id?: string }>('server_identity', {})).id;
+    }
     const v = versionInfo(); const office = await getSetting<{ name?: string }>('office', {}); res.set('Cache-Control', 'no-store').json({ product: 'POMS Enterprise', office: String(office.name ?? '').slice(0, 120), serverId: id, version: v.version, minClient: v.minClient, channel: v.channel, caSha256: (caInfo(tlsDirPath()) as any).sha256 ?? '', time: new Date().toISOString() });
   }));
   // the Client installer is served by the main computer itself (no internet needed to equip an employee's PC)
-  app.get('/downloads/POMS-Client-Setup.exe', (_req, res) => { const f = path.join(process.env.POMS_ROOT || path.resolve(process.cwd(), '..'), 'downloads', 'POMS-Client-Setup.exe'); if (!fs.existsSync(f)) { res.status(404).type('text/plain; charset=utf-8').send('مثبّت العميل غير موجود على هذا السيرفر.'); return; } res.download(f); });
+  app.get('/downloads/POMS-Client-Setup.exe', (_req, res) => { const staged = path.resolve(process.cwd(), 'downloads', 'POMS-Client-Setup.exe');
+    const f = fs.existsSync(staged) ? staged : path.join(process.env.POMS_ROOT || path.resolve(process.cwd(), '..'), 'downloads', 'POMS-Client-Setup.exe'); if (!fs.existsSync(f)) { res.status(404).type('text/plain; charset=utf-8').send('مثبّت العميل غير موجود على هذا السيرفر.'); return; } res.download(f); });
 
   // ------------------------------------------------------------------------------------------- control center / diagnostics / support
   app.get('/api/system/overview', ...view, ah(async (_req, res) => { res.set('Cache-Control', 'no-store').json(await controlCenter(o.port)); }));
