@@ -106,13 +106,14 @@ export async function apiRequest<T>(
   return data as T;
 }
 
-export async function downloadAuthorizedFile(url: string, fallbackFileName: string): Promise<void> {
-  const headers = new Headers();
+export async function downloadAuthorizedFile(url: string, fallbackFileName: string, method: 'GET' | 'POST' = 'GET'): Promise<void> {
+  const headers = new Headers({ 'X-Requested-With': 'XMLHttpRequest' });
   if (memoryAuthToken) {
     headers.set('Authorization', `Bearer ${memoryAuthToken}`);
   }
   const targetUrl = resolveApiUrl(url);
   const res = await fetch(targetUrl, {
+    method,
     credentials: getServerBaseUrl() ? 'include' : 'same-origin',
     headers,
   });

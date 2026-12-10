@@ -95,9 +95,9 @@ export async function putBlob(tmpFile: string, sha: string, size: number, mime: 
 
 // ------------------------------------------------------------------------------------------------ folders
 export interface FolderRow { id: string; parent_id: string | null; name: string; path: string }
-export async function getFolder(id: string | null): Promise<FolderRow | null> {
+export async function getFolder(id: string | null, client?: PoolClient): Promise<FolderRow | null> {
   if (!id) return null;
-  return (await q<FolderRow>('SELECT id, parent_id, name, path FROM dms_folders WHERE id = $1 AND deleted_at IS NULL', [id]))[0] ?? null;
+  return (await q<FolderRow>('SELECT id, parent_id, name, path FROM dms_folders WHERE id = $1 AND deleted_at IS NULL', [id], client))[0] ?? null;
 }
 export async function createFolder(parentId: string | null, name: string, uid: string, mtime?: Date | null): Promise<FolderRow> {
   const parent = await getFolder(parentId);
@@ -122,8 +122,8 @@ export async function ensureChain(rootId: string | null, parts: string[], uid: s
   for (let i = 0; i < parts.length; i++) cur = await createFolder(cur?.id ?? null, parts[i], uid, mtimes?.[i]);
   return cur;
 }
-export async function uniqueDocName(folderId: string | null, name: string): Promise<string> {
-  const taken = new Set((await q<{ name: string }>(`SELECT lower(name) AS name FROM dms_documents WHERE deleted_at IS NULL AND folder_id IS NOT DISTINCT FROM $1::uuid`, [folderId])).map((r) => r.name));
+export async function uniqueDocName(folderId: string | null, name: string, client?: PoolClient): Promise<string> {
+  const taken = new Set((await q<{ name: string }>(`SELECT lower(name) AS name FROM dms_documents WHERE deleted_at IS NULL AND folder_id IS NOT DISTINCT FROM $1::uuid`, [folderId], client)).map((r) => r.name));
   if (!taken.has(name.toLowerCase())) return name;
   const ext = path.extname(name); const base = name.slice(0, name.length - ext.length);
   for (let i = 2; ; i++) { const c = `${base} (${i})${ext}`; if (!taken.has(c.toLowerCase())) return c; }
@@ -135,8 +135,8 @@ export interface NewDoc {
   mtime?: Date | null; title?: string; confidentiality?: number; status?: string; locked?: boolean; category?: string; docType?: string; ministryId?: string | null;
 }
 export async function createDocument(d: NewDoc, client?: PoolClient): Promise<{ id: string; archiveNo: string; name: string }> {
-  const folder = await getFolder(d.folderId);
-  const name = await uniqueDocName(d.folderId, sanitizeName(d.name));
+  const folder = await getFolder(d.folderId, client);
+  const name = await uniqueDocName(d.folderId, sanitizeName(d.name), client);
   const ext = extOf(name);
   const id = crypto.randomUUID();
   const no = (await q<{ n: string }>(`SELECT nextval('dms_archive_no_seq')::text AS n`, [], client))[0].n;

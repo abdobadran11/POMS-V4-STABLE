@@ -18,8 +18,10 @@ import { registerC360Routes } from './c360/routes.ts';
 import { registerDirectoryRoutes } from './directory/routes.ts';
 import { registerSpreadsheetRoutes } from './spreadsheets.ts';
 import { registerHealthRoutes } from './directory/health.ts';
+import { registerLetterIssues } from './directory/letter-issues.ts';
 import { registerCorrRoutes } from './directory/corr.ts';
 import { getLanController, tlsDirPath, httpsPortNum } from './network/lan.ts';
+import { q as dmsQuery, scopeFor as correspondenceScope, docScopeSql as correspondenceScopeSql } from './dms/store.ts';
 import { archiveGenerated, letterToDocx } from './dms/auto.ts';
 import type { Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
@@ -1585,7 +1587,8 @@ export function createPomsApp() {
         want('secretariats') ? db.select().from(secretariats) : [],
         want('archiveDocs') && hasPermission(emp, 'archive.view') ? db.select().from(archiveDocs).orderBy(desc(archiveDocs.createdAt)) : [],
         want('letterTemplates') ? db.select().from(letterTemplates).orderBy(desc(letterTemplates.createdAt)) : [],
-        want('printedDocs') ? db.select().from(printedDocs).orderBy(desc(printedDocs.createdAt)) : [],
+        want('printedDocs') && (hasPermission(emp, 'letters.design') || hasPermission(emp, 'printing.execute'))
+          ? db.select().from(printedDocs).orderBy(desc(printedDocs.createdAt)) : [],
         !want('notifications')
           ? []
           : db
@@ -1620,6 +1623,19 @@ export function createPomsApp() {
             : [],
       ]);
 
+      const issueIds = new Set<string>();
+      const visibleIssues = new Set<string>();
+      if (printRows.length) {
+        const ids = printRows.map(({ id }) => id);
+        for (const row of await dmsQuery<{ id: string }>('SELECT id FROM corr_issues WHERE id = ANY($1::text[])', [ids])) issueIds.add(row.id);
+        if (issueIds.size && hasPermission(emp, 'archive.view')) {
+          const params: unknown[] = [Array.from(issueIds)];
+          const scope = correspondenceScopeSql(await correspondenceScope(emp), params);
+          for (const row of await dmsQuery<{ id: string }>(`SELECT i.id FROM corr_issues i JOIN dms_documents d ON d.id::text=i.document_id
+            WHERE i.id = ANY($1::text[]) AND ${scope}`, params)) visibleIssues.add(row.id);
+        }
+      }
+
       const settings = settingsRows[0];
       const payload = {
         citizens: citRows.map(mapCitizenRow),
@@ -1651,8 +1667,9 @@ export function createPomsApp() {
           createdAt: t.createdAt.toISOString(),
           updatedAt: t.updatedAt.toISOString(),
         })),
-        printedDocs: printRows.map((p) => ({
+        printedDocs: printRows.filter((p) => !issueIds.has(p.id) || visibleIssues.has(p.id)).map((p) => ({
           ...p,
+          officialIssue: issueIds.has(p.id),
           createdAt: p.createdAt.toISOString(),
           updatedAt: p.updatedAt.toISOString(),
         })),
@@ -4412,6 +4429,10 @@ export function createPomsApp() {
     requirePerm('printing.execute'),
     asyncHandler(async (req, res) => {
       const emp = req.employee!;
+      if ((await dmsQuery('SELECT 1 FROM corr_issues WHERE id=$1', [req.params.id])).length) {
+        res.status(409).json({ error: 'اطبع نسخة التسليم التي لها كود من شاشة الصادر.' });
+        return;
+      }
       const [existing] = await db.select().from(printedDocs).where(eq(printedDocs.id, String(req.params.id))).limit(1);
       if (!existing) {
         res.status(404).json({ error: 'المستند غير موجود.' });
@@ -5621,6 +5642,7 @@ export function createPomsApp() {
   registerSpreadsheetRoutes(app, chatCtx);
   registerHealthRoutes(app, chatCtx);
   registerCorrRoutes(app, chatCtx);
+  registerLetterIssues(app, chatCtx);
   registerNetworkRoutes(app, chatCtx, { tlsDir: tlsDirPath(), port: PORT, httpsPort: httpsPortNum() });
   registerSystemRoutes(app, chatCtx, { port: PORT });
   const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);

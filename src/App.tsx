@@ -387,6 +387,7 @@ function PomsAppContent() {
       {activeSection === 'letters' && (
         <LetterBuilderView
           requests={data.requests}
+          ministryLinks={data.requestMinistries}
           citizens={data.citizens}
           templates={data.letterTemplates}
           printedDocs={data.printedDocs}

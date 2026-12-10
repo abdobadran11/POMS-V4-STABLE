@@ -16,6 +16,7 @@ import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
 import {
   Citizen,
   LetterTemplate,
+  MinistryRequestLink,
   OfficeSettings,
   PrintedDocument,
   RequestRecord,
@@ -27,6 +28,7 @@ import { MinistryWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
 
 interface LetterBuilderViewProps {
   requests: RequestRecord[];
+  ministryLinks: MinistryRequestLink[];
   citizens: Citizen[];
   templates: LetterTemplate[];
   printedDocs: PrintedDocument[];
@@ -43,8 +45,19 @@ const DEFAULT_BODY = `السيد الأستاذ الدكتور / {{ministry_name
 
 وتفضلوا بقبول فائق الاحترام والتقدير،،،`;
 
+const BUILT_IN_FORMS = [
+  { key: 'service', title: 'طلب خدمة', text: 'نرجو دراسة طلب الخدمة المقدّم من {{citizen_name}} واتخاذ اللازم.\nتفاصيل الخدمة: ' },
+  { key: 'complaint', title: 'إحالة شكوى', text: 'نحيل إليكم شكوى المواطن {{citizen_name}} للتحقق واتخاذ اللازم.\nموضوع الشكوى: ' },
+  { key: 'recommendation', title: 'تزكية', text: 'نتشرف بعرض طلب المواطن {{citizen_name}} على سيادتكم للنظر فيه وفقًا للقواعد المعمول بها.\nموضوع الطلب: ' },
+  { key: 'follow-up', title: 'متابعة خطاب', text: 'بالإشارة إلى خطابنا السابق، نرجو إفادتنا بالإجراءات المتخذة.\nرقم وتاريخ الخطاب السابق: ' },
+  { key: 'urgent', title: 'استعجال رد', text: 'برجاء التكرم بسرعة موافاتنا بالرد على الطلب.\nرقم الخطاب السابق وسبب الاستعجال: ' },
+  { key: 'referral', title: 'إحالة لجهة مختصة', text: 'نحيل إليكم الطلب المرفق للاختصاص، ونرجو إفادتنا بنتيجة الدراسة.\nموضوع الإحالة: ' },
+  { key: 'information', title: 'طلب إفادة', text: 'برجاء موافاتنا بإفادة مكتوبة بخصوص الموضوع التالي.\nالمعلومات المطلوبة: ' },
+];
+
 export function LetterBuilderView({
   requests,
+  ministryLinks,
   citizens,
   templates,
   printedDocs,
@@ -57,6 +70,7 @@ export function LetterBuilderView({
   const canDesign = hasPermission('letters.design');
   const canManageTemplates = hasPermission('letters.templates');
   const canPrint = hasPermission('printing.execute');
+  const canIssue = canDesign && hasPermission('archive.view');
 
   const [tab, setTab] = useState<'builder' | 'queue' | 'templates'>(
     canDesign ? 'builder' : 'queue'
@@ -64,6 +78,12 @@ export function LetterBuilderView({
 
   // Builder State
   const [selectedReqId, setSelectedReqId] = useState('');
+  const [ministryLinkId, setMinistryLinkId] = useState('');
+  const [freeMinistry, setFreeMinistry] = useState('');
+  const [issueKey, setIssueKey] = useState<string | null>(null);
+  const linkedMinistries = ministryLinks.filter((link) => link.requestId === selectedReqId);
+  const selectedMinistry = linkedMinistries.find(({ id }) => id === ministryLinkId);
+
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [referenceNumber, setReferenceNumber] = useState(
     `REF-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`
@@ -107,19 +127,25 @@ export function LetterBuilderView({
       '{{citizen_name}}': selectedCitizen?.fullName || selectedRequest?.citizenName || 'اسم المواطن',
       '{{national_id}}': selectedCitizen?.nationalId || selectedRequest?.citizenNationalId || 'الرقم القومي',
       '{{request_number}}': selectedRequest?.requestNumber || 'رقم الطلب',
-      '{{ministry_name}}': selectedRequest?.ministryName || 'الجهة المعنية',
+      '{{ministry_name}}': selectedMinistry?.ministryName || selectedRequest?.ministryName || freeMinistry || 'الجهة المعنية',
       '{{date}}': formatDateDMY(new Date()),
-      '{{reference_number}}': referenceNumber,
     };
     let output = bodyTemplate;
     for (const [token, val] of Object.entries(replacements)) {
       output = output.split(token).join(val);
     }
     return output;
-  }, [bodyTemplate, referenceNumber, selectedCitizen, selectedRequest]);
+  }, [bodyTemplate, selectedCitizen, selectedRequest, selectedMinistry, freeMinistry]);
+  const previewBody = renderedBody.replaceAll('{{reference_number}}', referenceNumber);
 
   const applyTemplate = (tplId: string) => {
     setSelectedTemplateId(tplId);
+    const standard = BUILT_IN_FORMS.find(({ key }) => tplId === `builtin:${key}`);
+    if (standard) {
+      setLetterTitle(standard.title);
+      setBodyTemplate(`السيد الأستاذ / {{ministry_name}}\nتحية طيبة وبعد،\n\nرقم الطلب: {{request_number}}\n\n${standard.text}`);
+      return;
+    }
     const tpl = templates.find((t) => t.id === tplId);
     if (!tpl) return;
     setOfficeTitle(tpl.officeTitle);
@@ -142,7 +168,7 @@ export function LetterBuilderView({
           requestNumber: selectedRequest?.requestNumber || '',
           citizenName: selectedCitizen?.fullName || selectedRequest?.citizenName || '',
           ministryName: selectedRequest?.ministryName || '',
-          renderedContent: renderedBody,
+          renderedContent: previewBody,
           officeTitle,
           deputyName,
           signatureTitle,
@@ -158,6 +184,28 @@ export function LetterBuilderView({
     }
   };
 
+  const handleIssue = async () => {
+    if (saving || (linkedMinistries.length && !selectedMinistry)) return;
+    const key = issueKey ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('').replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
+    setIssueKey(key);
+    setSaving(true);
+    try {
+      const issued = await apiRequest<{ tracking_number: string }>('/api/letter-issues', {
+        method: 'POST',
+        body: JSON.stringify({
+          issueKey: key, title: letterTitle, body: renderedBody,
+          requestId: selectedReqId, ministryLinkId, ministry: freeMinistry,
+          officeTitle, deputyName, signatureTitle, footer: footerText,
+        }),
+      });
+      setIssueKey(null);
+      showToast(`تم الإصدار في الصادر برقم ${issued.tracking_number}`, 'success');
+      await onRefresh();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'تعذر إصدار الخطاب.', 'error');
+    } finally { setSaving(false); }
+  };
+
   const handleExportDocx = async () => {
     try {
       await exportLetterToDocx({
@@ -166,7 +214,7 @@ export function LetterBuilderView({
         referenceNumber,
         dateLabel: formatDateDMY(new Date()),
         title: letterTitle,
-        bodyText: renderedBody,
+        bodyText: previewBody,
         signatureTitle,
         footerText,
         fileName: `${referenceNumber}_${toIsoDate()}.docx`,
@@ -254,7 +302,7 @@ export function LetterBuilderView({
                 <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-request">ربط بطلب حالي</label>
                 <Select id="lb-request"
                   value={selectedReqId}
-                  onChange={(e) => setSelectedReqId(e.target.value)}
+                  onChange={(e) => { setSelectedReqId(e.target.value); setMinistryLinkId(''); }}
                   className="w-full"
                 >
                   <option value="">-- خطاب حر --</option>
@@ -264,6 +312,15 @@ export function LetterBuilderView({
                     </option>
                   ))}
                 </Select>
+                {canIssue && linkedMinistries.length > 0 && (
+                  <Select aria-label="الجهة المستلمة" className="mt-2 w-full" value={ministryLinkId} onChange={(e) => setMinistryLinkId(e.target.value)}>
+                    <option value="">اختر جهة لهذا الخطاب</option>
+                    {linkedMinistries.map((link) => <option key={link.id} value={link.id}>{link.ministryName}</option>)}
+                  </Select>
+                )}
+                {canIssue && !selectedRequest?.ministryName && linkedMinistries.length === 0 && (
+                  <Input aria-label="الجهة المستلمة" className="mt-2 w-full" placeholder="اسم الجهة المستلمة" value={freeMinistry} onChange={(e) => setFreeMinistry(e.target.value)} />
+                )}
                 {selectedRequest && (
                   <div className="mt-2">
                     <MinistryWhatsAppButton request={selectedRequest} compact context="الخطابات والتزكيات" />
@@ -278,6 +335,7 @@ export function LetterBuilderView({
                   className="w-full"
                 >
                   <option value="">-- القالب الافتراضي --</option>
+                  {BUILT_IN_FORMS.map(({ key, title }) => <option key={key} value={`builtin:${key}`}>{title}</option>)}
                   {templates.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -390,7 +448,7 @@ export function LetterBuilderView({
                     referenceNumber,
                     dateLabel: formatDateDMY(new Date()),
                     title: letterTitle,
-                    bodyText: renderedBody,
+                    bodyText: previewBody,
                     signatureTitle,
                     footerText,
                   });
@@ -412,11 +470,11 @@ export function LetterBuilderView({
               <Button
                
                 disabled={saving}
-                onClick={() => void handleQueueForPrint()}
+                onClick={() => void (canIssue ? handleIssue() : handleQueueForPrint())}
                 variant="accent" size="sm"
               >
                 <Send className="w-4 h-4" />
-                <span>اعتماد وإرسال للطباعة</span>
+                <span>{canIssue ? 'إصدار PDF وتسجيله في الصادر' : 'اعتماد وإرسال للطباعة'}</span>
               </Button>
             </div>
           </div>
@@ -445,7 +503,7 @@ export function LetterBuilderView({
                 </h3>
 
                 <div className="text-sm text-slate-800 leading-loose whitespace-pre-wrap">
-                  {renderedBody}
+                  {previewBody}
                 </div>
               </div>
 
@@ -525,6 +583,10 @@ export function LetterBuilderView({
                 { id: 'count', header: 'مرات الطباعة', cell: (p) => <span className="font-mono-num">{p.printCount}</span> },
                 { id: 'act', header: 'الإجراء', cell: (p) => (
                   <span className="flex items-center gap-2">
+                    {p.officialIssue ? (hasPermission('archive.download') && <Button variant="secondary" size="sm" onClick={() => {
+                      void downloadAuthorizedFile(`/api/letter-issues/${p.id}/copies`, `${p.referenceNumber}.pdf`, 'POST')
+                        .catch((error) => showToast(error.message, 'error'));
+                    }}>نسخة PDF للتسليم</Button>) : <>
                     <Button onClick={() => setActivePrintDoc(p)} variant="secondary" size="sm">معاينة</Button>
                     <Button
                       onClick={() => exportDocumentToArabicPdf({ officeTitle: p.officeTitle || officeTitle, deputyName: p.deputyName || deputyName, referenceNumber: p.referenceNumber, dateLabel: formatDateDMY(p.createdAt), title: p.title, bodyText: p.renderedContent, signatureTitle: p.signatureTitle || signatureTitle, footerText: p.footerText || footerText })}
@@ -539,6 +601,7 @@ export function LetterBuilderView({
                         <span>طباعة</span>
                       </Button>
                     )}
+                    </>}
                   </span>
                 ) },
               ]} />

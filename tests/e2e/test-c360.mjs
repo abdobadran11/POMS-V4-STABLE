@@ -172,4 +172,28 @@ check('replies endpoint returns the linked incoming documents', (await api('GET'
 r = await api('GET', '/api/corr/stats', undefined, A); check('correspondence statistics (dashboard) reflect approvals and pending items', r.data.outgoing === 1 && r.data.incoming === 2 && r.data.pending >= 2, r.data);
 r = await api('GET', `/api/c360/citizens/legacy-c1/documents`, undefined, A); check('Citizen 360 documents tab shows the linked letter (ACL-filtered)', r.data.documents.some((d) => d.id === dOut));
 check('approval with an unknown organisation is refused', (await api('POST', '/api/corr/approve', { documentId: dDup, direction: 'general', orgId: 'nope' }, A)).status === 400);
+// ---- Official issue, delivery copies, dispatch and incoming reply
+const issueData = { issueKey: crypto.randomUUID(), title: 'مراسلة رسمية', body: 'تفاصيل الطلب {{reference_number}}', ministry: 'وزارة الاختبار' };
+check('issuing an official letter requires letters.design', (await api('POST', '/api/letter-issues', issueData, arch)).status === 403);
+const issued = await api('POST', '/api/letter-issues', issueData, A);
+check('server issues the official letter and assigns a tracking number', issued.status === 201 && /^SAD-/.test(issued.data.tracking_number), issued.data);
+const again = await api('POST', '/api/letter-issues', issueData, A);
+check('retry returns the same issue and archive document', again.status === 200 && again.data.document_id === issued.data.document_id);
+const issueUrl = `/api/letter-issues/${issued.data.id}`;
+const copy = await api('POST', `${issueUrl}/copies`, undefined, A, true);
+const nextCopy = await api('POST', `${issueUrl}/copies`, undefined, A, true);
+check('delivery copies are PDFs and have distinct identifiers', copy.status === 200 && copy.text.startsWith('%PDF-')
+  && copy.headers.get('content-disposition') !== nextCopy.headers.get('content-disposition'));
+const copies = (await api('GET', `${issueUrl}/copies`, undefined, A)).data.copies;
+check('copy register records employee and unique SHA-256', copies.length === 2 && copies[0].issued_by_name
+  && /^[0-9a-f]{64}$/.test(copies[0].sha256) && copies[0].sha256 !== copies[1].sha256);
+check('send requires an explicit successful dispatch and retries do not replace it',
+  (await api('POST', `${issueUrl}/dispatch`, { method: 'تسليم يدوي' }, A)).status === 200
+  && (await api('POST', `${issueUrl}/dispatch`, { method: 'أخرى' }, A)).status === 409);
+const replyDoc = await mkDoc('رد على مراسلة رسمية', 'وارد رقم 98');
+const replyBody = { documentId: replyDoc, direction: 'incoming', replyTracking: issued.data.tracking_number, receivedAt: new Date(Date.now() - 60000).toISOString() };
+check('incoming archive document can be registered by tracking number', (await api('POST', '/api/corr/approve', replyBody, A)).status === 200);
+const issuedReplies = (await api('GET', `/api/corr/${issued.data.document_id}/replies`, undefined, A)).data.replies;
+check('tracking timeline has received time, registration time and employee',
+  issuedReplies.length === 1 && issuedReplies[0].received_at && issuedReplies[0].registered_at && issuedReplies[0].registered_by_name);
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); await pg.end(); process.exit(failed ? 1 : 0);

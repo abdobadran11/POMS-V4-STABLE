@@ -632,6 +632,7 @@ export interface LetterTemplate {
 }
 
 export interface PrintedDocument {
+  officialIssue?: boolean;
   id: string;
   referenceNumber: string;
   title: string;
