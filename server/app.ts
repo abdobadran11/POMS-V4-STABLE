@@ -20,7 +20,7 @@ import { registerSpreadsheetRoutes } from './spreadsheets.ts';
 import { registerHealthRoutes } from './directory/health.ts';
 import { registerLetterIssues } from './directory/letter-issues.ts';
 import { registerCorrRoutes } from './directory/corr.ts';
-import { getLanController, tlsDirPath, httpsPortNum } from './network/lan.ts';
+import { getLanController, tlsDirPath, httpsPortNum, networkInterfacesSafe } from './network/lan.ts';
 import { q as dmsQuery, scopeFor as correspondenceScope, docScopeSql as correspondenceScopeSql } from './dms/store.ts';
 import { archiveGenerated, letterToDocx } from './dms/auto.ts';
 import type { Request, Response, NextFunction } from 'express';
@@ -5559,7 +5559,7 @@ export function createPomsApp() {
 
   // --- Multi-Device LAN Info & Project Source Download ---
   const getLanAddresses = () => {
-    const interfaces = os.networkInterfaces();
+    const interfaces = networkInterfacesSafe();
     const list: Array<{ interfaceName: string; address: string; appUrl: string; portalUrl: string }> = [];
     for (const [ifaceName, addrs] of Object.entries(interfaces)) {
       if (!addrs) continue;

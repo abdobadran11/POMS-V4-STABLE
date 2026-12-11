@@ -3,9 +3,9 @@
 ; There is NO default administrator password: without /ADMINPASS the first administrator is created in the browser on this computer only (http://localhost).
 Unicode true
 ManifestDPIAware true
-SetCompressor lzma
+; Independent per-file compression minimizes extraction RAM and temporary disk usage.
+SetCompressor zlib
 CRCCheck force
-SetCompressorDictSize 16
 
 !ifndef VERSION
   !define VERSION "4.1.0"

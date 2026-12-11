@@ -31,9 +31,15 @@ export const isPrivateRemote = (r?: string) => { if (!r) return false; const a =
 export const ifaceKind = (n: string): 'wifi' | 'ethernet' | 'other' => /wi-?fi|wlan|^wl|wireless/i.test(n) ? 'wifi' : /^(eth|en[opsx0-9]|ethernet|local area)/i.test(n) ? 'ethernet' : 'other';
 export interface LanAddress { interfaceName: string; kind: 'wifi' | 'ethernet' | 'other'; address: string }
 /** Private IPv4 addresses of real network adapters (Wi-Fi/Ethernet). Virtual adapters and non-private addresses are never used. */
+// Network enumeration can be denied by the host or fail during an adapter change.
+// Return no candidates until the next reconciliation rather than exposing an unverified address.
+export function networkInterfacesSafe(): ReturnType<typeof os.networkInterfaces> {
+  try { return os.networkInterfaces(); }
+  catch { return {}; }
+}
 export function lanAddresses(): LanAddress[] {
   const out: LanAddress[] = [];
-  for (const [name, addrs] of Object.entries(os.networkInterfaces())) {
+  for (const [name, addrs] of Object.entries(networkInterfacesSafe())) {
     if (VIRTUAL.test(name)) continue;
     for (const a of addrs ?? []) if (a.family === 'IPv4' && !a.internal && isPrivateV4(a.address)) out.push({ interfaceName: name, kind: ifaceKind(name), address: a.address });
   }
@@ -155,7 +161,7 @@ export function createLanController(o: LanOptions) {
     socket.on('message', (message, remote) => {
       if (discovery !== socket || !message.equals(DISCOVERY_QUERY) || !isPrivateV4(remote.address)) return;
       const source = v4Number(remote.address);
-      const sameSubnet = Object.values(os.networkInterfaces()).flat().some((adapter) => {
+      const sameSubnet = Object.values(networkInterfacesSafe()).flat().some((adapter) => {
         if (!adapter || !open.has(`https:${adapter.address}`)) return false;
         const mask = v4Number(adapter.netmask);
         return mask !== 0 && (source & mask) === (v4Number(adapter.address) & mask);
