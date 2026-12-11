@@ -7,6 +7,7 @@ import { appendAuditPg } from '../pgStore.ts';
 import { hasPermission } from '../rbac.ts';
 import { createDocument, createFolder, docScopeSql, folderWritable, putBlob, q, scopeFor, tmpDir, tx, type Emp } from '../dms/store.ts';
 import { kickQueue } from '../dms/jobs.ts';
+import { letterForm, validateLetterFields, withLetterFields } from '../../src/lib/letterForms.ts';
 import { renderOfficialLetter, type OfficialLetter } from './letter-pdf.ts';
 
 const input = (value: unknown, length: number) => typeof value === 'string' ? value.trim().slice(0, length) : '';
@@ -80,6 +81,13 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       return res.status(400).json({ error: 'بيانات المسودة غير صالحة أو تجاوزت الحد المسموح' });
     }
     const content = Object.fromEntries(Object.keys(DRAFT_FIELDS).map((key) => [key, data[key]]));
+    if (data.formValues !== undefined) {
+      const form = letterForm(content.templateId);
+      if (!form) return res.status(400).json({ error: 'الفورم غير متاح' });
+      const values = validateLetterFields(form, data.formValues, false);
+      if (values.error) return res.status(400).json({ error: values.error });
+      content.formValues = values.fields;
+    }
     if (content.requestId) {
       if (!hasPermission(emp, 'requests.view')) return res.status(403).json({ error: 'ربط الخطاب يتطلب صلاحية عرض الطلبات' });
       if (!(await q('SELECT 1 FROM requests WHERE id=$1', [content.requestId])).length) return res.status(404).json({ error: 'الطلب غير متاح' });
@@ -107,11 +115,17 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     const draftVersion = b.draftVersion;
     const title = input(b.title, 180);
     const body = input(b.body, 16000);
+    const form = letterForm(b.formId);
     const reqId = input(b.requestId, 80);
     const linkId = input(b.ministryLinkId, 80);
     if (!/^[0-9a-f-]{36}$/i.test(nonce) || (draftVersion !== undefined && (!DRAFT_KEY.test(nonce) || !Number.isSafeInteger(draftVersion) || draftVersion < 1)) || !title || !body || b.body.length > 16000 || (linkId && !reqId)) {
       return res.status(400).json({ error: 'بيانات إصدار الخطاب غير مكتملة' });
     }
+    if (b.formId !== undefined && !form) return res.status(400).json({ error: 'الفورم غير متاح' });
+    const values = form ? validateLetterFields(form, b.formValues, true) : { fields: {} };
+    if ('error' in values && values.error) return res.status(400).json({ error: values.error });
+    const completeBody = withLetterFields(body, form, values.fields);
+    if (completeBody.length > 16000) return res.status(400).json({ error: 'محتوى الخطاب والحقول تجاوز الحد المسموح' });
     if (reqId && !hasPermission(emp, 'requests.view')) return res.status(403).json({ error: 'ربط الخطاب يتطلب صلاحية عرض الطلبات' });
     const issueId = issueIdFor(emp.uid, nonce);
     const date = cairoDate();
@@ -131,7 +145,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     const folder = await createFolder(root.id, 'الخطابات الصادرة', 'system');
     if (!folderWritable(scope, folder.path)) return res.status(403).json({ error: 'مجلد الخطابات للقراءة فقط' });
     const letter: OfficialLetter = {
-      title, body: body.replaceAll('{{reference_number}}', tracking), officeTitle: input(b.officeTitle, 120),
+      title, body: completeBody.replaceAll('{{reference_number}}', tracking), officeTitle: input(b.officeTitle, 120),
       deputyName: input(b.deputyName, 120), signatureTitle: input(b.signatureTitle, 120),
       footer: input(b.footer, 250), tracking, ministry, date,
     };
@@ -147,9 +161,9 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       const existing = (await q('SELECT id, tracking_number, document_id FROM corr_issues WHERE id = $1', [issueId], client))[0];
       if (existing) return { row: existing, created: false };
       if (DRAFT_KEY.test(nonce)) {
-        const [draft] = await q<{ version: number; content: { requestId: string; ministryLinkId: string } }>(
+        const [draft] = await q<{ version: number; content: { requestId: string; ministryLinkId: string; templateId?: string; formValues?: Record<string, string> } }>(
           'SELECT version, content FROM corr_letter_drafts WHERE owner_uid=$1 AND id=$2', [emp.uid, nonce], client);
-        if (draft?.version !== draftVersion || (draft && (draft.content.requestId !== reqId || draft.content.ministryLinkId !== linkId))) return null;
+        if (draft?.version !== draftVersion || (draft && (draft.content.requestId !== reqId || draft.content.ministryLinkId !== linkId || (draft.content.formValues && draft.content.templateId !== b.formId)))) return null;
         if (draft) await q('DELETE FROM corr_letter_drafts WHERE owner_uid=$1 AND id=$2', [emp.uid, nonce], client);
       }
       const doc = await createDocument({

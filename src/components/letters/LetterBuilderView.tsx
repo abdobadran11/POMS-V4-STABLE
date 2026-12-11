@@ -27,9 +27,11 @@ import { exportDocumentToArabicPdf, exportTableToArabicPdf } from '../../utils/p
 import { useLoad } from '../c360/ui';
 import { MinistryWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
 
+import { BUILT_IN_FORMS, letterForm, validateLetterFields, withLetterFields } from '../../lib/letterForms';
+
 interface LetterDraftContent {
   requestId: string; ministryLinkId: string; ministry: string; templateId: string; referenceNumber: string;
-  title: string; bodyTemplate: string; officeTitle: string; deputyName: string; signatureTitle: string; footer: string;
+  title: string; bodyTemplate: string; officeTitle: string; deputyName: string; signatureTitle: string; footer: string; formValues?: Record<string, string>;
 }
 interface LetterDraft { id: string; version: number; content: LetterDraftContent }
 
@@ -54,16 +56,6 @@ const DEFAULT_BODY = `السيد الأستاذ الدكتور / {{ministry_name
 برجاء التفضل بالنظر واتخاذ اللازم نحو دراسة الطلب وإفادتنا بما تم في هذا الشأن.
 
 وتفضلوا بقبول فائق الاحترام والتقدير،،،`;
-
-const BUILT_IN_FORMS = [
-  { key: 'service', title: 'طلب خدمة', text: 'نرجو دراسة طلب الخدمة المقدّم من {{citizen_name}} واتخاذ اللازم.\nتفاصيل الخدمة: ' },
-  { key: 'complaint', title: 'إحالة شكوى', text: 'نحيل إليكم شكوى المواطن {{citizen_name}} للتحقق واتخاذ اللازم.\nموضوع الشكوى: ' },
-  { key: 'recommendation', title: 'تزكية', text: 'نتشرف بعرض طلب المواطن {{citizen_name}} على سيادتكم للنظر فيه وفقًا للقواعد المعمول بها.\nموضوع الطلب: ' },
-  { key: 'follow-up', title: 'متابعة خطاب', text: 'بالإشارة إلى خطابنا السابق، نرجو إفادتنا بالإجراءات المتخذة.\nرقم وتاريخ الخطاب السابق: ' },
-  { key: 'urgent', title: 'استعجال رد', text: 'برجاء التكرم بسرعة موافاتنا بالرد على الطلب.\nرقم الخطاب السابق وسبب الاستعجال: ' },
-  { key: 'referral', title: 'إحالة لجهة مختصة', text: 'نحيل إليكم الطلب المرفق للاختصاص، ونرجو إفادتنا بنتيجة الدراسة.\nموضوع الإحالة: ' },
-  { key: 'information', title: 'طلب إفادة', text: 'برجاء موافاتنا بإفادة مكتوبة بخصوص الموضوع التالي.\nالمعلومات المطلوبة: ' },
-];
 
 export function LetterBuilderView({
   requests,
@@ -97,6 +89,8 @@ export function LetterBuilderView({
   const selectedMinistry = linkedMinistries.find(({ id }) => id === ministryLinkId);
 
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const form = letterForm(selectedTemplateId);
   const [referenceNumber, setReferenceNumber] = useState(
     `REF-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`
   );
@@ -148,13 +142,17 @@ export function LetterBuilderView({
     }
     return output;
   }, [bodyTemplate, selectedCitizen, selectedRequest, selectedMinistry, freeMinistry]);
-  const previewBody = renderedBody.replaceAll('{{reference_number}}', referenceNumber);
+  const previewBody = withLetterFields(renderedBody, form, formValues).replaceAll('{{reference_number}}', referenceNumber);
+  const formError = form ? validateLetterFields(form, formValues, true).error : undefined;
 
   const applyTemplate = (tplId: string) => {
     setSelectedTemplateId(tplId);
-    const standard = BUILT_IN_FORMS.find(({ key }) => tplId === `builtin:${key}`);
+    setFormValues({});
+    const standard = letterForm(tplId);
     if (standard) {
       setLetterTitle(standard.title);
+      setFormValues(Object.fromEntries(standard.fields.flatMap((field) =>
+        selectedRequest && field.fromRequest ? [[field.key, selectedRequest[field.fromRequest].slice(0, field.maxLength)]] : [])));
       setBodyTemplate(`السيد الأستاذ / {{ministry_name}}\nتحية طيبة وبعد،\n\nرقم الطلب: {{request_number}}\n\n${standard.text}`);
       return;
     }
@@ -200,7 +198,7 @@ export function LetterBuilderView({
     const c = draft.content;
     setIssueKey(draft.id); setDraftVersion(draft.version);
     setSelectedReqId(c.requestId); setMinistryLinkId(c.ministryLinkId); setFreeMinistry(c.ministry);
-    setSelectedTemplateId(c.templateId); setReferenceNumber(c.referenceNumber); setLetterTitle(c.title);
+    setSelectedTemplateId(c.templateId); setFormValues(c.formValues ?? {}); setReferenceNumber(c.referenceNumber); setLetterTitle(c.title);
     setBodyTemplate(c.bodyTemplate); setOfficeTitle(c.officeTitle); setDeputyName(c.deputyName);
     setSignatureTitle(c.signatureTitle); setFooterText(c.footer);
   };
@@ -212,6 +210,7 @@ export function LetterBuilderView({
     const content: LetterDraftContent = {
       requestId: selectedReqId, ministryLinkId, ministry: freeMinistry, templateId: selectedTemplateId, referenceNumber,
       title: letterTitle, bodyTemplate, officeTitle, deputyName, signatureTitle, footer: footerText,
+      formValues: form ? formValues : undefined,
     };
     setSaving(true);
     try {
@@ -227,6 +226,7 @@ export function LetterBuilderView({
 
   const handleIssue = async () => {
     if (saving || (linkedMinistries.length && !selectedMinistry)) return;
+    if (formError) { showToast(formError, 'error'); return; }
     const key = issueKey ?? newIssueKey();
     setIssueKey(key);
     setSaving(true);
@@ -235,6 +235,7 @@ export function LetterBuilderView({
         method: 'POST',
         body: JSON.stringify({
           issueKey: key, draftVersion: draftVersion || undefined, title: letterTitle, body: renderedBody,
+          formId: form ? selectedTemplateId : undefined, formValues: form ? formValues : undefined,
           requestId: selectedReqId, ministryLinkId, ministry: freeMinistry,
           officeTitle, deputyName, signatureTitle, footer: footerText,
         }),
@@ -499,6 +500,25 @@ export function LetterBuilderView({
               </div>
             </div>
 
+            {form && <fieldset className="space-y-2 rounded-ui-md border border-ui-border p-3">
+              <legend className="px-1 text-sm font-semibold">حقول {form.title}</legend>
+              {form.fields.map((field) => {
+                const id = `letter-field-${field.key}`;
+                const props = { id, maxLength: field.maxLength, value: formValues[field.key] ?? '',
+                  onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                    const value = event.target.value;
+                    setFormValues((current) => ({ ...current, [field.key]: value }));
+                  } };
+                return <div key={field.key}>
+                  <label htmlFor={id} className="block text-xs font-semibold">{field.label}{field.required && ' *'}</label>
+                  {field.multiline ? <Textarea {...props} rows={2} className="w-full" /> : <Input {...props} type={field.date ? 'date' : 'text'} className="w-full" />}
+                  {selectedRequest && field.fromRequest && <Button variant="secondary" size="sm" onClick={() => {
+                    const value = selectedRequest[field.fromRequest!].slice(0, field.maxLength);
+                    setFormValues((current) => ({ ...current, [field.key]: value }));
+                  }}>تعبئة من الطلب</Button>}
+                </div>;
+              })}
+            </fieldset>}
             <div className="flex flex-wrap gap-2.5 pt-3 border-t border-ui-border">
               {canIssue && <Button disabled={saving} onClick={() => void saveDraft()} variant="secondary" size="sm"><Save className="w-4 h-4" />حفظ مسودة</Button>}
               <Button
@@ -532,7 +552,7 @@ export function LetterBuilderView({
               <Button
                
                 disabled={saving}
-                onClick={() => void (canIssue ? handleIssue() : handleQueueForPrint())}
+                onClick={() => { if (formError) showToast(formError, 'error'); else void (canIssue ? handleIssue() : handleQueueForPrint()); }}
                 variant="accent" size="sm"
               >
                 <Send className="w-4 h-4" />

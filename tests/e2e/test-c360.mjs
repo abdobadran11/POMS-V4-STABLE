@@ -337,4 +337,27 @@ check('registering a visible reply clears the overdue alert and shows replied in
   (await api('GET','/api/corr/stats',undefined,renewed)).data.overdue === 0
   && (await followUpList('')).data.items.some((row) => row.id === finalDraft.data.document_id && row.follow_up_status === 'replied'));
 check('cancelled letters refuse follow-up changes', (await api('PUT', `${issueUrl}/follow-up`, {dueOn:today},renewed)).status === 409);
+// Structured form fields survive a draft and are assembled on the server before issue.
+const formKey = crypto.randomUUID();
+const formDraft = {...draftBody, title:'استعجال رد', templateId:'builtin:urgent', formValues:{previousNumber:'PREV-77'}};
+const partialForm = await putDraft(formKey, formDraft, 0, renewed);
+check('a structured draft keeps partially completed form values',
+  partialForm.status === 200 && (await api('GET','/api/letter-drafts',undefined,renewed)).data.drafts
+    .some((draft) => draft.id === formKey && draft.content.formValues.previousNumber === 'PREV-77'));
+const formIssue = {...draftIssue, issueKey:formKey, draftVersion:1, title:'استعجال رد', formId:'builtin:urgent'};
+const missingForm = await api('POST','/api/letter-issues',{...formIssue,formValues:{previousNumber:'PREV-77'}},renewed);
+const badDate = await api('POST','/api/letter-issues',{...formIssue,formValues:{previousNumber:'PREV-77',previousDate:'2026-02-31',reason:'حالة عاجلة'}},renewed);
+check('issue refuses missing required fields and invalid calendar dates', missingForm.status === 400
+  && /سبب الاستعجال/.test(missingForm.data.error) && badDate.status === 400);
+check('an existing structured draft cannot issue by omitting its form',
+  (await api('POST','/api/letter-issues',{...formIssue,formId:undefined},renewed)).status === 409);
+const renderedForm = await api('POST','/api/letter-issues',{...formIssue,formValues:{
+  previousNumber:'PREV-77',previousDate:'2026-12-10',reason:'حالة عاجلة',unexpected:'ignore me',
+}},renewed);
+const [storedForm] = await sql('SELECT letter FROM corr_issues WHERE id=$1',[renderedForm.data.id]);
+check('official issue stores entered labels and values in its PDF source and ignores unknown fields', renderedForm.status === 201
+  && storedForm.letter.body.includes('رقم الخطاب السابق: PREV-77')
+  && storedForm.letter.body.includes('تاريخ الخطاب السابق: 2026-12-10')
+  && storedForm.letter.body.includes('سبب الاستعجال: حالة عاجلة')
+  && !storedForm.letter.body.includes('ignore me'));
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); await pg.end(); process.exit(failed ? 1 : 0);
