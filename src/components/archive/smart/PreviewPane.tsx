@@ -80,7 +80,8 @@ export function PreviewPane({ id, onClose, onChanged, onGoFolder }: { id: string
   const save = async () => { if (!edit) return; try { await dms.patch(`documents/${id}`, { title: edit.title, description: edit.description, category: edit.category, keywords: edit.keywords.split(/[,،]/).map((k) => k.trim()).filter(Boolean), confidentiality: edit.confidentiality, docDate: edit.docDate || null, issueNo: edit.issueNo }); showToast('تم الحفظ', 'success'); await load(); onChanged(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر الحفظ', 'error'); } };
   const print = async () => {
     if (!blobUrl) { showToast('الطباعة متاحة للملفات المعروضة مباشرة (PDF والصور)', 'warning'); return; }
-    await dms.post(`documents/${id}/print-log`).catch(() => undefined);
+    try { await dms.post(`documents/${id}/print-log`); }
+    catch { showToast('تعذّر تسجيل طلب الطباعة. حاول مرة أخرى.', 'error'); return; }
     const w = window.open('', '_blank'); if (!w) return;
     const mark = detail?.watermark ? `<div style="position:fixed;inset:0;display:flex;flex-wrap:wrap;opacity:.15;font:700 22px sans-serif;transform:rotate(-20deg);pointer-events:none">${Array(60).fill(`<span style="padding:30px">${detail.watermark.replace(/</g, '&lt;')}</span>`).join('')}</div>` : '';
     w.document.write(`<title>${d?.name ?? ''}</title><body style="margin:0">${preview?.kind === 'raw' && preview.as === 'pdf' ? `<iframe src="${blobUrl}" style="border:0;width:100vw;height:100vh"></iframe>` : `<img src="${blobUrl}" style="max-width:100%">`}${mark}</body>`); w.document.close(); setTimeout(() => w.print(), 800);

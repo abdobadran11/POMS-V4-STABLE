@@ -42,7 +42,7 @@ function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void
   const [busy, setBusy] = useState(false);
   const replies = useLoad<{ replies: { id: string; title: string; name: string; received_at: string | null; registered_at: string | null; registered_by_name: string | null }[] }>(`/api/corr/${item.id}/replies`);
   const url = item.issue_id ? `/api/letter-issues/${item.issue_id}` : '';
-  const copies = useLoad<{ copies: { code: string; sha256: string; issued_by_name: string; issued_at: string; available: boolean }[] }>(
+  const copies = useLoad<{ events: { created_at: string; actor_name: string; action: string; details: string }[]; copies: { code: string; sha256: string; issued_by_name: string; issued_at: string; available: boolean }[] }>(
     url && hasPermission('dashboard.manager') ? `${url}/copies` : null);
   const dispatch = async () => {
     setBusy(true);
@@ -97,7 +97,10 @@ function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void
     { at: item.delivered_at, actor: item.delivered_by_name, action: 'إثبات التسليم' },
     { at: item.follow_up_changed_at, actor: item.follow_up_changed_by_name, action: item.follow_up_due_on ? 'تحديث موعد المتابعة' : 'إزالة موعد المتابعة' },
     ...((replies.data?.replies ?? []).map((reply) => ({ at: reply.registered_at, actor: reply.registered_by_name, action: `تسجيل رد · ${reply.title || reply.name}` }))),
-    ...((copies.data?.copies ?? []).map((copy) => ({ at: copy.issued_at, actor: copy.issued_by_name, action: `إنشاء نسخة · ${copy.code}` }))),
+    ...((copies.data?.events ?? []).map(event => ({
+      at: event.created_at, actor: event.actor_name,
+      action: `${event.action === 'print' ? 'طلب طباعة من النظام' : event.action === 'download' ? 'طلب تنزيل' : event.action} · ${event.details}`,
+    }))),
     { at: item.cancelled_at, actor: item.cancelled_by_name, action: 'إلغاء الخطاب' },
   ].filter(({ at }) => at !== null).sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
   return <div className="c3-card space-y-3" data-testid="letter-file">
@@ -169,7 +172,7 @@ function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void
       )}
       {!copies.data && !copies.err && !hasPermission('dashboard.manager') && <p>سجل النسخ متاح للمدير.</p>}
       {copies.err && <p role="alert">{copies.err}</p>}
-      {copies.data && <><h4>نسخ التسليم</h4>{copies.data.copies.map((copy) => <div key={copy.code} className="break-all">
+      {copies.data && <><h4>النسخ المسجلة</h4>{copies.data.copies.map((copy) => <div key={copy.code} className="break-all">
         <p><bdi>{copy.code}</bdi> · {copy.issued_by_name} · {officeTime(copy.issued_at)}</p>
         <small dir="ltr">SHA-256 {copy.sha256}</small>
         {copy.available && hasPermission('archive.download') && <Button variant="secondary" size="sm" disabled={busy}
@@ -206,6 +209,38 @@ export function RequestLetterFollowUp({ requestId }: { requestId: string }) {
   </section>;
 }
 
+interface CopyMatch {
+  code: string; issue_id: string; document_id: string; tracking_number: string; title: string;
+  issued_by_name: string; issued_at: string; available: boolean;
+}
+function CopyLookup({ open }: { open: (id: string) => void }) {
+  const [code, setCode] = useState('');
+  const [match, setMatch] = useState<CopyMatch | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const { hasPermission } = useAuth();
+  return <section className="c3-card"><form onSubmit={async e => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setError(''); setMatch(null);
+    try { setMatch(await api<CopyMatch>(`/api/letter-copy-register/${encodeURIComponent(code.trim())}`)); }
+    catch (err) { setError(err instanceof Error ? err.message : 'تعذر البحث'); }
+    finally { setBusy(false); }
+  }}>
+    <label>سجل خروج الخطابات · كود النسخة <input required dir="ltr" maxLength={16} pattern="[a-fA-F0-9]{16}"
+      value={code} disabled={busy} onChange={e => { setCode(e.target.value.trim()); setMatch(null); setError(''); }} /></label>
+    <button type="submit" disabled={busy}>بحث بالكود</button>
+  </form>
+  {error && <p role="alert">{error}</p>}
+  {match && <div><p>{match.title} · <bdi>{match.tracking_number}</bdi> · {match.issued_by_name} · {officeTime(match.issued_at)}</p>
+    <Button onClick={() => open(match.document_id)}>ملف الخطاب</Button>
+    {match.available && hasPermission('archive.download') && <Button onClick={() => void downloadAuthorizedFile(
+      `/api/letter-issues/${match.issue_id}/copies/${match.code}`, `${match.tracking_number}-${match.code}.pdf`
+    ).catch(err => setError(err.message))}>تنزيل النسخة المحفوظة للمقارنة</Button>}
+    {!match.available && <p>ملف هذه النسخة القديمة غير محفوظ</p>}
+  </div>}</section>;
+}
+
 /** Separate Outgoing / Incoming sections over the Smart Archive + the approval queue (suggestions never link anything until a person approves). */
 export function CorrespondenceView({ direction, initialFollowUp = '' }: { direction: 'outgoing' | 'incoming'; initialFollowUp?: FollowUpFilter | '' }) {
   const { hasPermission } = useAuth(); const n = useNotify(); const canEdit = hasPermission('archive.edit') && hasPermission('requests.update'); const [tab, setTab] = useState<'list' | 'pending'>('list'); const [q, setQ] = useState('');
@@ -220,6 +255,7 @@ export function CorrespondenceView({ direction, initialFollowUp = '' }: { direct
   return (
     <Shell title={direction === 'outgoing' ? 'الصادر' : 'الوارد'}>
       <div className="c3-grid" style={{ marginBottom: 10 }} data-testid="corr-stats">{(['outgoing', 'incoming', 'general', 'pending'] as const).map((k) => <div key={k} className="c3-card c3-stat" role="button" tabIndex={0} onClick={() => setTab(k === 'pending' ? 'pending' : 'list')}><b>{stats.data?.[k] ?? '…'}</b>{k === 'pending' ? 'بانتظار الاعتماد' : DIR_AR[k]}</div>)}</div>
+      {direction === 'outgoing' && hasPermission('dashboard.manager') && <CopyLookup open={setSelected} />}
       <Tabs tabs={[['list', direction === 'outgoing' ? 'الخطابات الصادرة' : 'الخطابات الواردة'], ['pending', 'مستندات بانتظار التصنيف']]} value={tab} onChange={setTab} />
       {tab === 'list' && <div className="c3-card"><input type="search" aria-label="بحث بالعنوان أو الرقم" placeholder="بحث بالعنوان أو الرقم" value={q} onChange={(e) => setQ(e.target.value)} />{direction === 'outgoing' && (
         <select aria-label="حالة متابعة الخطابات" value={followUp} onChange={(e) => setFollowUp(e.target.value as FollowUpFilter | '')}>

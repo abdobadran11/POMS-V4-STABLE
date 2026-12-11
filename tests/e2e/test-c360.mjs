@@ -205,6 +205,18 @@ const copies = (await api('GET', `${issueUrl}/copies`, undefined, A)).data.copie
 check('copy register records employee and unique SHA-256', copies.length === 2 && copies[0].issued_by_name
   && /^[0-9a-f]{64}$/.test(copies[0].sha256) && copies[0].sha256 !== copies[1].sha256);
 const saved = copies.find((entry) => entry.sha256 === crypto.createHash('sha256').update(copy.bytes).digest('hex'));
+const lookupUrl = `/api/letter-copy-register/${saved.code.toLowerCase()}`;
+const lookup = await api('GET', lookupUrl, undefined, A);
+check('copy lookup links the exact stored copy to its employee and issue', lookup.status === 200 &&
+  lookup.data.code === saved.code && lookup.data.issue_id === issued.data.id && lookup.data.issued_by_name === saved.issued_by_name);
+check('copy lookup restricted to managers', (await api('GET',lookupUrl,undefined,arch)).status === 403);
+await sql("CREATE FUNCTION reject_copy_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='إصدار نسخة PDF للتسليم' THEN RAISE EXCEPTION 'audit test'; END IF; RETURN NEW; END $$");
+await sql("CREATE TRIGGER reject_copy_event BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION reject_copy_event()");
+try {
+  const blocked = await api('POST', `${issueUrl}/copies`, undefined, A, true);
+  check('audit failure blocks PDF and rolls back copy', blocked.status >= 500 && !blocked.text.startsWith('%PDF') &&
+    (await api('GET', `${issueUrl}/copies`,undefined,A)).data.copies.length === 2);
+} finally { await sql('DROP TRIGGER reject_copy_event ON audit_logs'); await sql('DROP FUNCTION reject_copy_event()'); }
 const savedUrl = `${issueUrl}/copies/${saved?.code}`;
 const recovered = await api('GET', savedUrl, undefined, A, true);
 check('manager retrieves the original delivery PDF byte for byte and retrieval creates no new copy',

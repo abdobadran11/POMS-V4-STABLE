@@ -1,3 +1,5 @@
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { PoolClient } from 'pg';
 import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -327,9 +329,9 @@ export async function appendAuditPg(params: {
   userAgent?: string;
   prevValues?: Record<string, unknown> | null;
   newValues?: Record<string, unknown> | null;
-}): Promise<void> {
+}, options: { required?: boolean; client?: PoolClient } = {}): Promise<void> {
   try {
-    await db.insert(auditLogs).values({
+    await (options.client ? drizzle(options.client) : db).insert(auditLogs).values({
       id: crypto.randomUUID(),
       actorUid: params.actorUid,
       actorUsername: (params.actorUsername || '').slice(0, 80),
@@ -353,6 +355,7 @@ export async function appendAuditPg(params: {
     });
   } catch (err) {
     console.error('[POMS-PG] Audit append error:', err);
+    if (options.required) throw Object.assign(new Error('تعذّر تسجيل الحركة. حاول مرة أخرى.'), { statusCode: 503 });
   }
 }
 

@@ -42,14 +42,14 @@ export async function sendTrackedLetterCopy(req: Request, res: Response, issue: 
     if (!live.length) return false;
     await q('INSERT INTO corr_issue_copies (code, issue_id, sha256, issued_by_uid, issued_by_name, pdf_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
       [code, issue.id, sha, emp.uid, emp.fullName, pdf], client);
+    await appendAuditPg({
+      actorUid: emp.uid, actorUsername: emp.username, actorName: emp.fullName, action: inline ? 'معاينة نسخة خطاب برقم تتبع' : 'إصدار نسخة PDF للتسليم',
+      module: 'letters', targetType: 'correspondence', targetId: issue.id, details: code,
+      ipAddress: req.socket.remoteAddress ?? '', userAgent: String(req.headers['user-agent'] ?? ''),
+    }, { client, required: true });
     return true;
   });
   if (!stored) return res.status(409).json({ error: 'الخطاب ملغي' });
-  await appendAuditPg({
-    actorUid: emp.uid, actorUsername: emp.username, actorName: emp.fullName, action: inline ? 'معاينة نسخة خطاب برقم تتبع' : 'إصدار نسخة PDF للتسليم',
-    module: 'letters', targetType: 'correspondence', targetId: issue.id, details: code,
-    ipAddress: req.socket.remoteAddress ?? '', userAgent: String(req.headers['user-agent'] ?? ''),
-  });
   const name = `${issue.tracking_number}-${code}.pdf`;
   res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff').type('application/pdf');
   if (inline) res.set('Content-Disposition', `inline; filename="${name}"`);
@@ -69,9 +69,9 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       `SELECT i.id, i.letter, i.tracking_number FROM corr_issues i JOIN dms_documents d ON d.id::text = i.document_id
         WHERE i.id = $1 AND ${scope}`, args))[0];
   };
-  const audit = (req: Request, action: string, id: string, details: string) => {
+  const audit = (req: Request, action: string, id: string, details: string, required = false) => {
     const emp = employee(req);
-    return appendAuditPg({ actorUid: emp.uid, actorUsername: emp.username, actorName: emp.fullName, action, module: 'letters', targetType: 'correspondence', targetId: id, details, ipAddress: req.socket.remoteAddress ?? '', userAgent: String(req.headers['user-agent'] ?? '') });
+    return appendAuditPg({ actorUid: emp.uid, actorUsername: emp.username, actorName: emp.fullName, action, module: 'letters', targetType: 'correspondence', targetId: id, details, ipAddress: req.socket.remoteAddress ?? '', userAgent: String(req.headers['user-agent'] ?? '') }, { required });
   };
 
   const draftAuth = [...auth, requirePerm('letters.design')];
@@ -330,10 +330,26 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     return sendTrackedLetterCopy(req, res, issue, employee(req));
   }));
 
+  app.get('/api/letter-copy-register/:code', ...auth, requirePerm('dashboard.manager'), handle(async (req, res) => {
+    const code = String(req.params.code).trim().toUpperCase();
+    const args: unknown[] = [code];
+    const scope = docScopeSql(await scopeFor(employee(req)), args);
+    const [copy] = /^[A-F0-9]{16}$/.test(code) ? await q(`SELECT c.code,c.issue_id,c.issued_by_name,c.issued_at,
+      c.pdf_bytes IS NOT NULL AS available,i.tracking_number,i.document_id,d.title FROM corr_issue_copies c
+      JOIN corr_issues i ON i.id=c.issue_id JOIN dms_documents d ON d.id::text=i.document_id
+      WHERE c.code=$1 AND ${scope}`, args) : [];
+    if (!copy) return res.status(404).json({error:'النسخة غير متاحة'});
+    res.set('Cache-Control','private, no-store').json(copy);
+  }));
   app.get('/api/letter-issues/:id/copies', ...auth, requirePerm('dashboard.manager'), handle(async (req, res) => {
     const issue = await issueFor(req);
     if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });
-    res.json({ copies: await q('SELECT code, sha256, issued_by_name, issued_at, pdf_bytes IS NOT NULL AS available FROM corr_issue_copies WHERE issue_id=$1 ORDER BY issued_at DESC LIMIT 200', [issue.id]) });
+    const events = await q(`SELECT created_at,actor_name,action,details FROM audit_logs WHERE
+      (module='letters' AND target_type='correspondence' AND target_id=$1 AND action IN
+        ('معاينة نسخة خطاب برقم تتبع','إصدار نسخة PDF للتسليم','استرجاع نسخة PDF للتسليم'))
+      OR (module='archive' AND target_type='document' AND target_id=(SELECT document_id FROM corr_issues WHERE id=$1)
+        AND action IN ('print','download')) ORDER BY created_at DESC LIMIT 200`, [issue.id]);
+    res.json({ events, copies: await q('SELECT code, sha256, issued_by_name, issued_at, pdf_bytes IS NOT NULL AS available FROM corr_issue_copies WHERE issue_id=$1 ORDER BY issued_at DESC LIMIT 200', [issue.id]) });
   }));
   app.get('/api/letter-issues/:id/copies/:code', ...auth, requirePerm('dashboard.manager'), requirePerm('archive.download'), handle(async (req, res) => {
     const issue = await issueFor(req);
@@ -347,7 +363,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     if (crypto.createHash('sha256').update(copy.pdf_bytes).digest('hex') !== copy.sha256) {
       return res.status(409).json({ error: 'بصمة الملف المحفوظ غير مطابقة لسجل النسخة' });
     }
-    await audit(req, 'استرجاع نسخة PDF للتسليم', issue.id, code);
+    await audit(req, 'استرجاع نسخة PDF للتسليم', issue.id, code, true);
     res.set('Cache-Control', 'private, no-store').attachment(`${issue.tracking_number}-${code}.pdf`).type('application/pdf').send(copy.pdf_bytes);
   }));
 }

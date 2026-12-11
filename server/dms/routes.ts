@@ -30,9 +30,9 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   const { requireAuth, requirePerm } = ctx;
   const ah = (fn: (req: any, res: Response) => Promise<unknown>) => ctx.asyncHandler(async (req, res) => { await fn(req, res); });
   const emp = (req: Request) => (req as R).employee!;
-  const audit = (req: Request, action: string, type: string, id: string, details: string) =>
+  const audit = (req: Request, action: string, type: string, id: string, details: string, required = false) =>
     appendAuditPg({ actorUid: emp(req).uid, actorUsername: emp(req).username, actorName: emp(req).fullName, action, module: 'archive', targetType: type, targetId: id, details,
-      ipAddress: ctx.getClientIp(req), userAgent: ctx.getUserAgent(req) }).catch(() => undefined);
+      ipAddress: ctx.getClientIp(req), userAgent: ctx.getUserAgent(req) }, { required });
   const fail = (res: Response, code: number, msg: string) => res.status(code).json({ error: msg });
   const A = [requireAuth];
   const perm = (p: string) => [requireAuth, requirePerm(p)];
@@ -320,12 +320,12 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
       if (req.get('X-Requested-With') !== 'XMLHttpRequest') return fail(res, 403, 'افتح الخطاب من واجهة الأرشيف');
       if (req.query.original !== '1') return sendTrackedLetterCopy(req, res, official, emp(req), inline);
       if (inline || v || !hasPermission(emp(req), 'archive.download_original')) return fail(res, 403, 'تنزيل أصل الخطاب الرسمي يتطلب صلاحية مستقلة');
-      audit(req, 'download', 'document', official.document_id, `أصل خطاب ${official.tracking_number}`);
+      await audit(req, 'download', 'document', official.document_id, `أصل خطاب ${official.tracking_number}`, true);
       return sendBlob(req, res, x.d, false, sha, name);
     }
     if (req.query.original === '1') return fail(res, 404, 'لا يوجد أصل خطاب رسمي لهذا المستند');
     await q(`INSERT INTO dms_recent (uid, document_id) VALUES ($1,$2) ON CONFLICT (uid, document_id) DO UPDATE SET accessed_at = now()`, [emp(req).uid, x.d.id]);
-    audit(req, inline ? 'view' : 'download', 'document', x.d.id, `${x.d.archive_no} ${name}`);
+    await audit(req, inline ? 'view' : 'download', 'document', x.d.id, `${x.d.archive_no} ${name}`, true);
     await sendBlob(req, res, x.d, inline, sha, name);
   }));
   app.get('/api/dms/documents/:id/preview', ...perm('archive.view'), ah(async (req, res) => {
@@ -352,7 +352,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     }
     const f = path.join(storageRoot(), 'previews', `${x.d.sha256}.searchable.pdf`);
     if (!fs.existsSync(f)) return fail(res, 404, 'لا توجد نسخة قابلة للبحث لهذا المستند.');
-    audit(req, 'download', 'document', x.d.id, `${x.d.archive_no} searchable`);
+    await audit(req, 'download', 'document', x.d.id, `${x.d.archive_no} searchable`, true);
     res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(x.d.name.replace(/\.pdf$/i, '') + ' (قابل للبحث).pdf')}`);
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'private, no-store'); fs.createReadStream(f).pipe(res);
   }));
@@ -361,7 +361,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     res.json({ pages: await q('SELECT page_no, label, text, source FROM dms_pages WHERE document_id = $1 ORDER BY page_no', [x.d.id]), indexStatus: x.d.index_status, indexError: x.d.index_error });
   }));
   app.post('/api/dms/documents/:id/print-log', ...perm('archive.print'), ah(async (req, res) => {
-    const x = await docFor(req, res, req.params.id); if (!x) return; audit(req, 'print', 'document', x.d.id, x.d.archive_no); res.json({ ok: true });
+    const x = await docFor(req, res, req.params.id); if (!x) return; await audit(req, 'print', 'document', x.d.id, x.d.archive_no, true); res.json({ ok: true });
   }));
 
   // ------------------------------------------------------------------------------------ versions, lock, links
@@ -605,7 +605,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
       for (let i = 2; used.has(n); i++) n = n.replace(/(\.[^./]+)?$/, ` (${i})$1`); used.add(n);
       const file = blobPath(d.sha256); if (fs.existsSync(file)) entries.push({ name: n, file, mtime: new Date(d.source_modified_at ?? d.created_at) });
     }
-    audit(req, 'export', 'folder', fid ?? 'root', `${docs.length} ملف`);
+    await audit(req, 'export', 'folder', fid ?? 'root', `${entries.filter(entry => entry.file).length} ملف`, true);
     res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(rootName)}.zip`);
     try { await streamZip(res, entries); res.end(); } catch (e: any) { res.destroy(e); }
   }));
