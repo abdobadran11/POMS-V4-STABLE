@@ -179,6 +179,26 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     res.status(result.created ? 201 : 200).json(result.row);
   }));
 
+  app.put('/api/letter-issues/:id/follow-up', ...auth, requirePerm('requests.update'), handle(async (req, res) => {
+    const issue = await issueFor(req);
+    if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });
+    const dueOn = req.body?.dueOn;
+    if (dueOn !== null) {
+      const date = typeof dueOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dueOn) && !dueOn.startsWith('0000')
+        ? new Date(`${dueOn}T00:00:00Z`) : null;
+      if (!date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dueOn) {
+        return res.status(400).json({ error: 'أدخل تاريخ متابعة صحيحًا' });
+      }
+    }
+    const emp = employee(req);
+    const changed = await q(`UPDATE corr_issues SET follow_up_due_on=$2, follow_up_changed_at=now(),
+      follow_up_changed_by_uid=$3, follow_up_changed_by_name=$4
+      WHERE id=$1 AND cancelled_at IS NULL RETURNING id`, [issue.id, dueOn, emp.uid, emp.fullName]);
+    if (!changed.length) return res.status(409).json({ error: 'لا يمكن تغيير موعد متابعة خطاب ملغي' });
+    await audit(req, 'تعديل موعد متابعة خطاب', issue.id, dueOn ?? 'إزالة الموعد');
+    res.json({ ok: true });
+  }));
+
   app.post('/api/letter-issues/:id/dispatch', ...auth, requirePerm('requests.update'), handle(async (req, res) => {
     const issue = await issueFor(req);
     if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });

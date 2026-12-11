@@ -43,6 +43,7 @@ const UiKit = import.meta.env.DEV ? lazy(() => import('./ui/UiKit')) : null;
 const MinistriesView = lazy(() => import('./components/ministries/MinistriesView').then((m) => ({ default: m.MinistriesView })));
 import { AppSection } from './types/poms';
 import { PROFILE_TABS, type ProfileTab } from './components/c360/CitizenProfile';
+import type { FollowUpFilter } from './components/c360/followUp';
 import { DashWidgets } from './components/c360/DashWidgets';
 
 const VALID_SECTIONS: AppSection[] = [
@@ -117,6 +118,8 @@ function PomsAppContent() {
   /** deep link #c360/<file-number>/<tab> opens the file on that tab (e.g. social, docs, timeline) */
   const [c360Tab] = useState<ProfileTab | undefined>(() => { const m = /^#c360\/[^/]+\/([a-z]+)/.exec(window.location.hash); return m && (PROFILE_TABS as readonly string[]).includes(m[1]) ? (m[1] as ProfileTab) : undefined; });
   const [openTarget, setOpenTarget] = useState<{ section: AppSection; requestId?: string; documentId?: string; folderId?: string; nonce: number } | null>(null);
+  const [outgoingFilter, setOutgoingFilter] = useState<FollowUpFilter | ''>('');
+  useEffect(() => { if (activeSection !== 'outgoing') setOutgoingFilter(''); }, [activeSection]);
   const [searchCarryOver, setSearchCarryOver] = useState<{ section: AppSection; query: string } | null>(null);
 
   useEffect(() => {
@@ -222,7 +225,7 @@ function PomsAppContent() {
       onRefreshNotifications={data.refreshNotifications}
     >
       <Suspense fallback={<div role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-500" data-testid="section-loading">جارٍ التحميل…</div>}>
-      {activeSection === 'dashboard' && <DashWidgets onNavigate={setActiveSection} refreshKey={c3Version} />}
+      {activeSection === 'dashboard' && <DashWidgets onNavigate={(section, filter) => { setOutgoingFilter(filter ?? ''); setActiveSection(section); }} refreshKey={c3Version} />}
       {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
         <ExecutiveDashboard
           employees={data.employees}
@@ -351,8 +354,8 @@ function PomsAppContent() {
 
       {activeSection === 'directory' && <DirectoryView />}
       {activeSection === 'health' && <HealthView />}
-      {activeSection === 'outgoing' && <CorrespondenceView direction="outgoing" />}
-      {activeSection === 'incoming' && <CorrespondenceView direction="incoming" />}
+      {activeSection === 'outgoing' && <CorrespondenceView key="outgoing" direction="outgoing" initialFollowUp={outgoingFilter} />}
+      {activeSection === 'incoming' && <CorrespondenceView key="incoming" direction="incoming" />}
 
       {activeSection === 'ministries' && (
         <MinistriesView

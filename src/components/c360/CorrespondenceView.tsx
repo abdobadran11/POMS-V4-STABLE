@@ -3,9 +3,10 @@ import { Badge, Button } from '../../ui';
 import { fetchBlob } from '../archive/smart/dmsApi';
 import { downloadAuthorizedFile } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import { FOLLOW_UP_FILTERS, FOLLOW_UP_LABELS, type FollowUpFilter, type FollowUpStatus } from './followUp';
 import { Drawer, Shell, Tabs, api, dt, useLoad, useNotify } from './ui';
 
-interface Item { id: string; archive_no: string; title: string; name: string; ext: string; direction: string; corr_number: string; corr_date: string | null; org_name: string | null; request_number: string | null; citizen_name: string | null; replies: number; reply_to: number; outgoing_links: { id: string; number: string }[]; issued_at: string | null; issued_by_name: string | null; issue_id: string | null; sent_at: string | null; sent_method: string | null; sent_by_name: string | null; sent_note: string | null; cancelled_at: string | null; cancelled_by_name: string | null; cancellation_reason: string | null; delivered_at: string | null; delivered_by_name: string | null; delivery_name: string | null }
+interface Item { id: string; archive_no: string; title: string; name: string; ext: string; direction: string; corr_number: string; corr_date: string | null; org_name: string | null; request_number: string | null; citizen_name: string | null; replies: number; reply_to: number; outgoing_links: { id: string; number: string }[]; issued_at: string | null; issued_by_name: string | null; issue_id: string | null; sent_at: string | null; sent_method: string | null; sent_by_name: string | null; sent_note: string | null; cancelled_at: string | null; cancelled_by_name: string | null; cancellation_reason: string | null; delivered_at: string | null; delivered_by_name: string | null; delivery_name: string | null; follow_up_due_on: string | null; follow_up_status: FollowUpStatus | null; follow_up_changed_at: string | null; follow_up_changed_by_name: string | null }
 interface Sug { document: { id: string; title: string; archiveNo: string }; suggested: { direction: string; org: { id: string; name: string } | null; request: { id: string; number: string } | null; citizen: { id: string; name: string } | null; reasons: string[]; duplicates: { id: string; archive_no: string; name: string }[] } }
 const DIR_AR: Record<string, string> = { outgoing: 'صادر', incoming: 'وارد', general: 'أرشيف عام' };
 const officeTime = (value?: string | null) => value
@@ -36,6 +37,7 @@ function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void
   const [method, setMethod] = useState('');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
+  const [dueOn, setDueOn] = useState(item.follow_up_due_on ?? '');
   const [proof, setProof] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const replies = useLoad<{ replies: { id: string; title: string; name: string; received_at: string | null; registered_at: string | null; registered_by_name: string | null }[] }>(`/api/corr/${item.id}/replies`);
@@ -67,6 +69,11 @@ function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void
       n.ok('تم تسجيل التسليم'); onChanged();
     } catch (error) { n.bad(error); } finally { setBusy(false); }
   };
+  const saveFollowUp = async () => {
+    setBusy(true);
+    try { await api(`${url}/follow-up`, 'PUT', { dueOn: dueOn || null }); n.ok('تم تحديث موعد المتابعة'); onChanged(); }
+    catch (error) { n.bad(error); } finally { setBusy(false); }
+  };
   const download = async (endpoint: string, name: string, verb: 'GET' | 'POST' = 'GET') => {
     setBusy(true);
     try { await downloadAuthorizedFile(endpoint, name, verb); copies.reload(); }
@@ -88,6 +95,7 @@ function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void
     { at: item.issued_at, actor: item.issued_by_name, action: 'إصدار الخطاب' },
     { at: item.sent_at, actor: item.sent_by_name, action: 'تسجيل الإرسال' },
     { at: item.delivered_at, actor: item.delivered_by_name, action: 'إثبات التسليم' },
+    { at: item.follow_up_changed_at, actor: item.follow_up_changed_by_name, action: item.follow_up_due_on ? 'تحديث موعد المتابعة' : 'إزالة موعد المتابعة' },
     ...((replies.data?.replies ?? []).map((reply) => ({ at: reply.registered_at, actor: reply.registered_by_name, action: `تسجيل رد · ${reply.title || reply.name}` }))),
     ...((copies.data?.copies ?? []).map((copy) => ({ at: copy.issued_at, actor: copy.issued_by_name, action: `إنشاء نسخة · ${copy.code}` }))),
     { at: item.cancelled_at, actor: item.cancelled_by_name, action: 'إلغاء الخطاب' },
@@ -134,6 +142,14 @@ function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void
           <input aria-label="سبب إلغاء الخطاب" placeholder="سبب الإلغاء" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button variant="secondary" disabled={!reason.trim() || busy} onClick={() => void cancel()}>إلغاء الخطاب</Button>
         </div>}
+      {url && <div className="space-y-2">
+        <p>موعد المتابعة · {item.follow_up_due_on ? <bdi>{item.follow_up_due_on}</bdi> : 'غير محدد'}</p>
+        {item.follow_up_status && <p>{FOLLOW_UP_LABELS[item.follow_up_status]}</p>}
+        {!item.cancelled_at && hasPermission('requests.update') && <div className="c3-bar">
+          <label>موعد المتابعة <input type="date" value={dueOn} onChange={(event) => setDueOn(event.target.value)} /></label>
+          <Button variant="secondary" disabled={busy || dueOn === (item.follow_up_due_on ?? '')} onClick={() => void saveFollowUp()}>حفظ الموعد</Button>
+        </div>}
+      </div>}
       {!url && <p>لا توجد بيانات إرسال أو تسليم لهذا الخطاب المؤرشف.</p>}
       </>}
       {section === 'replies' && <>
@@ -171,13 +187,33 @@ function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void
     </div>;
 }
 
+export function RequestLetterFollowUp({ requestId }: { requestId: string }) {
+  const { hasPermission } = useAuth();
+  const [selected, setSelected] = useState<string | null>(null);
+  const letters = useLoad<{ items: Item[] }>(hasPermission('archive.view')
+    ? `/api/corr/list?direction=outgoing&requestId=${encodeURIComponent(requestId)}` : null);
+  if (!hasPermission('archive.view') || (!letters.err && !letters.data?.items.length)) return null;
+  return <section className="rounded-xl border border-ui-border bg-ui-surface p-4 space-y-2">
+    <h3 className="text-sm font-bold">متابعة خطابات الطلب</h3>
+    {letters.err && <p role="alert">{letters.err}</p>}
+    <ul className="space-y-2">{letters.data?.items.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
+      <span>{item.org_name || 'جهة غير محددة'}</span>
+      <Button variant="secondary" size="sm" onClick={() => setSelected(item.id)}>{item.corr_number || item.archive_no}</Button>
+      <span>{item.follow_up_status ? FOLLOW_UP_LABELS[item.follow_up_status] : 'صادر مؤرشف'}</span>
+      {item.follow_up_due_on && <bdi>{item.follow_up_due_on}</bdi>}
+    </li>)}</ul>
+    {selected && <LetterFile key={selected} documentId={selected} onClose={() => setSelected(null)} onChanged={letters.reload} />}
+  </section>;
+}
+
 /** Separate Outgoing / Incoming sections over the Smart Archive + the approval queue (suggestions never link anything until a person approves). */
-export function CorrespondenceView({ direction }: { direction: 'outgoing' | 'incoming' }) {
+export function CorrespondenceView({ direction, initialFollowUp = '' }: { direction: 'outgoing' | 'incoming'; initialFollowUp?: FollowUpFilter | '' }) {
   const { hasPermission } = useAuth(); const n = useNotify(); const canEdit = hasPermission('archive.edit') && hasPermission('requests.update'); const [tab, setTab] = useState<'list' | 'pending'>('list'); const [q, setQ] = useState('');
+  const [followUp, setFollowUp] = useState<FollowUpFilter | ''>(initialFollowUp);
   const [selected, setSelected] = useState<string | null>(null);
   const [tracking, setTracking] = useState('');
   const [receivedDate, setReceivedDate] = useState('');
-  const list = useLoad<{ items: Item[] }>(tab === 'list' ? `/api/corr/list?direction=${direction}&q=${encodeURIComponent(q)}` : null, [q]); const pend = useLoad<{ items: { id: string; archive_no: string; title: string; name: string; created_at: string }[] }>(tab === 'pending' ? '/api/corr/pending' : null); const stats = useLoad<{ outgoing: number; incoming: number; general: number; pending: number }>('/api/corr/stats');
+  const list = useLoad<{ items: Item[] }>(tab === 'list' ? `/api/corr/list?direction=${direction}&q=${encodeURIComponent(q)}&followUp=${direction === 'outgoing' ? followUp : ''}` : null, [q]); const pend = useLoad<{ items: { id: string; archive_no: string; title: string; name: string; created_at: string }[] }>(tab === 'pending' ? '/api/corr/pending' : null); const stats = useLoad<{ outgoing: number; incoming: number; general: number; pending: number }>('/api/corr/stats');
   const [sug, setSug] = useState<Sug | null>(null); const [dir, setDir] = useState('general'); const [num, setNum] = useState(''); const [date, setDate] = useState('');
   const suggest = async (id: string) => { try { const s = await api<Sug>('/api/corr/suggest', 'POST', { documentId: id }); setSug(s); setDir(s.suggested.direction); setNum(''); setDate(''); setTracking(''); setReceivedDate(''); } catch (e) { n.bad(e); } };
   const approve = async () => { if (!sug) return; try { await api('/api/corr/approve', 'POST', { documentId: sug.document.id, direction: dir, orgId: sug.suggested.org?.id, requestId: sug.suggested.request?.id, citizenId: sug.suggested.citizen?.id, number: num || undefined, date: date || undefined, replyTracking: dir === 'incoming' ? tracking : undefined, receivedAt: dir === 'incoming' && tracking && receivedDate ? new Date(receivedDate).toISOString() : undefined }); n.ok('تم اعتماد التصنيف وإنشاء الارتباطات'); setSug(null); list.reload(); pend.reload(); stats.reload(); } catch (e) { n.bad(e); } };
@@ -185,7 +221,12 @@ export function CorrespondenceView({ direction }: { direction: 'outgoing' | 'inc
     <Shell title={direction === 'outgoing' ? 'الصادر' : 'الوارد'}>
       <div className="c3-grid" style={{ marginBottom: 10 }} data-testid="corr-stats">{(['outgoing', 'incoming', 'general', 'pending'] as const).map((k) => <div key={k} className="c3-card c3-stat" role="button" tabIndex={0} onClick={() => setTab(k === 'pending' ? 'pending' : 'list')}><b>{stats.data?.[k] ?? '…'}</b>{k === 'pending' ? 'بانتظار الاعتماد' : DIR_AR[k]}</div>)}</div>
       <Tabs tabs={[['list', direction === 'outgoing' ? 'الخطابات الصادرة' : 'الخطابات الواردة'], ['pending', 'مستندات بانتظار التصنيف']]} value={tab} onChange={setTab} />
-      {tab === 'list' && <div className="c3-card"><input type="search" aria-label="بحث بالعنوان أو الرقم" placeholder="بحث بالعنوان أو الرقم" value={q} onChange={(e) => setQ(e.target.value)} /><div style={{ overflowX: 'auto' }}><table className="c3-table" data-testid="corr-table" aria-label="المراسلات"><thead><tr><th>الرقم الأصلي</th><th>التاريخ الأصلي</th><th>العنوان</th><th>الجهة</th><th>الطلب</th><th>المواطن</th><th>{direction === 'outgoing' ? 'الردود' : 'رد على'}</th></tr></thead><tbody>{list.data?.items.map((i) => <tr key={i.id}><td>{direction === 'outgoing' ? <Button variant="secondary" size="sm" onClick={() => setSelected(i.id)}>{i.corr_number || i.archive_no}</Button> : i.corr_number || i.archive_no}</td><td>{dt(i.corr_date)}</td><td>{direction === 'outgoing' ? <Button variant="secondary" size="sm" onClick={() => setSelected(i.id)}>{i.title || i.name}</Button> : i.title || i.name}</td><td>{i.org_name ?? '—'}</td><td>{i.request_number ?? '—'}</td><td>{i.citizen_name ?? '—'}</td><td>{direction === 'outgoing' ? <>{i.issue_id && <span>{i.cancelled_at ? 'ملغي' : i.delivered_at ? 'تم التسليم' : i.sent_at ? 'أُرسل' : 'جاهز للإرسال'} · </span>}{i.replies}</> : i.outgoing_links.map((link) => <Button key={link.id} variant="secondary" size="sm" onClick={() => setSelected(link.id)}>{link.number}</Button>)}</td></tr>)}{list.data && !list.data.items.length && <tr><td colSpan={7} className="c3-muted">لا توجد مراسلات معتمدة.</td></tr>}</tbody></table></div></div>}
+      {tab === 'list' && <div className="c3-card"><input type="search" aria-label="بحث بالعنوان أو الرقم" placeholder="بحث بالعنوان أو الرقم" value={q} onChange={(e) => setQ(e.target.value)} />{direction === 'outgoing' && (
+        <select aria-label="حالة متابعة الخطابات" value={followUp} onChange={(e) => setFollowUp(e.target.value as FollowUpFilter | '')}>
+          <option value="">كل حالات المتابعة</option>
+          {Object.entries(FOLLOW_UP_FILTERS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      )}<div style={{ overflowX: 'auto' }}><table className="c3-table" data-testid="corr-table" aria-label="المراسلات"><thead><tr><th>الرقم الأصلي</th><th>التاريخ الأصلي</th><th>العنوان</th><th>الجهة</th><th>الطلب</th><th>المواطن</th><th>{direction === 'outgoing' ? 'الردود' : 'رد على'}</th></tr></thead><tbody>{list.data?.items.map((i) => <tr key={i.id}><td>{direction === 'outgoing' ? <Button variant="secondary" size="sm" onClick={() => setSelected(i.id)}>{i.corr_number || i.archive_no}</Button> : i.corr_number || i.archive_no}</td><td>{dt(i.corr_date)}</td><td>{direction === 'outgoing' ? <Button variant="secondary" size="sm" onClick={() => setSelected(i.id)}>{i.title || i.name}</Button> : i.title || i.name}</td><td>{i.org_name ?? '—'}</td><td>{i.request_number ?? '—'}</td><td>{i.citizen_name ?? '—'}</td><td>{direction === 'outgoing' ? <>{i.issue_id && <span>{i.follow_up_status ? FOLLOW_UP_LABELS[i.follow_up_status] : '—'} · {i.follow_up_due_on && <bdi>{i.follow_up_due_on} · </bdi>}</span>}{i.replies}</> : i.outgoing_links.map((link) => <Button key={link.id} variant="secondary" size="sm" onClick={() => setSelected(link.id)}>{link.number}</Button>)}</td></tr>)}{list.data && !list.data.items.length && <tr><td colSpan={7} className="c3-muted">لا توجد مراسلات معتمدة.</td></tr>}</tbody></table></div></div>}
       {tab === 'pending' && <div className="c3-card"><div className="c3-muted">يقترح النظام التصنيف والمؤسسة والطلب من نص المستند (OCR) محلياً، ولا يُنشئ أي ارتباط قبل اعتمادك.</div><table className="c3-table" data-testid="pending-table"><tbody>{pend.data?.items.map((d) => <tr key={d.id}><td>{d.title || d.name}</td><td><Badge>{d.archive_no}</Badge></td><td>{canEdit && <Button variant="secondary" size="sm" onClick={() => void suggest(d.id)}>اقتراح التصنيف</Button>}</td></tr>)}</tbody></table></div>}
       {list.err && <p role="alert">{list.err}</p>}
       {selected && <LetterFile key={selected} documentId={selected} onClose={() => setSelected(null)} onChanged={() => { list.reload(); stats.reload(); }} />}

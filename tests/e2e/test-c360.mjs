@@ -308,4 +308,33 @@ const outstandingDrafts = (await api('GET','/api/letter-drafts',undefined,renewe
 check('issuing one ministry produces tracking, consumes only its draft, and prevents that draft from being re-created',
   finalDraft.status === 201 && Boolean(finalDraft.data.tracking_number) && outstandingDrafts.length === 1
   && outstandingDrafts[0].id === draftB && (await putDraft(draftA,draftBody,0,renewed)).status === 409);
+// Follow-up dates and dashboard buckets use Cairo dates and live replies.
+const followUpIssue = `/api/letter-issues/${finalDraft.data.id}`;
+const { yesterday, today } = (await sql(`SELECT ((now() AT TIME ZONE 'Africa/Cairo')::date - 1)::text yesterday,
+  (now() AT TIME ZONE 'Africa/Cairo')::date::text today`))[0];
+const schedule = (dueOn, token = renewed) => api('PUT', `${followUpIssue}/follow-up`, {dueOn}, token);
+const followUpList = (filter) => api('GET', `/api/corr/list?direction=outgoing&requestId=legacy-r1&followUp=${filter}`, undefined, renewed);
+check('follow-up dates validate permissions and calendar dates',
+  (await schedule(yesterday, nobody)).status === 403 && (await schedule('2026-02-31')).status === 400);
+check('an unsent letter may be scheduled and is not overdue yet', (await schedule(yesterday)).status === 200
+  && (await followUpList('ready')).data.items.some((row) => row.id === finalDraft.data.document_id)
+  && (await followUpList('overdue')).data.items.length === 0);
+await api('POST', `${followUpIssue}/dispatch`, {method:'تسليم يدوي'}, renewed);
+const overdue = (await followUpList('overdue')).data.items.find((row) => row.id === finalDraft.data.document_id);
+check('a sent letter past the Cairo follow-up date appears in the dashboard and the request filter', overdue?.follow_up_due_on === yesterday
+  && overdue.follow_up_status === 'overdue' && (await api('GET','/api/corr/stats',undefined,renewed)).data.overdue === 1);
+await schedule(today);
+check('a letter due today in Cairo is awaiting reply rather than overdue', (await followUpList('overdue')).data.items.length === 0
+  && (await followUpList('awaiting_reply')).data.items.some((row) => row.id === finalDraft.data.document_id));
+await schedule(null);
+check('removing the date leaves the sent letter in the awaiting bucket',
+  (await followUpList('awaiting_reply')).data.items.some((row) => row.id === finalDraft.data.document_id && row.follow_up_due_on === null));
+await schedule(yesterday);
+const followUpReply = await mkDoc('رد متابعة', 'رد وصل للطلب');
+await api('POST','/api/corr/approve',{documentId:followUpReply,direction:'incoming',replyTracking:finalDraft.data.tracking_number,
+  receivedAt:new Date(Date.now()-60000).toISOString()},renewed);
+check('registering a visible reply clears the overdue alert and shows replied in the request',
+  (await api('GET','/api/corr/stats',undefined,renewed)).data.overdue === 0
+  && (await followUpList('')).data.items.some((row) => row.id === finalDraft.data.document_id && row.follow_up_status === 'replied'));
+check('cancelled letters refuse follow-up changes', (await api('PUT', `${issueUrl}/follow-up`, {dueOn:today},renewed)).status === 409);
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); await pg.end(); process.exit(failed ? 1 : 0);

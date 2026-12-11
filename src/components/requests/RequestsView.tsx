@@ -1,3 +1,4 @@
+import { RequestLetterFollowUp } from '../c360/CorrespondenceView';
 import { LinkedArchiveDocs } from '../archive/smart/LinkedArchiveDocs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -944,6 +945,7 @@ export function RequestsView({
               )}
             </div>
 
+            <RequestLetterFollowUp key={selectedRequest.id} requestId={selectedRequest.id} />
             <LinkedArchiveDocs type="request" id={selectedRequest.id} />
 
             {/* Official Ministry Reply Text & Scanned Documents */}

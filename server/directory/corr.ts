@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import type { ChatContext } from '../chat.ts';
+import { hasPermission } from '../rbac.ts';
 import { appendAuditPg } from '../pgStore.ts';
 import { normalizeArabic, docScopeSql, q, scopeFor, tx, type Emp } from '../dms/store.ts';
 import { nameKey } from './importer.ts';
@@ -13,10 +14,27 @@ const OUT = ['صادر رقم', 'صادر برقم', 'نرجو التكرم', '�
 const CORRESPONDENCE_FIELDS = `d.id, d.archive_no, d.title, d.name, d.ext, c.direction, c.corr_number, c.corr_date,
   coalesce(i.ministry_name,o.name) AS org_name, i.id AS issue_id, i.issued_at, i.issued_by_name,
   i.sent_at, i.sent_method, i.sent_by_name, i.sent_note, i.cancelled_at, i.cancelled_by_name, i.cancellation_reason,
-  i.delivered_at, i.delivered_by_name, i.delivery_name, r.request_number, ci.full_name AS citizen_name`;
+  i.delivered_at, i.delivered_by_name, i.delivery_name, i.follow_up_due_on::text AS follow_up_due_on,
+  i.follow_up_changed_at, i.follow_up_changed_by_name, r.request_number, ci.full_name AS citizen_name`;
 const CORRESPONDENCE_FROM = `FROM corr_docs c JOIN dms_documents d ON d.id::text = c.document_id
   LEFT JOIN dir_orgs o ON o.id = c.org_id LEFT JOIN corr_issues i ON i.document_id = c.document_id
   LEFT JOIN requests r ON r.id = c.request_id LEFT JOIN citizens ci ON ci.id = c.citizen_id`;
+
+const readyForDispatch = "c.direction='outgoing' AND i.id IS NOT NULL AND i.cancelled_at IS NULL AND i.sent_at IS NULL";
+function hasVisibleReply(replyScope: string) {
+  return `EXISTS (SELECT 1 FROM corr_replies x JOIN dms_documents linked ON linked.id::text=x.incoming_doc_id
+    JOIN corr_docs reply ON reply.document_id=x.incoming_doc_id AND reply.approved AND reply.direction='incoming'
+    WHERE x.outgoing_doc_id=i.document_id AND ${replyScope})`;
+}
+const awaitingReply = (replyScope: string) =>
+  `c.direction='outgoing' AND i.cancelled_at IS NULL AND i.sent_at IS NOT NULL AND NOT ${hasVisibleReply(replyScope)}`;
+const overdueReply = (replyScope: string) =>
+  `${awaitingReply(replyScope)} AND i.follow_up_due_on < (now() AT TIME ZONE 'Africa/Cairo')::date`;
+function followUpStatus(replyScope: string) {
+  return `CASE WHEN i.id IS NULL THEN NULL WHEN i.cancelled_at IS NOT NULL THEN 'cancelled'
+    WHEN ${readyForDispatch} THEN 'ready' WHEN ${overdueReply(replyScope)} THEN 'overdue'
+    WHEN ${awaitingReply(replyScope)} THEN 'awaiting_reply' ELSE 'replied' END AS follow_up_status`;
+}
 
 export function registerCorrRoutes(app: Express, ctx: ChatContext) {
   const { requireAuth, requirePerm } = ctx; const E = (r: Request) => (r as R).employee; const ah = (fn: (req: R, res: Response) => Promise<unknown>) => ctx.asyncHandler(async (req, res) => { await fn(req as R, res); });
@@ -25,8 +43,18 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
   const visible = async (req: R, id: string) => { const s = await scopeFor(E(req)); const p: unknown[] = [id]; return (await q<any>(`SELECT d.id, d.archive_no, d.title, d.name, d.sha256, d.doc_type, d.doc_date, d.issue_no, d.ministry_id FROM dms_documents d WHERE d.id::text = $1 AND ${docScopeSql(s, p, 'd')}`, p))[0]; };
   app.get('/api/corr/list', ...view, ah(async (req, res) => { const dir = ['outgoing', 'incoming', 'general'].includes(String(req.query.direction)) ? String(req.query.direction) : ''; const s = await scopeFor(E(req)); const p: unknown[] = []; const scope = docScopeSql(s, p, 'd'); const w = [scope, 'c.approved'];
     if (dir) { p.push(dir); w.push(`c.direction = $${p.length}`); } const t = str(req.query.q, 80); if (t) { p.push(`%${t.replace(/[%_\\]/g, '\\$&')}%`); w.push(`(d.title ILIKE $${p.length} OR d.name ILIKE $${p.length} OR c.corr_number ILIKE $${p.length} OR EXISTS (SELECT 1 FROM corr_issue_copies cp WHERE cp.issue_id = i.id AND cp.code ILIKE $${p.length}))`); }
+    const requestId = str(req.query.requestId, 80);
+    if (requestId) {
+      if (!hasPermission(E(req), 'requests.view')) return res.status(403).json({ error: 'لا تملك صلاحية عرض الطلبات' });
+      p.push(requestId); w.push(`c.request_id=$${p.length}`);
+    }
     const linkedScope = docScopeSql(s, p, 'linked');
-    res.json({ items: await q(`SELECT ${CORRESPONDENCE_FIELDS}, c.org_id, c.request_id, c.citizen_id,
+    const followUp = typeof req.query.followUp === 'string' ? req.query.followUp : '';
+    if (followUp === 'ready') w.push(readyForDispatch);
+    if (followUp === 'awaiting_reply') w.push(awaitingReply(linkedScope));
+    if (followUp === 'overdue') w.push(overdueReply(linkedScope));
+    const dueOrder = followUp === 'awaiting_reply' || followUp === 'overdue' ? 'i.follow_up_due_on ASC NULLS LAST, ' : '';
+    res.json({ items: await q(`SELECT ${CORRESPONDENCE_FIELDS}, ${followUpStatus(linkedScope)}, c.org_id, c.request_id, c.citizen_id,
       (SELECT count(*) FROM corr_replies x JOIN dms_documents linked ON linked.id::text=x.incoming_doc_id
        JOIN corr_docs target ON target.document_id=x.incoming_doc_id AND target.approved AND target.direction='incoming'
        WHERE x.outgoing_doc_id=d.id::text AND ${linkedScope})::int AS replies,
@@ -40,7 +68,7 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
         JOIN corr_docs target ON target.document_id=x.outgoing_doc_id AND target.approved AND target.direction='outgoing'
         WHERE x.incoming_doc_id=d.id::text AND ${linkedScope}
       ) sources ON true
-      WHERE ${w.join(' AND ')} ORDER BY coalesce(c.corr_date, d.created_at::date) DESC, d.created_at DESC LIMIT 300`, p) }); }));
+      WHERE ${w.join(' AND ')} ORDER BY ${dueOrder}coalesce(c.corr_date, d.created_at::date) DESC, d.created_at DESC LIMIT 300`, p) }); }));
   app.get('/api/corr/file', ...view, ah(async (req, res) => {
     const documentId = str(req.query.documentId, 60);
     const tracking = str(req.query.tracking, 80).toUpperCase();
@@ -48,19 +76,28 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
     const params: unknown[] = [documentId || tracking];
     const scope = await scopeFor(E(req));
     const filter = docScopeSql(scope, params);
-    const [item] = await q<{ id: string }>(`SELECT ${CORRESPONDENCE_FIELDS} ${CORRESPONDENCE_FROM}
+    const replyScope = docScopeSql(scope, params, 'linked');
+    const [item] = await q<{ id: string }>(`SELECT ${CORRESPONDENCE_FIELDS}, ${followUpStatus(replyScope)} ${CORRESPONDENCE_FROM}
       WHERE c.approved AND c.direction='outgoing' AND ${documentId ? 'c.document_id' : 'i.tracking_number'}=$1 AND ${filter}`, params);
     if (!item) return res.status(404).json({ error: 'ملف الخطاب غير متاح' });
     res.json({ item });
   }));
   app.get('/api/corr/pending', ...view, ah(async (req, res) => { const s = await scopeFor(E(req)); const p: unknown[] = []; const scope = docScopeSql(s, p, 'd'); res.json({ items: await q(`SELECT d.id, d.archive_no, d.title, d.name, d.created_at, c.suggested FROM dms_documents d LEFT JOIN corr_docs c ON c.document_id = d.id::text WHERE ${scope} AND (c.document_id IS NULL OR NOT c.approved) ORDER BY d.created_at DESC LIMIT 100`, p) }); }));
-  app.get('/api/corr/stats', ...view, ah(async (req, res) => { const s = await scopeFor(E(req)); const p: unknown[] = []; const scope = docScopeSql(s, p, 'd'); const r = (await q<any>(`SELECT count(*) FILTER (WHERE c.approved AND c.direction = 'outgoing')::int AS outgoing, count(*) FILTER (WHERE c.approved AND c.direction = 'incoming')::int AS incoming, count(*) FILTER (WHERE c.approved AND c.direction = 'general')::int AS general, count(*) FILTER (WHERE c.document_id IS NULL OR NOT c.approved)::int AS pending,
-      count(*) FILTER (WHERE c.approved AND i.id IS NOT NULL AND i.cancelled_at IS NULL AND i.sent_at IS NULL)::int AS ready,
-      count(*) FILTER (WHERE c.approved AND i.cancelled_at IS NULL AND i.sent_at IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM corr_replies r JOIN dms_documents reply ON reply.id::text=r.incoming_doc_id
-        WHERE r.outgoing_doc_id=i.document_id AND reply.deleted_at IS NULL
-      ))::int AS awaiting_reply FROM dms_documents d LEFT JOIN corr_docs c ON c.document_id = d.id::text
-      LEFT JOIN corr_issues i ON i.document_id=d.id::text WHERE ${scope}`, p))[0]; res.json(r); }));
+  app.get('/api/corr/stats', ...view, ah(async (req, res) => {
+    const s = await scopeFor(E(req)); const p: unknown[] = [];
+    const scope = docScopeSql(s, p, 'd');
+    const replyScope = docScopeSql(s, p, 'linked');
+    const [r] = await q(`SELECT count(*) FILTER (WHERE c.approved AND c.direction = 'outgoing')::int AS outgoing,
+      count(*) FILTER (WHERE c.approved AND c.direction = 'incoming')::int AS incoming,
+      count(*) FILTER (WHERE c.approved AND c.direction = 'general')::int AS general,
+      count(*) FILTER (WHERE c.document_id IS NULL OR NOT c.approved)::int AS pending,
+      count(*) FILTER (WHERE c.approved AND ${readyForDispatch})::int AS ready,
+      count(*) FILTER (WHERE c.approved AND ${awaitingReply(replyScope)})::int AS awaiting_reply,
+      count(*) FILTER (WHERE c.approved AND ${overdueReply(replyScope)})::int AS overdue
+      FROM dms_documents d LEFT JOIN corr_docs c ON c.document_id = d.id::text
+      LEFT JOIN corr_issues i ON i.document_id=d.id::text WHERE ${scope}`, p);
+    res.json(r);
+  }));
   app.post('/api/corr/suggest', ...edit, ah(async (req, res) => { const d = await visible(req, str(req.body?.documentId, 60)); if (!d) return res.status(404).json({ error: 'المستند غير متاح' });
     const text = normalizeArabic((await q<{ t: string }>('SELECT string_agg(norm, \' \') AS t FROM dms_pages WHERE document_id = $1', [d.id]))[0]?.t ?? '').slice(0, 30000) + ' ' + normalizeArabic(`${d.title} ${d.name}`); const reasons: string[] = [];
     const so = OUT.filter((k) => text.includes(k)).length; const si = IN.filter((k) => text.includes(k)).length; const direction = so > si ? 'outgoing' : si > so ? 'incoming' : 'general'; if (direction !== 'general') reasons.push(direction === 'outgoing' ? 'عبارات صادر في النص' : 'عبارات وارد في النص');
