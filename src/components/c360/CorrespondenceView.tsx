@@ -1,17 +1,36 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Badge, Button } from '../../ui';
+import { fetchBlob } from '../archive/smart/dmsApi';
 import { downloadAuthorizedFile } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { Drawer, Shell, Tabs, api, dt, useLoad, useNotify } from './ui';
 
-interface Item { id: string; archive_no: string; title: string; name: string; direction: string; corr_number: string; corr_date: string | null; org_name: string | null; request_number: string | null; citizen_name: string | null; replies: number; reply_to: number; issue_id: string | null; sent_at: string | null; sent_method: string | null; sent_by_name: string | null; sent_note: string | null; cancelled_at: string | null; cancelled_by_name: string | null; cancellation_reason: string | null; delivered_at: string | null; delivered_by_name: string | null; delivery_name: string | null }
+interface Item { id: string; archive_no: string; title: string; name: string; ext: string; direction: string; corr_number: string; corr_date: string | null; org_name: string | null; request_number: string | null; citizen_name: string | null; replies: number; reply_to: number; outgoing_links: { id: string; number: string }[]; issued_at: string | null; issued_by_name: string | null; issue_id: string | null; sent_at: string | null; sent_method: string | null; sent_by_name: string | null; sent_note: string | null; cancelled_at: string | null; cancelled_by_name: string | null; cancellation_reason: string | null; delivered_at: string | null; delivered_by_name: string | null; delivery_name: string | null }
 interface Sug { document: { id: string; title: string; archiveNo: string }; suggested: { direction: string; org: { id: string; name: string } | null; request: { id: string; number: string } | null; citizen: { id: string; name: string } | null; reasons: string[]; duplicates: { id: string; archive_no: string; name: string }[] } }
 const DIR_AR: Record<string, string> = { outgoing: 'صادر', incoming: 'وارد', general: 'أرشيف عام' };
 const officeTime = (value?: string | null) => value
   ? new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
   : '—';
 
-function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => void; onSent: () => void }) {
+function LetterFile({ documentId, onClose, onChanged }: { documentId: string; onClose: () => void; onChanged: () => void }) {
+  const file = useLoad<{ item: Item }>(`/api/corr/file?documentId=${encodeURIComponent(documentId)}`);
+  return <Drawer title={file.data?.item.corr_number || file.data?.item.archive_no || 'ملف الخطاب'} onClose={onClose}>
+    {file.err && <p role="alert">{file.err}</p>}
+    {!file.err && !file.data && <p role="status">جارٍ فتح ملف الخطاب…</p>}
+    {file.data && <OutgoingDetail item={file.data.item} onChanged={() => { file.reload(); onChanged(); }} />}
+  </Drawer>;
+}
+
+function OutgoingDetail({ item, onChanged }: { item: Item; onChanged: () => void }) {
+  const [section, setSection] = useState<'original' | 'delivery' | 'replies' | 'copies' | 'timeline'>('original');
+  const [preview, setPreview] = useState<string | null>(null);
+  const currentPreview = useRef<string | null>(null);
+  const previewActive = useRef(true);
+  useEffect(() => {
+    previewActive.current = true;
+    return () => { previewActive.current = false; if (currentPreview.current) URL.revokeObjectURL(currentPreview.current); };
+  }, []);
+
   const { hasPermission } = useAuth();
   const n = useNotify();
   const [method, setMethod] = useState('');
@@ -25,12 +44,12 @@ function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => 
     url && hasPermission('dashboard.manager') ? `${url}/copies` : null);
   const dispatch = async () => {
     setBusy(true);
-    try { await api(`${url}/dispatch`, 'POST', { method, note }); n.ok('تم تسجيل الإرسال'); onSent(); }
+    try { await api(`${url}/dispatch`, 'POST', { method, note }); n.ok('تم تسجيل الإرسال'); onChanged(); }
     catch (error) { n.bad(error); } finally { setBusy(false); }
   };
   const cancel = async () => {
     setBusy(true);
-    try { await api(`${url}/cancel`, 'POST', { reason }); n.ok('تم إلغاء الخطاب مع حفظ السجل'); onSent(); }
+    try { await api(`${url}/cancel`, 'POST', { reason }); n.ok('تم إلغاء الخطاب مع حفظ السجل'); onChanged(); }
     catch (error) { n.bad(error); } finally { setBusy(false); }
   };
   const uploadProof = async () => {
@@ -45,7 +64,7 @@ function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => 
         reader.readAsDataURL(proof);
       });
       await api(`${url}/delivery`, 'POST', { file });
-      n.ok('تم تسجيل التسليم'); onSent();
+      n.ok('تم تسجيل التسليم'); onChanged();
     } catch (error) { n.bad(error); } finally { setBusy(false); }
   };
   const download = async (endpoint: string, name: string, verb: 'GET' | 'POST' = 'GET') => {
@@ -53,13 +72,45 @@ function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => 
     try { await downloadAuthorizedFile(endpoint, name, verb); copies.reload(); }
     catch (error) { n.bad(error); } finally { setBusy(false); }
   };
-  return <Drawer title={item.corr_number || item.archive_no} onClose={onClose}>
-    <div className="c3-card space-y-3">
+  const showPreview = async () => {
+    setBusy(true);
+    try {
+      const blob = await fetchBlob(`documents/${item.id}/content?inline=1`);
+      if (!previewActive.current) return;
+      if (currentPreview.current) URL.revokeObjectURL(currentPreview.current);
+      const objectUrl = URL.createObjectURL(blob);
+      currentPreview.current = objectUrl;
+      setPreview(objectUrl);
+      copies.reload();
+    } catch (error) { n.bad(error); } finally { setBusy(false); }
+  };
+  const timeline = [
+    { at: item.issued_at, actor: item.issued_by_name, action: 'إصدار الخطاب' },
+    { at: item.sent_at, actor: item.sent_by_name, action: 'تسجيل الإرسال' },
+    { at: item.delivered_at, actor: item.delivered_by_name, action: 'إثبات التسليم' },
+    ...((replies.data?.replies ?? []).map((reply) => ({ at: reply.registered_at, actor: reply.registered_by_name, action: `تسجيل رد · ${reply.title || reply.name}` }))),
+    ...((copies.data?.copies ?? []).map((copy) => ({ at: copy.issued_at, actor: copy.issued_by_name, action: `إنشاء نسخة · ${copy.code}` }))),
+    { at: item.cancelled_at, actor: item.cancelled_by_name, action: 'إلغاء الخطاب' },
+  ].filter(({ at }) => at !== null).sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
+  return <div className="c3-card space-y-3" data-testid="letter-file">
       <h3>{item.title || item.name}</h3>
-      <p>{item.org_name || '—'}</p>
-      {url && !item.cancelled_at && hasPermission('archive.download') && (
-        <Button variant="secondary" disabled={busy} onClick={() => void download(`${url}/copies`, `${item.corr_number}.pdf`, 'POST')}>إصدار نسخة PDF للتسليم</Button>
-      )}
+      <p>{item.org_name || '—'} · {item.cancelled_at ? 'ملغي' : item.delivered_at ? 'تم التسليم' : item.sent_at ? 'أُرسل' : url ? 'جاهز للإرسال' : 'صادر مؤرشف'}</p>
+      <Tabs label="ملف الخطاب" tabs={[
+        ['original', 'الخطاب'], ['delivery', 'الإرسال والتسليم'], ['replies', 'الردود'],
+        ...(url ? [['copies', 'النسخ']] as ['copies', string][] : []), ['timeline', 'سجل الإجراءات'],
+      ]} value={section} onChange={setSection} />
+      {section === 'original' && <>
+        {item.request_number && <p>الطلب <bdi>{item.request_number}</bdi></p>}
+        {item.citizen_name && <p>المواطن · {item.citizen_name}</p>}
+        {item.issued_at && <p>أصدره {item.issued_by_name} · {officeTime(item.issued_at)}</p>}
+        {item.ext === 'pdf' && !preview && <Button variant="secondary" disabled={busy} onClick={() => void showPreview()}>معاينة الخطاب</Button>}
+        {preview && <iframe title="معاينة الخطاب" src={preview} className="h-[55vh] w-full rounded border border-ui-border" />}
+        {url && hasPermission('archive.download') && hasPermission('archive.download_original') && <Button variant="secondary" disabled={busy}
+          onClick={() => void download(`/api/dms/documents/${item.id}/content?original=1`, item.name)}>تنزيل الأصل المعتمد</Button>}
+        {item.ext !== 'pdf' && hasPermission('archive.download') && <Button variant="secondary" disabled={busy}
+          onClick={() => void download(`/api/dms/documents/${item.id}/content`, item.name)}>تنزيل المستند</Button>}
+      </>}
+      {section === 'delivery' && <>
       {url && (item.sent_at ? <p>أُرسل {officeTime(item.sent_at)} · {item.sent_method} · {item.sent_by_name} {item.sent_note}</p>
         : !item.cancelled_at && hasPermission('requests.update') && <div className="c3-bar">
           <select aria-label="وسيلة الإرسال" value={method} onChange={(event) => setMethod(event.target.value)}>
@@ -83,6 +134,9 @@ function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => 
           <input aria-label="سبب إلغاء الخطاب" placeholder="سبب الإلغاء" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button variant="secondary" disabled={!reason.trim() || busy} onClick={() => void cancel()}>إلغاء الخطاب</Button>
         </div>}
+      {!url && <p>لا توجد بيانات إرسال أو تسليم لهذا الخطاب المؤرشف.</p>}
+      </>}
+      {section === 'replies' && <>
       <h4>الردود المرتبطة</h4>
       {replies.err && <p role="alert">{replies.err}</p>}
       {replies.data?.replies.length === 0 && <p>لم يُسجّل رد بعد</p>}
@@ -92,6 +146,12 @@ function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => 
           : <span>{reply.title || reply.name}</span>}
         <p>وصل {officeTime(reply.received_at)} · سُجّل {officeTime(reply.registered_at)} · {reply.registered_by_name || '—'}</p>
       </div>)}
+      </>}
+      {section === 'copies' && <>
+      {url && !item.cancelled_at && hasPermission('archive.download') && (
+        <Button variant="secondary" disabled={busy} onClick={() => void download(`${url}/copies`, `${item.corr_number}.pdf`, 'POST')}>إصدار نسخة PDF للتسليم</Button>
+      )}
+      {!copies.data && !copies.err && !hasPermission('dashboard.manager') && <p>سجل النسخ متاح للمدير.</p>}
       {copies.err && <p role="alert">{copies.err}</p>}
       {copies.data && <><h4>نسخ التسليم</h4>{copies.data.copies.map((copy) => <div key={copy.code} className="break-all">
         <p><bdi>{copy.code}</bdi> · {copy.issued_by_name} · {officeTime(copy.issued_at)}</p>
@@ -100,14 +160,21 @@ function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => 
           onClick={() => void download(`${url}/copies/${copy.code}`, `${item.corr_number}-${copy.code}.pdf`)}>استرجاع نفس PDF</Button>}
         {!copy.available && <p className="c3-muted">نسخة قديمة، ملفها غير محفوظ</p>}
       </div>)}</>}
-    </div>
-  </Drawer>;
+      </>}
+      {section === 'timeline' && <>
+        {replies.err && <p role="alert">{replies.err}</p>}
+        {timeline.length === 0 && <p>لا توجد إجراءات مؤرخة.</p>}
+        <ol className="space-y-2">{timeline.map((event, index) => <li key={index}>
+          <strong>{event.action}</strong> · {officeTime(event.at)} · {event.actor || '—'}
+        </li>)}</ol>
+      </>}
+    </div>;
 }
 
 /** Separate Outgoing / Incoming sections over the Smart Archive + the approval queue (suggestions never link anything until a person approves). */
 export function CorrespondenceView({ direction }: { direction: 'outgoing' | 'incoming' }) {
   const { hasPermission } = useAuth(); const n = useNotify(); const canEdit = hasPermission('archive.edit') && hasPermission('requests.update'); const [tab, setTab] = useState<'list' | 'pending'>('list'); const [q, setQ] = useState('');
-  const [selected, setSelected] = useState<Item | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const [tracking, setTracking] = useState('');
   const [receivedDate, setReceivedDate] = useState('');
   const list = useLoad<{ items: Item[] }>(tab === 'list' ? `/api/corr/list?direction=${direction}&q=${encodeURIComponent(q)}` : null, [q]); const pend = useLoad<{ items: { id: string; archive_no: string; title: string; name: string; created_at: string }[] }>(tab === 'pending' ? '/api/corr/pending' : null); const stats = useLoad<{ outgoing: number; incoming: number; general: number; pending: number }>('/api/corr/stats');
@@ -118,10 +185,10 @@ export function CorrespondenceView({ direction }: { direction: 'outgoing' | 'inc
     <Shell title={direction === 'outgoing' ? 'الصادر' : 'الوارد'}>
       <div className="c3-grid" style={{ marginBottom: 10 }} data-testid="corr-stats">{(['outgoing', 'incoming', 'general', 'pending'] as const).map((k) => <div key={k} className="c3-card c3-stat" role="button" tabIndex={0} onClick={() => setTab(k === 'pending' ? 'pending' : 'list')}><b>{stats.data?.[k] ?? '…'}</b>{k === 'pending' ? 'بانتظار الاعتماد' : DIR_AR[k]}</div>)}</div>
       <Tabs tabs={[['list', direction === 'outgoing' ? 'الخطابات الصادرة' : 'الخطابات الواردة'], ['pending', 'مستندات بانتظار التصنيف']]} value={tab} onChange={setTab} />
-      {tab === 'list' && <div className="c3-card"><input type="search" aria-label="بحث بالعنوان أو الرقم" placeholder="بحث بالعنوان أو الرقم" value={q} onChange={(e) => setQ(e.target.value)} /><div style={{ overflowX: 'auto' }}><table className="c3-table" data-testid="corr-table" aria-label="المراسلات"><thead><tr><th>الرقم الأصلي</th><th>التاريخ الأصلي</th><th>العنوان</th><th>الجهة</th><th>الطلب</th><th>المواطن</th><th>{direction === 'outgoing' ? 'الردود' : 'رد على'}</th></tr></thead><tbody>{list.data?.items.map((i) => <tr key={i.id}><td>{i.corr_number || i.archive_no}</td><td>{dt(i.corr_date)}</td><td>{direction === 'outgoing' ? <Button variant="secondary" size="sm" onClick={() => setSelected(i)}>{i.title || i.name}</Button> : i.title || i.name}</td><td>{i.org_name ?? '—'}</td><td>{i.request_number ?? '—'}</td><td>{i.citizen_name ?? '—'}</td><td>{direction === 'outgoing' ? <>{i.issue_id && <span>{i.cancelled_at ? 'ملغي' : i.delivered_at ? 'تم التسليم' : i.sent_at ? 'أُرسل' : 'جاهز للإرسال'} · </span>}{i.replies}</> : i.reply_to}</td></tr>)}{list.data && !list.data.items.length && <tr><td colSpan={7} className="c3-muted">لا توجد مراسلات معتمدة.</td></tr>}</tbody></table></div></div>}
+      {tab === 'list' && <div className="c3-card"><input type="search" aria-label="بحث بالعنوان أو الرقم" placeholder="بحث بالعنوان أو الرقم" value={q} onChange={(e) => setQ(e.target.value)} /><div style={{ overflowX: 'auto' }}><table className="c3-table" data-testid="corr-table" aria-label="المراسلات"><thead><tr><th>الرقم الأصلي</th><th>التاريخ الأصلي</th><th>العنوان</th><th>الجهة</th><th>الطلب</th><th>المواطن</th><th>{direction === 'outgoing' ? 'الردود' : 'رد على'}</th></tr></thead><tbody>{list.data?.items.map((i) => <tr key={i.id}><td>{direction === 'outgoing' ? <Button variant="secondary" size="sm" onClick={() => setSelected(i.id)}>{i.corr_number || i.archive_no}</Button> : i.corr_number || i.archive_no}</td><td>{dt(i.corr_date)}</td><td>{direction === 'outgoing' ? <Button variant="secondary" size="sm" onClick={() => setSelected(i.id)}>{i.title || i.name}</Button> : i.title || i.name}</td><td>{i.org_name ?? '—'}</td><td>{i.request_number ?? '—'}</td><td>{i.citizen_name ?? '—'}</td><td>{direction === 'outgoing' ? <>{i.issue_id && <span>{i.cancelled_at ? 'ملغي' : i.delivered_at ? 'تم التسليم' : i.sent_at ? 'أُرسل' : 'جاهز للإرسال'} · </span>}{i.replies}</> : i.outgoing_links.map((link) => <Button key={link.id} variant="secondary" size="sm" onClick={() => setSelected(link.id)}>{link.number}</Button>)}</td></tr>)}{list.data && !list.data.items.length && <tr><td colSpan={7} className="c3-muted">لا توجد مراسلات معتمدة.</td></tr>}</tbody></table></div></div>}
       {tab === 'pending' && <div className="c3-card"><div className="c3-muted">يقترح النظام التصنيف والمؤسسة والطلب من نص المستند (OCR) محلياً، ولا يُنشئ أي ارتباط قبل اعتمادك.</div><table className="c3-table" data-testid="pending-table"><tbody>{pend.data?.items.map((d) => <tr key={d.id}><td>{d.title || d.name}</td><td><Badge>{d.archive_no}</Badge></td><td>{canEdit && <Button variant="secondary" size="sm" onClick={() => void suggest(d.id)}>اقتراح التصنيف</Button>}</td></tr>)}</tbody></table></div>}
       {list.err && <p role="alert">{list.err}</p>}
-      {selected && direction === 'outgoing' && <OutgoingDetail item={selected} onClose={() => setSelected(null)} onSent={() => { setSelected(null); list.reload(); stats.reload(); }} />}
+      {selected && <LetterFile key={selected} documentId={selected} onClose={() => setSelected(null)} onChanged={() => { list.reload(); stats.reload(); }} />}
       {sug && <Drawer title={`تصنيف: ${sug.document.title || sug.document.archiveNo}`} onClose={() => setSug(null)}><div className="c3-card" data-testid="suggestion">
         <div>الاقتراح: <b>{DIR_AR[sug.suggested.direction]}</b>{sug.suggested.org && <> · المؤسسة: <b>{sug.suggested.org.name}</b></>}{sug.suggested.request && <> · الطلب: <b>{sug.suggested.request.number}</b></>}{sug.suggested.citizen && <> · المواطن: <b>{sug.suggested.citizen.name}</b></>}</div>
         <div className="c3-muted">{sug.suggested.reasons.join(' · ') || 'لا توجد مؤشرات كافية'}</div>{sug.suggested.duplicates.length > 0 && <div className="c3-warn">نفس الملف مخزن مسبقاً ({sug.suggested.duplicates.map((x) => x.archive_no).join('، ')}) — لا يتكرر التخزين.</div>}

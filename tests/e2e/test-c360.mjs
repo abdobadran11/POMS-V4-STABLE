@@ -253,4 +253,23 @@ const JSZip = require('jszip');
 const filesInZip = Object.keys((await JSZip.loadAsync(zip.bytes)).files);
 check('standard ZIP excludes official originals even for an administrator',
   zip.status === 200 && !filesInZip.some((name) => name.includes(archiveIssue.data.tracking_number)));
+// A tracked file opens by number or document ID, including links from the incoming register.
+const trackingFile = await api('GET', `/api/corr/file?tracking=${issued.data.tracking_number}`, undefined, A);
+const docFile = await api('GET', `/api/corr/file?documentId=${issued.data.document_id}`, undefined, A);
+check('tracking and archive ID open the same letter file with its issuance, dispatch, delivery and cancellation',
+  trackingFile.status === 200 && docFile.data.item.id === trackingFile.data.item.id && trackingFile.data.item.issued_by_name
+  && trackingFile.data.item.sent_at && trackingFile.data.item.delivered_at && trackingFile.data.item.cancelled_at);
+const incomingLinks = (await api('GET', '/api/corr/list?direction=incoming', undefined, A)).data.items.find((row) => row.id === replyDoc)?.outgoing_links;
+check('incoming reply links directly to the same tracking file', incomingLinks?.some((link) => link.id === issued.data.document_id && link.number === issued.data.tracking_number));
+check('tracking file requires archive view permission', (await api('GET', `/api/corr/file?tracking=${issued.data.tracking_number}`, undefined, nobody)).status === 403);
+await sql('UPDATE dms_documents SET confidentiality=3 WHERE id=$1', [replyDoc]);
+const visibleOutgoing = (await api('GET', `/api/corr/list?direction=outgoing&q=${issued.data.tracking_number}`, undefined, arch)).data.items[0];
+check('reply count and reply details both respect archive scope', visibleOutgoing?.replies === 0
+  && (await api('GET', `/api/corr/${issued.data.document_id}/replies`, undefined, arch)).data.replies.length === 0);
+await sql('UPDATE dms_documents SET confidentiality=0 WHERE id=$1', [replyDoc]);
+await sql('UPDATE dms_documents SET confidentiality=3 WHERE id=$1', [issued.data.document_id]);
+const visibleIncoming = (await api('GET', '/api/corr/list?direction=incoming', undefined, arch)).data.items.find((row) => row.id === replyDoc);
+check('restricted outgoing letters do not appear in incoming links or direct file lookup',
+  (await api('GET', `/api/corr/file?tracking=${issued.data.tracking_number}`, undefined, arch)).status === 404
+  && visibleIncoming?.reply_to === 0 && visibleIncoming.outgoing_links.length === 0);
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); await pg.end(); process.exit(failed ? 1 : 0);

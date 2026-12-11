@@ -10,6 +10,14 @@ import { nameKey } from './importer.ts';
 type R = Request & { employee: Emp };
 const str = (v: unknown, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const OUT = ['صادر رقم', 'صادر برقم', 'نرجو التكرم', 'تحيه طيبه وبعد', 'مرفق طيه', 'ارجو التكرم'].map(normalizeArabic); const IN = ['وارد رقم', 'وارد برقم', 'ورد الينا', 'بالاشاره الي كتابكم', 'بالاشاره الى كتابكم', 'ردا علي خطابكم'].map(normalizeArabic);
+const CORRESPONDENCE_FIELDS = `d.id, d.archive_no, d.title, d.name, d.ext, c.direction, c.corr_number, c.corr_date,
+  coalesce(i.ministry_name,o.name) AS org_name, i.id AS issue_id, i.issued_at, i.issued_by_name,
+  i.sent_at, i.sent_method, i.sent_by_name, i.sent_note, i.cancelled_at, i.cancelled_by_name, i.cancellation_reason,
+  i.delivered_at, i.delivered_by_name, i.delivery_name, r.request_number, ci.full_name AS citizen_name`;
+const CORRESPONDENCE_FROM = `FROM corr_docs c JOIN dms_documents d ON d.id::text = c.document_id
+  LEFT JOIN dir_orgs o ON o.id = c.org_id LEFT JOIN corr_issues i ON i.document_id = c.document_id
+  LEFT JOIN requests r ON r.id = c.request_id LEFT JOIN citizens ci ON ci.id = c.citizen_id`;
+
 export function registerCorrRoutes(app: Express, ctx: ChatContext) {
   const { requireAuth, requirePerm } = ctx; const E = (r: Request) => (r as R).employee; const ah = (fn: (req: R, res: Response) => Promise<unknown>) => ctx.asyncHandler(async (req, res) => { await fn(req as R, res); });
   const audit = (req: Request, action: string, targetId: string, details = '') => appendAuditPg({ actorUid: E(req).uid, actorUsername: E(req).username, actorName: E(req).fullName, action, module: 'correspondence', targetType: 'document', targetId, details: details.slice(0, 300), ipAddress: req.socket.remoteAddress ?? '', userAgent: String(req.headers['user-agent'] ?? '') });
@@ -17,7 +25,34 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
   const visible = async (req: R, id: string) => { const s = await scopeFor(E(req)); const p: unknown[] = [id]; return (await q<any>(`SELECT d.id, d.archive_no, d.title, d.name, d.sha256, d.doc_type, d.doc_date, d.issue_no, d.ministry_id FROM dms_documents d WHERE d.id::text = $1 AND ${docScopeSql(s, p, 'd')}`, p))[0]; };
   app.get('/api/corr/list', ...view, ah(async (req, res) => { const dir = ['outgoing', 'incoming', 'general'].includes(String(req.query.direction)) ? String(req.query.direction) : ''; const s = await scopeFor(E(req)); const p: unknown[] = []; const scope = docScopeSql(s, p, 'd'); const w = [scope, 'c.approved'];
     if (dir) { p.push(dir); w.push(`c.direction = $${p.length}`); } const t = str(req.query.q, 80); if (t) { p.push(`%${t.replace(/[%_\\]/g, '\\$&')}%`); w.push(`(d.title ILIKE $${p.length} OR d.name ILIKE $${p.length} OR c.corr_number ILIKE $${p.length} OR EXISTS (SELECT 1 FROM corr_issue_copies cp WHERE cp.issue_id = i.id AND cp.code ILIKE $${p.length}))`); }
-    res.json({ items: await q(`SELECT d.id, d.archive_no, d.title, d.name, c.direction, c.corr_number, c.corr_date, c.org_id, coalesce(i.ministry_name,o.name) AS org_name, i.id AS issue_id, i.sent_at, i.sent_method, i.sent_by_name, i.sent_note, i.cancelled_at, i.cancelled_by_name, i.cancellation_reason, i.delivered_at, i.delivered_by_name, i.delivery_name, c.request_id, r.request_number, c.citizen_id, ci.full_name AS citizen_name, (SELECT count(*) FROM corr_replies x WHERE x.outgoing_doc_id = d.id::text)::int AS replies, (SELECT count(*) FROM corr_replies x WHERE x.incoming_doc_id = d.id::text)::int AS reply_to FROM corr_docs c JOIN dms_documents d ON d.id::text = c.document_id LEFT JOIN dir_orgs o ON o.id = c.org_id LEFT JOIN corr_issues i ON i.document_id = c.document_id LEFT JOIN requests r ON r.id = c.request_id LEFT JOIN citizens ci ON ci.id = c.citizen_id WHERE ${w.join(' AND ')} ORDER BY coalesce(c.corr_date, d.created_at::date) DESC, d.created_at DESC LIMIT 300`, p) }); }));
+    const linkedScope = docScopeSql(s, p, 'linked');
+    res.json({ items: await q(`SELECT ${CORRESPONDENCE_FIELDS}, c.org_id, c.request_id, c.citizen_id,
+      (SELECT count(*) FROM corr_replies x JOIN dms_documents linked ON linked.id::text=x.incoming_doc_id
+       JOIN corr_docs target ON target.document_id=x.incoming_doc_id AND target.approved AND target.direction='incoming'
+       WHERE x.outgoing_doc_id=d.id::text AND ${linkedScope})::int AS replies,
+      sources.count AS reply_to, sources.items AS outgoing_links
+      ${CORRESPONDENCE_FROM}
+      LEFT JOIN LATERAL (
+        SELECT count(*)::int AS count, coalesce(jsonb_agg(jsonb_build_object(
+          'id', linked.id, 'number', coalesce(nullif(target.corr_number,''), linked.archive_no))
+          ORDER BY target.corr_number, linked.id), '[]'::jsonb) AS items
+        FROM corr_replies x JOIN dms_documents linked ON linked.id::text=x.outgoing_doc_id
+        JOIN corr_docs target ON target.document_id=x.outgoing_doc_id AND target.approved AND target.direction='outgoing'
+        WHERE x.incoming_doc_id=d.id::text AND ${linkedScope}
+      ) sources ON true
+      WHERE ${w.join(' AND ')} ORDER BY coalesce(c.corr_date, d.created_at::date) DESC, d.created_at DESC LIMIT 300`, p) }); }));
+  app.get('/api/corr/file', ...view, ah(async (req, res) => {
+    const documentId = str(req.query.documentId, 60);
+    const tracking = str(req.query.tracking, 80).toUpperCase();
+    if (!documentId && !tracking) return res.status(400).json({ error: 'أدخل رقم التتبع أو اختر الخطاب' });
+    const params: unknown[] = [documentId || tracking];
+    const scope = await scopeFor(E(req));
+    const filter = docScopeSql(scope, params);
+    const [item] = await q<{ id: string }>(`SELECT ${CORRESPONDENCE_FIELDS} ${CORRESPONDENCE_FROM}
+      WHERE c.approved AND c.direction='outgoing' AND ${documentId ? 'c.document_id' : 'i.tracking_number'}=$1 AND ${filter}`, params);
+    if (!item) return res.status(404).json({ error: 'ملف الخطاب غير متاح' });
+    res.json({ item });
+  }));
   app.get('/api/corr/pending', ...view, ah(async (req, res) => { const s = await scopeFor(E(req)); const p: unknown[] = []; const scope = docScopeSql(s, p, 'd'); res.json({ items: await q(`SELECT d.id, d.archive_no, d.title, d.name, d.created_at, c.suggested FROM dms_documents d LEFT JOIN corr_docs c ON c.document_id = d.id::text WHERE ${scope} AND (c.document_id IS NULL OR NOT c.approved) ORDER BY d.created_at DESC LIMIT 100`, p) }); }));
   app.get('/api/corr/stats', ...view, ah(async (req, res) => { const s = await scopeFor(E(req)); const p: unknown[] = []; const scope = docScopeSql(s, p, 'd'); const r = (await q<any>(`SELECT count(*) FILTER (WHERE c.approved AND c.direction = 'outgoing')::int AS outgoing, count(*) FILTER (WHERE c.approved AND c.direction = 'incoming')::int AS incoming, count(*) FILTER (WHERE c.approved AND c.direction = 'general')::int AS general, count(*) FILTER (WHERE c.document_id IS NULL OR NOT c.approved)::int AS pending,
       count(*) FILTER (WHERE c.approved AND i.id IS NOT NULL AND i.cancelled_at IS NULL AND i.sent_at IS NULL)::int AS ready,
@@ -65,5 +100,5 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
     await audit(req, 'اعتماد تصنيف مراسلة', d.id, direction); res.json({ ok: true }); }));
   app.post('/api/corr/replies', ...edit, ah(async (req, res) => { const o = str(req.body?.outgoingDocId, 60); const ins: string[] = Array.isArray(req.body?.incomingDocIds) ? req.body.incomingDocIds.slice(0, 50).map(String) : []; if (!(await visible(req, o)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='outgoing'", [o])).length) return res.status(404).json({ error: 'الخطاب الصادر غير متاح' });
     for (const i of ins) { if (i === o || !(await visible(req, i)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='incoming'", [i])).length) continue; await q('INSERT INTO corr_replies (outgoing_doc_id, incoming_doc_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [o, i]); } res.json({ ok: true }); }));
-  app.get('/api/corr/:id/replies', ...view, ah(async (req, res) => { if (!(await visible(req, String(req.params.id)))) return res.sendStatus(404); const s = await scopeFor(E(req)); const p: unknown[] = [String(req.params.id)]; const scope = docScopeSql(s, p, 'd'); res.json({ replies: await q(`SELECT d.id, d.archive_no, d.title, d.name, x.received_at, x.registered_at, x.registered_by_name FROM corr_replies x JOIN dms_documents d ON d.id::text = x.incoming_doc_id WHERE x.outgoing_doc_id = $1 AND ${scope}`, p) }); }));
+  app.get('/api/corr/:id/replies', ...view, ah(async (req, res) => { if (!(await visible(req, String(req.params.id)))) return res.sendStatus(404); const s = await scopeFor(E(req)); const p: unknown[] = [String(req.params.id)]; const scope = docScopeSql(s, p, 'd'); res.json({ replies: await q(`SELECT d.id, d.archive_no, d.title, d.name, x.received_at, x.registered_at, x.registered_by_name FROM corr_replies x JOIN dms_documents d ON d.id::text = x.incoming_doc_id JOIN corr_docs c ON c.document_id=x.incoming_doc_id AND c.approved AND c.direction='incoming' WHERE x.outgoing_doc_id = $1 AND ${scope}`, p) }); }));
 }
