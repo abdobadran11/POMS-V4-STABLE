@@ -230,4 +230,27 @@ check('cancelled tracking record keeps original, proof, copy records and reply',
   cancelled?.cancelled_at && cancelled?.delivered_at && cancelled.replies === 1
   && (await api('GET', `${issueUrl}/copies`, undefined, A)).data.copies.length === 2
   && (await api('GET', `${issueUrl}/delivery`, undefined, A, true)).bytes.equals(nextCopy.bytes));
+// Archive download channels use a tracked copy, while original export is permissioned.
+P.download = pw();
+const downloader = await mkU('download', ['archive.view', 'archive.download', 'archive.export']);
+const archiveIssue = await api('POST', '/api/letter-issues', {...issueData, issueKey: crypto.randomUUID()}, A);
+const archiveDoc = archiveIssue.data.document_id;
+const archiveFile = `/api/dms/documents/${archiveDoc}/content`;
+const archiveOriginal = await api('GET', `${archiveFile}?original=1`, undefined, A, true);
+const downloaded = await api('GET', archiveFile, undefined, downloader, true);
+const previewed = await api('GET', `${archiveFile}?inline=1`, undefined, downloader, true);
+check('archive download and inline preview are tracked PDFs distinct from the original', archiveOriginal.status === 200
+  && downloaded.status === 200 && downloaded.text.startsWith('%PDF-') && previewed.status === 200
+  && !downloaded.bytes.equals(archiveOriginal.bytes) && !previewed.bytes.equals(archiveOriginal.bytes)
+  && downloaded.headers.get('content-disposition')?.includes(archiveIssue.data.tracking_number));
+check('original archive download needs the dedicated permission', (await api('GET', `${archiveFile}?original=1`, undefined, downloader)).status === 403);
+const archivedCopies = (await api('GET', `/api/letter-issues/${archiveIssue.data.id}/copies`, undefined, A)).data.copies;
+check('both archive access paths keep a copy with its employee and real SHA-256', archivedCopies.length === 2
+  && [downloaded, previewed].every((result) => archivedCopies.some((entry) => entry.sha256 === crypto.createHash('sha256').update(result.bytes).digest('hex')
+    && entry.issued_by_name === 'موظف download')));
+const zip = await api('GET', '/api/dms/export', undefined, A, true);
+const JSZip = require('jszip');
+const filesInZip = Object.keys((await JSZip.loadAsync(zip.bytes)).files);
+check('standard ZIP excludes official originals even for an administrator',
+  zip.status === 200 && !filesInZip.some((name) => name.includes(archiveIssue.data.tracking_number)));
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); await pg.end(); process.exit(failed ? 1 : 0);

@@ -46,6 +46,7 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
   { key: 'archive.upload', label: 'رفع وأرشفة المستندات والملفات القديمة', group: 'الأرشيف' },
   { key: 'archive.delete', label: 'حذف ملفات الأرشيف (سلة المهملات)', group: 'الأرشيف' },
   { key: 'archive.download', label: 'تنزيل ملفات الأرشيف', group: 'الأرشيف' },
+  { key: 'archive.download_original', label: 'تنزيل أصول الخطابات الرسمية', group: 'الأرشيف' },
   { key: 'archive.print', label: 'طباعة مستندات الأرشيف', group: 'الأرشيف' },
   { key: 'archive.edit', label: 'تعديل بيانات وإصدارات المستندات', group: 'الأرشيف' },
   { key: 'archive.move', label: 'نقل ونسخ ملفات ومجلدات الأرشيف', group: 'الأرشيف' },

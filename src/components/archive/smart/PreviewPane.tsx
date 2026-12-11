@@ -11,6 +11,7 @@ type Preview =
   | { kind: 'sheets'; sheets: { name: string; rows: string[][]; truncated: boolean }[] } | { kind: 'slides'; slides: { label: string; text: string }[] }
   | { kind: 'zip'; entries: { name: string; size: number; dir: boolean; unsafe: boolean }[] } | { kind: 'none'; reason: string };
 interface Detail {
+  official?: boolean;
   document: DmsDoc & { confidentialityLabel: string }; versions: { version: number; size: number; name: string; note: string; created_by_name: string; created_at: string }[];
   links: { id: string; target_type: string; target_id: string; label: string }[]; classification: { suggestion: any; confidence: number; status: string } | null; folderName: string; watermark: string | null; previewKind: string; hasSearchable?: boolean;
 }
@@ -137,9 +138,14 @@ export function PreviewPane({ id, onClose, onChanged, onGoFolder }: { id: string
               {can('archive.edit') && <Button variant="primary" size="sm" disabled={locked} onClick={() => void save()}>حفظ البيانات</Button>}
               {can('archive.edit') && !d.locked && <Button variant="secondary" size="sm" onClick={() => void dms.post(`documents/${id}/lock`).then(() => { showToast('تم اعتماد المستند وقفله', 'success'); void load(); onChanged(); })}><Lock size={14} />اعتماد وقفل</Button>}
               {d.locked && can('archive.admin') && <Button variant="secondary" size="sm" onClick={() => void dms.post(`documents/${id}/unlock`).then(() => { void load(); onChanged(); })}><Unlock size={14} />فك القفل</Button>}
+              {detail?.official && can('archive.download') && can('archive.download_original') && (
+                <Button variant="secondary" size="sm" onClick={() => void saveBlob(`documents/${id}/content?original=1`, d.name)
+                  .catch((e) => showToast(e.message, 'error'))}>تنزيل أصل الخطاب الرسمي</Button>
+              )}
               {detail?.hasSearchable && can('archive.download') && <Button variant="secondary" size="sm" onClick={() => void saveBlob(`documents/${id}/searchable`, `${d.name.replace(/\.pdf$/i, '')} (قابل للبحث).pdf`).catch((e) => showToast(e.message, 'error'))}>تنزيل نسخة قابلة للبحث (OCR)</Button>}
               {can('archive.admin') && <Button variant="secondary" size="sm" onClick={() => void dms.post('reindex', { documentId: id }).then(() => showToast('تمت جدولة إعادة الفهرسة', 'success'))}>إعادة فهرسة</Button>}
             </div>
+            {detail?.official && <p className="text-[12px] text-ui-muted mt-2">المعاينة والتنزيل العادي يعرضان نسخة تحمل كود تتبع.</p>}
             {d.locked && <div className="text-[12px] text-ui-muted mt-2">المستند معتمد ومحمي من التعديل غير المصرح به.</div>}
           </div>)}
         {tab === 'text' && <div className="p-3 space-y-2 text-[13px]">{!pages ? 'جارٍ التحميل…' : pages.length === 0 ? <div className="text-ui-muted">{d?.index_status === 'unsupported' ? 'استخراج النص غير متاح لهذه الصيغة.' : d?.index_status === 'failed' ? `فشلت الفهرسة: ${d.index_error}` : 'لا يوجد نص مستخرج.'}</div> : pages.map((p) => <div key={p.page_no}><Badge>{p.label}</Badge><div className="whitespace-pre-wrap mt-1" dir="auto">{p.text}</div></div>)}</div>}

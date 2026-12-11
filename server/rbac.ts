@@ -76,6 +76,7 @@ export const ALL_ENTERPRISE_PERMISSIONS: PermissionDef[] = [
   { key: 'archive.upload', label: 'رفع وأرشفة المستندات', group: 'الأرشيف', verb: 'archive' },
   { key: 'archive.delete', label: 'نقل ملفات الأرشيف لسلة المهملات', group: 'الأرشيف', verb: 'delete' },
   { key: 'archive.download', label: 'تنزيل ملفات الأرشيف', group: 'الأرشيف', verb: 'view' },
+  { key: 'archive.download_original', label: 'تنزيل أصول الخطابات الرسمية', group: 'الأرشيف', verb: 'view' },
   { key: 'archive.print', label: 'طباعة مستندات الأرشيف', group: 'الأرشيف', verb: 'print' },
   { key: 'archive.edit', label: 'تعديل بيانات وإصدارات المستندات', group: 'الأرشيف', verb: 'edit' },
   { key: 'archive.move', label: 'نقل ونسخ ملفات ومجلدات الأرشيف', group: 'الأرشيف', verb: 'edit' },

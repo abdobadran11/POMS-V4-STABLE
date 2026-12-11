@@ -12,6 +12,32 @@ import { renderOfficialLetter, type OfficialLetter } from './letter-pdf.ts';
 const input = (value: unknown, length: number) => typeof value === 'string' ? value.trim().slice(0, length) : '';
 const cairoDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
+export interface LetterIssue { id: string; letter: OfficialLetter; tracking_number: string }
+
+export async function sendTrackedLetterCopy(req: Request, res: Response, issue: LetterIssue, emp: Emp, inline = false) {
+  const code = crypto.randomBytes(8).toString('hex').toUpperCase();
+  const pdf = await renderOfficialLetter(issue.letter, code);
+  const sha = crypto.createHash('sha256').update(pdf).digest('hex');
+  const stored = await tx(async (client) => {
+    const live = await q('SELECT id FROM corr_issues WHERE id=$1 AND ($2::boolean OR cancelled_at IS NULL) FOR UPDATE', [issue.id, inline], client);
+    if (!live.length) return false;
+    await q('INSERT INTO corr_issue_copies (code, issue_id, sha256, issued_by_uid, issued_by_name, pdf_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
+      [code, issue.id, sha, emp.uid, emp.fullName, pdf], client);
+    return true;
+  });
+  if (!stored) return res.status(409).json({ error: 'الخطاب ملغي' });
+  await appendAuditPg({
+    actorUid: emp.uid, actorUsername: emp.username, actorName: emp.fullName, action: inline ? 'معاينة نسخة خطاب برقم تتبع' : 'إصدار نسخة PDF للتسليم',
+    module: 'letters', targetType: 'correspondence', targetId: issue.id, details: code,
+    ipAddress: req.socket.remoteAddress ?? '', userAgent: String(req.headers['user-agent'] ?? ''),
+  });
+  const name = `${issue.tracking_number}-${code}.pdf`;
+  res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff').type('application/pdf');
+  if (inline) res.set('Content-Disposition', `inline; filename="${name}"`);
+  else res.attachment(name);
+  return res.send(pdf);
+}
+
 export function registerLetterIssues(app: Express, ctx: ChatContext) {
   const { requireAuth, requirePerm } = ctx;
   const employee = (req: Request) => (req as Request & { employee: Emp }).employee;
@@ -20,7 +46,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
   const issueFor = async (req: Request) => {
     const args: unknown[] = [req.params.id];
     const scope = docScopeSql(await scopeFor(employee(req)), args);
-    return (await q<{ id: string; letter: OfficialLetter; tracking_number: string }>(
+    return (await q<LetterIssue>(
       `SELECT i.id, i.letter, i.tracking_number FROM corr_issues i JOIN dms_documents d ON d.id::text = i.document_id
         WHERE i.id = $1 AND ${scope}`, args))[0];
   };
@@ -180,20 +206,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
   app.post('/api/letter-issues/:id/copies', ...auth, requirePerm('archive.download'), handle(async (req, res) => {
     const issue = await issueFor(req);
     if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });
-    const emp = employee(req);
-    const code = crypto.randomBytes(8).toString('hex').toUpperCase();
-    const pdf = await renderOfficialLetter(issue.letter, code);
-    const sha = crypto.createHash('sha256').update(pdf).digest('hex');
-    const stored = await tx(async (client) => {
-      const live = await q('SELECT id FROM corr_issues WHERE id=$1 AND cancelled_at IS NULL FOR UPDATE', [issue.id], client);
-      if (!live.length) return false;
-      await q('INSERT INTO corr_issue_copies (code, issue_id, sha256, issued_by_uid, issued_by_name, pdf_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
-        [code, issue.id, sha, emp.uid, emp.fullName, pdf], client);
-      return true;
-    });
-    if (!stored) return res.status(409).json({ error: 'الخطاب ملغي' });
-    await audit(req, 'إصدار نسخة PDF للتسليم', issue.id, code);
-    res.set('Cache-Control', 'private, no-store').attachment(`${issue.tracking_number}-${code}.pdf`).type('application/pdf').send(pdf);
+    return sendTrackedLetterCopy(req, res, issue, employee(req));
   }));
 
   app.get('/api/letter-issues/:id/copies', ...auth, requirePerm('dashboard.manager'), handle(async (req, res) => {

@@ -25,12 +25,17 @@ const authHeaders = () => { const h: Record<string, string> = { 'X-Requested-Wit
 const cred = (): RequestCredentials => (getServerBaseUrl() ? 'include' : 'same-origin');
 /** Fetches a protected file (needs the Authorization header, so it cannot be a plain <img src>). */
 export async function fetchBlob(path: string): Promise<Blob> {
+  return (await fetchArchiveFile(path)).blob();
+}
+async function fetchArchiveFile(path: string) {
   const res = await fetch(resolveApiUrl(`/api/dms/${path}`), { headers: authHeaders(), credentials: cred() });
   if (!res.ok) { let msg = `فشل الطلب (${res.status})`; try { msg = (await res.json()).error || msg; } catch { /* not json */ } throw new Error(msg); }
-  return res.blob();
+  return res;
 }
 export async function saveBlob(path: string, fallbackName: string) {
-  const blob = await fetchBlob(path); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fallbackName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const res = await fetchArchiveFile(path);
+  const name = /filename="(SAD-[A-Z0-9-]+\.pdf)"/i.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+  const blob = await res.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 export async function sendRaw<T>(method: 'POST' | 'PUT', path: string, body: Blob | ArrayBuffer): Promise<{ status: number; data: T }> {
   const res = await fetch(resolveApiUrl(`/api/dms/${path}`), { method, headers: { ...authHeaders(), 'Content-Type': 'application/octet-stream' }, credentials: cred(), body });

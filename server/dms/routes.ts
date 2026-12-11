@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type Request, type Response } from 'express';
+import { sendTrackedLetterCopy, type LetterIssue } from '../directory/letter-issues.ts';
 import { appendAuditPg } from '../pgStore.ts';
 import { hasPermission } from '../rbac.ts';
 import type { ChatContext } from '../chat.ts';
@@ -37,6 +38,10 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   const perm = (p: string) => [requireAuth, requirePerm(p)];
 
   const officialDocument = async (id: string) => (await q('SELECT 1 FROM corr_issues WHERE document_id=$1', [id])).length > 0;
+  const officialSource = async (id: string, sha: string) => (await q<LetterIssue & { document_id: string }>(
+    `SELECT i.id, i.letter, i.tracking_number, i.document_id FROM corr_issues i
+      JOIN dms_documents original ON original.id::text=i.document_id
+      WHERE original.id=$1 OR original.sha256=$2 ORDER BY (original.id=$1) DESC, i.id LIMIT 1`, [id, sha]))[0];
   const folderContainsOfficial = async (folderPath: string) => (await q(
     `SELECT 1 FROM corr_issues i JOIN dms_documents d ON d.id::text=i.document_id
      WHERE d.folder_path LIKE $1 || '%' AND d.deleted_at IS NULL LIMIT 1`, [folderPath])).length > 0;
@@ -149,8 +154,10 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     let n = 0;
     const copy = async (srcId: string, parent: string | null, name: string) => {
       const nf = await createFolder(parent, name, emp(req).uid);
-      for (const d of await q<any>(`SELECT name, sha256, size::float8 AS size, confidentiality, source_modified_at FROM dms_documents WHERE folder_id = $1 AND deleted_at IS NULL`, [srcId])) {
-        if (d.confidentiality > x.s.maxConf) continue;
+      for (const d of await q<any>(`SELECT d.id, d.name, d.folder_path, d.sha256, d.size::float8 AS size, d.confidentiality, d.source_modified_at
+        FROM dms_documents d WHERE d.folder_id = $1 AND d.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM corr_issues i JOIN dms_documents original ON original.id::text=i.document_id WHERE original.sha256=d.sha256)`, [srcId])) {
+        if (!docAllowed(x.s, d)) continue;
         await createDocument({ folderId: nf.id, name: d.name, sha256: d.sha256, size: d.size, emp: emp(req), source: 'copy', mtime: d.source_modified_at, confidentiality: d.confidentiality }); n++;
       }
       for (const c of await q<any>(`SELECT id, name, path FROM dms_folders WHERE parent_id = $1 AND deleted_at IS NULL`, [srcId])) if (folderAllowed(x.s, c.path)) await copy(c.id, nf.id, c.name);
@@ -193,9 +200,10 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
       q(`SELECT 1 FROM dms_favorites WHERE uid = $1 AND target_type = 'document' AND target_id = $2`, [emp(req).uid, x.d.id]),
     ]);
     const st = await getSettings(); const folder = await getFolder(x.d.folder_id);
-    res.json({ document: { ...x.d, favorite: fav.length > 0, confidentialityLabel: CONFIDENTIALITY[x.d.confidentiality] }, versions, links, classification: cls[0] ?? null,
+    const official = Boolean(await officialSource(x.d.id, x.d.sha256));
+    res.json({ official, document: { ...x.d, favorite: fav.length > 0, confidentialityLabel: CONFIDENTIALITY[x.d.confidentiality] }, versions, links, classification: cls[0] ?? null,
       folderName: folder?.name ?? 'الجذر', watermark: x.d.confidentiality >= st.watermark_min_level ? `${emp(req).fullName} — ${new Date().toLocaleString('ar-EG')}` : null,
-      previewKind: kindOf(x.d.ext), hasSearchable: fs.existsSync(path.join(storageRoot(), 'previews', `${x.d.sha256}.searchable.pdf`)) });
+      previewKind: kindOf(x.d.ext), hasSearchable: !official && fs.existsSync(path.join(storageRoot(), 'previews', `${x.d.sha256}.searchable.pdf`)) });
   }));
   app.patch('/api/dms/documents/:id', ...perm('archive.edit'), ah(async (req, res) => {
     const x = await docFor(req, res, req.params.id, { write: true }); if (!x) return;
@@ -228,6 +236,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   app.post('/api/dms/documents/:id/copy', ...perm('archive.move'), ah(async (req, res) => {
     const x = await docFor(req, res, req.params.id); if (!x) return;
     const target = req.body?.folderId ?? x.d.folder_id; if (target && !(await folderFor(req, res, target, true))) return;
+    if (await officialSource(x.d.id, x.d.sha256)) return fail(res, 423, 'استخدم إصدار نسخة PDF للتسليم');
     const c = await createDocument({ folderId: target, name: x.d.name, sha256: x.d.sha256, size: x.d.size, emp: emp(req), source: 'copy', confidentiality: x.d.confidentiality, mtime: x.d.source_modified_at });
     kickQueue(); audit(req, 'copy', 'document', x.d.id, c.archiveNo); res.json({ document: c });
   }));
@@ -272,6 +281,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
       if (action === 'delete') await q('UPDATE dms_documents SET deleted_at = now(), deleted_by_uid = $2, deleted_from_folder_id = folder_id WHERE id = $1', [id, emp(req).uid]);
       else if (action === 'restore') await q('UPDATE dms_documents SET deleted_at = NULL WHERE id = $1', [id]);
       else if (action === 'move') await q('UPDATE dms_documents SET folder_id = $2, folder_path = $3, name = $4 WHERE id = $1', [id, target, tp, await uniqueDocName(target, d.name)]);
+      else if (await officialSource(id, d.sha256)) { out.failed++; continue; }
       else await createDocument({ folderId: target, name: d.name, sha256: d.sha256, size: d.size, emp: emp(req), source: 'copy', confidentiality: d.confidentiality });
       out.ok++;
     }
@@ -302,6 +312,18 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     const x = await docFor(req, res, req.params.id); if (!x) return;
     const v = req.query.version ? Number(req.query.version) : null; let sha = x.d.sha256; let name = x.d.name;
     if (v) { const ver = (await q<any>('SELECT sha256, name FROM dms_versions WHERE document_id = $1 AND version = $2', [x.d.id, v]))[0]; if (!ver) return fail(res, 404, 'الإصدار غير موجود'); sha = ver.sha256; name = ver.name; }
+    const official = await officialSource(x.d.id, sha);
+    if (official) {
+      if (official.document_id !== x.d.id && !(await docFor(req, res, official.document_id))) return;
+      res.set('Cache-Control', 'private, no-store');
+      if (req.method === 'HEAD') return res.sendStatus(204);
+      if (req.get('X-Requested-With') !== 'XMLHttpRequest') return fail(res, 403, 'افتح الخطاب من واجهة الأرشيف');
+      if (req.query.original !== '1') return sendTrackedLetterCopy(req, res, official, emp(req), inline);
+      if (inline || v || !hasPermission(emp(req), 'archive.download_original')) return fail(res, 403, 'تنزيل أصل الخطاب الرسمي يتطلب صلاحية مستقلة');
+      audit(req, 'download', 'document', official.document_id, `أصل خطاب ${official.tracking_number}`);
+      return sendBlob(req, res, x.d, false, sha, name);
+    }
+    if (req.query.original === '1') return fail(res, 404, 'لا يوجد أصل خطاب رسمي لهذا المستند');
     await q(`INSERT INTO dms_recent (uid, document_id) VALUES ($1,$2) ON CONFLICT (uid, document_id) DO UPDATE SET accessed_at = now()`, [emp(req).uid, x.d.id]);
     audit(req, inline ? 'view' : 'download', 'document', x.d.id, `${x.d.archive_no} ${name}`);
     await sendBlob(req, res, x.d, inline, sha, name);
@@ -321,6 +343,13 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   // Searchable copy (invisible OCR text layer) of a scanned PDF. The original file stays untouched and is what normal downloads return.
   app.get('/api/dms/documents/:id/searchable', ...perm('archive.download'), ah(async (req, res) => {
     const x = await docFor(req, res, req.params.id); if (!x) return;
+    const official = await officialSource(x.d.id, x.d.sha256);
+    if (official) {
+      if (official.document_id !== x.d.id && !(await docFor(req, res, official.document_id))) return;
+      if (req.method === 'HEAD') return res.sendStatus(204);
+      if (req.get('X-Requested-With') !== 'XMLHttpRequest') return fail(res, 403, 'افتح الخطاب من واجهة الأرشيف');
+      return sendTrackedLetterCopy(req, res, official, emp(req));
+    }
     const f = path.join(storageRoot(), 'previews', `${x.d.sha256}.searchable.pdf`);
     if (!fs.existsSync(f)) return fail(res, 404, 'لا توجد نسخة قابلة للبحث لهذا المستند.');
     audit(req, 'download', 'document', x.d.id, `${x.d.archive_no} searchable`);
@@ -566,7 +595,8 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     const folders = await q<any>(`SELECT id, name, path, parent_id FROM dms_folders WHERE deleted_at IS NULL AND path LIKE $1 ORDER BY path`, [`${base}%`]);
     const byId = new Map(folders.map((f) => [f.id, f])); const rel = (f: any): string => { const parts: string[] = []; let c = f; while (c && c.path.startsWith(base) && (fid ? c.id !== fid : true)) { parts.unshift(c.name); c = byId.get(c.parent_id); } return parts.join('/'); };
     const p: unknown[] = [`${base}%`]; const w = docScopeSql(s, p);
-    const docs = await q<any>(`SELECT d.id, d.name, d.sha256, d.folder_id, d.folder_path, d.source_modified_at, d.created_at FROM dms_documents d WHERE d.folder_path LIKE $1 AND ${w}`, p);
+    const docs = await q<any>(`SELECT d.id, d.name, d.sha256, d.folder_id, d.folder_path, d.source_modified_at, d.created_at FROM dms_documents d WHERE d.folder_path LIKE $1 AND ${w}
+      AND NOT EXISTS (SELECT 1 FROM corr_issues i JOIN dms_documents original ON original.id::text=i.document_id WHERE original.sha256=d.sha256)`, p);
     const entries: { name: string; file?: string; mtime?: Date }[] = []; const used = new Set<string>();
     for (const f of folders.filter((f) => folderAllowed(s, f.path))) { const r = rel(f); if (r) entries.push({ name: `${rootName}/${r}` }); }
     entries.push({ name: rootName });
