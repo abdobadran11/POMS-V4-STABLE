@@ -36,6 +36,12 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   const A = [requireAuth];
   const perm = (p: string) => [requireAuth, requirePerm(p)];
 
+  const officialDocument = async (id: string) => (await q('SELECT 1 FROM corr_issues WHERE document_id=$1', [id])).length > 0;
+  const folderContainsOfficial = async (folderPath: string) => (await q(
+    `SELECT 1 FROM corr_issues i JOIN dms_documents d ON d.id::text=i.document_id
+     WHERE d.folder_path LIKE $1 || '%' AND d.deleted_at IS NULL LIMIT 1`, [folderPath])).length > 0;
+  const officialMessage = 'الخطاب الرسمي محفوظ في سجل الصادر. استخدم إجراء إلغاء الخطاب من السجل.';
+
   async function docFor(req: Request, res: Response, id: string, opts: { write?: boolean; deleted?: boolean } = {}) {
     if (!isId(id)) { fail(res, 404, 'المستند غير موجود'); return null; }
     const d = (await q<any>(`SELECT ${DOC_COLS} FROM dms_documents d WHERE d.id = $1`, [id]))[0];
@@ -43,6 +49,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     const s = await scopeFor(emp(req));
     if (!docAllowed(s, d)) { fail(res, 404, 'المستند غير موجود'); return null; } // same answer as "missing": no existence leak
     if (opts.write && !folderWritable(s, d.folder_path)) { fail(res, 403, 'لا تملك صلاحية التعديل على هذا المجلد.'); return null; }
+    if (opts.write && await officialDocument(d.id)) { fail(res, 423, officialMessage); return null; }
     if (opts.write && d.locked && !s.admin) { fail(res, 423, 'المستند معتمد ومقفل ولا يمكن تعديله.'); return null; }
     return { d, s };
   }
@@ -154,6 +161,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   }));
   app.delete('/api/dms/folders/:id', ...perm('archive.delete'), ah(async (req, res) => {
     const x = await folderFor(req, res, req.params.id, true); if (!x) return;
+    if (await folderContainsOfficial(x.f.path)) return fail(res, 423, officialMessage);
     await tx(async (c) => { const q = (t: string, p?: unknown[]) => qBase(t, p, c);
     await q(`UPDATE dms_folders SET deleted_at = now(), deleted_by_uid = $2 WHERE path LIKE $1 || '%' AND deleted_at IS NULL`, [x.f.path, emp(req).uid]);
     await q(`UPDATE dms_documents SET deleted_at = now(), deleted_by_uid = $2 WHERE folder_path LIKE $1 || '%' AND deleted_at IS NULL AND NOT locked`, [x.f.path, emp(req).uid]);
@@ -238,7 +246,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   }));
   app.post('/api/dms/trash/purge', ...perm('archive.admin'), ah(async (req, res) => {
     const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids.filter(isId) : [];
-    const docs = await q<any>(`SELECT id, sha256 FROM dms_documents WHERE deleted_at IS NOT NULL AND (${ids.length ? 'id = ANY($1::uuid[])' : 'true'}) AND NOT locked`, ids.length ? [ids] : []);
+    const docs = await q<any>(`SELECT id, sha256 FROM dms_documents WHERE deleted_at IS NOT NULL AND (${ids.length ? 'id = ANY($1::uuid[])' : 'true'}) AND NOT locked AND NOT EXISTS (SELECT 1 FROM corr_issues i WHERE i.document_id = dms_documents.id::text)`, ids.length ? [ids] : []);
     for (const d of docs) { await q('DELETE FROM dms_documents WHERE id = $1', [d.id]); for (const t of ['dms_pages', 'dms_versions', 'dms_links', 'dms_acl', 'dms_jobs', 'dms_classifications', 'dms_favorites', 'dms_recent']) await q(`DELETE FROM ${t} WHERE ${t === 'dms_favorites' ? 'target_id' : 'document_id'} = $1`, [d.id]).catch(() => undefined); }
     const orphan = await q<{ sha256: string }>(`SELECT sha256 FROM dms_blobs b WHERE NOT EXISTS (SELECT 1 FROM dms_documents d WHERE d.sha256 = b.sha256) AND NOT EXISTS (SELECT 1 FROM dms_versions v WHERE v.sha256 = b.sha256)`);
     for (const o of orphan) { fs.rmSync(blobPath(o.sha256), { force: true }); await q('DELETE FROM dms_blobs WHERE sha256 = $1', [o.sha256]); }
@@ -260,6 +268,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     for (const id of (ids as string[]).filter(isId)) {
       const d = (await q<any>(`SELECT ${DOC_COLS} FROM dms_documents d WHERE d.id = $1`, [id]))[0];
       if (!d || !docAllowed(s, d) || !folderWritable(s, d.folder_path) || (d.locked && !s.admin && action !== 'copy')) { out.failed++; continue; }
+      if ((action === 'delete' || action === 'move') && await officialDocument(id)) { out.failed++; continue; }
       if (action === 'delete') await q('UPDATE dms_documents SET deleted_at = now(), deleted_by_uid = $2, deleted_from_folder_id = folder_id WHERE id = $1', [id, emp(req).uid]);
       else if (action === 'restore') await q('UPDATE dms_documents SET deleted_at = NULL WHERE id = $1', [id]);
       else if (action === 'move') await q('UPDATE dms_documents SET folder_id = $2, folder_path = $3, name = $4 WHERE id = $1', [id, target, tp, await uniqueDocName(target, d.name)]);
@@ -269,6 +278,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     for (const fid of (folderIds as string[]).filter(isId)) {
       const f = action === 'restore' ? (await q<any>('SELECT id, path FROM dms_folders WHERE id = $1', [fid]))[0] : await getFolder(fid);
       if (!f || !folderWritable(s, f.path)) { out.failed++; continue; }
+      if (action === 'delete' && await folderContainsOfficial(f.path)) { out.failed++; continue; }
       if (action === 'delete') { await q(`UPDATE dms_folders SET deleted_at = now(), deleted_by_uid = $2 WHERE path LIKE $1 || '%' AND deleted_at IS NULL`, [f.path, emp(req).uid]); await q(`UPDATE dms_documents SET deleted_at = now(), deleted_by_uid = $2 WHERE folder_path LIKE $1 || '%' AND deleted_at IS NULL AND NOT locked`, [f.path, emp(req).uid]); out.ok++; }
       else out.failed++; // move/copy/restore of folders use their dedicated endpoints
     }
@@ -375,6 +385,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
   }));
   app.post('/api/dms/documents/:id/unlock', ...perm('archive.admin'), ah(async (req, res) => {
     const x = await docFor(req, res, req.params.id); if (!x) return;
+    if (await officialDocument(x.d.id)) return fail(res, 423, officialMessage);
     await q(`UPDATE dms_documents SET status = 'draft', locked = false WHERE id = $1`, [x.d.id]); audit(req, 'unlock', 'document', x.d.id, ''); res.json({ ok: true });
   }));
   app.post('/api/dms/documents/:id/links', ...perm('archive.edit'), ah(async (req, res) => {

@@ -109,7 +109,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     const rows = await tx(async (client) => {
       const updated = await q<{ ministry_link_id: string | null; sent_at: Date }>(`UPDATE corr_issues
         SET sent_at=now(), sent_method=$2, sent_note=$3, sent_by_uid=$4, sent_by_name=$5
-        WHERE id=$1 AND sent_at IS NULL RETURNING ministry_link_id, sent_at`,
+        WHERE id=$1 AND sent_at IS NULL AND cancelled_at IS NULL RETURNING ministry_link_id, sent_at`,
       [issue.id, method, input(req.body?.note, 500), emp.uid, emp.fullName], client);
       if (updated[0]?.ministry_link_id) await q(`UPDATE request_ministries SET
         dispatch_status=CASE WHEN dispatch_status='not_sent' THEN 'waiting_reply' ELSE dispatch_status END,
@@ -118,9 +118,63 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       [updated[0].ministry_link_id, updated[0].sent_at, emp.uid, emp.fullName], client);
       return updated;
     });
-    if (!rows.length) return res.status(409).json({ error: 'تم تسجيل إرسال هذا الخطاب مسبقًا' });
+    if (!rows.length) return res.status(409).json({ error: 'الخطاب ملغي أو تم تسجيل إرساله مسبقًا' });
     await audit(req, 'تسجيل إرسال خطاب', issue.id, method);
     res.json({ ok: true });
+  }));
+
+  app.post('/api/letter-issues/:id/cancel', ...auth, requirePerm('dashboard.manager'), requirePerm('requests.update'), handle(async (req, res) => {
+    const issue = await issueFor(req);
+    if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });
+    const reason = input(req.body?.reason, 500);
+    if (!reason) return res.status(400).json({ error: 'أدخل سبب الإلغاء' });
+    const emp = employee(req);
+    const changed = await tx(async (client) => {
+      const rows = await q(`UPDATE corr_issues SET cancelled_at=now(), cancelled_by_uid=$2, cancelled_by_name=$3, cancellation_reason=$4
+        WHERE id=$1 AND cancelled_at IS NULL RETURNING id`, [issue.id, emp.uid, emp.fullName, reason], client);
+      if (rows.length) await q("UPDATE printed_docs SET status='cancelled', updated_at=now(), version=version+1 WHERE id=$1", [issue.id], client);
+      return rows;
+    });
+    if (!changed.length) return res.status(409).json({ error: 'الخطاب ملغي بالفعل' });
+    await audit(req, 'إلغاء خطاب رسمي', issue.id, reason);
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/letter-issues/:id/delivery', ...auth, requirePerm('requests.update'), handle(async (req, res) => {
+    const issue = await issueFor(req);
+    if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });
+    const encoded = req.body?.file;
+    const maxBytes = 4 * 1024 * 1024;
+    if (typeof encoded !== 'string' || encoded.length > Math.ceil(maxBytes / 3) * 4 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length % 4 !== 0) {
+      return res.status(400).json({ error: 'أرفق PDF أو PNG أو JPEG بحجم لا يزيد عن 4 ميجابايت' });
+    }
+    const bytes = Buffer.from(encoded, 'base64');
+    if (bytes.length > maxBytes) return res.status(413).json({ error: 'الملف أكبر من 4 ميجابايت' });
+    let mime = '';
+    if (bytes.subarray(0, 5).toString() === '%PDF-') mime = 'application/pdf';
+    else if (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') mime = 'image/png';
+    else if (bytes.subarray(0, 3).toString('hex') === 'ffd8ff') mime = 'image/jpeg';
+    if (!mime) return res.status(415).json({ error: 'صيغة إثبات التسليم غير مدعومة' });
+    const name = `${issue.tracking_number}-delivery.${mime.split('/')[1]}`;
+    const emp = employee(req);
+    const changed = await q(`UPDATE corr_issues SET delivered_at=now(), delivered_by_uid=$2, delivered_by_name=$3,
+      delivery_name=$4, delivery_mime=$5, delivery_bytes=$6
+      WHERE id=$1 AND sent_at IS NOT NULL AND cancelled_at IS NULL AND delivered_at IS NULL RETURNING id`,
+      [issue.id, emp.uid, emp.fullName, name, mime, bytes]);
+    if (!changed.length) return res.status(409).json({ error: 'سجّل الإرسال أولاً. الخطاب الملغي أو المثبت تسليمه لا يقبل إثباتاً جديداً' });
+    await audit(req, 'تسجيل إثبات تسليم خطاب', issue.id, name);
+    res.json({ ok: true });
+  }));
+
+  app.get('/api/letter-issues/:id/delivery', ...auth, requirePerm('archive.download'), handle(async (req, res) => {
+    const issue = await issueFor(req);
+    if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });
+    const [proof] = await q<{ delivery_name: string; delivery_mime: string; delivery_bytes: Buffer }>(
+      'SELECT delivery_name, delivery_mime, delivery_bytes FROM corr_issues WHERE id=$1 AND delivered_at IS NOT NULL', [issue.id]);
+    if (!proof) return res.status(404).json({ error: 'لا يوجد إثبات تسليم لهذا الخطاب' });
+    res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff')
+      .attachment(proof.delivery_name).type(proof.delivery_mime).send(proof.delivery_bytes);
   }));
 
   app.post('/api/letter-issues/:id/copies', ...auth, requirePerm('archive.download'), handle(async (req, res) => {
@@ -130,8 +184,14 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     const code = crypto.randomBytes(8).toString('hex').toUpperCase();
     const pdf = await renderOfficialLetter(issue.letter, code);
     const sha = crypto.createHash('sha256').update(pdf).digest('hex');
-    await q('INSERT INTO corr_issue_copies (code, issue_id, sha256, issued_by_uid, issued_by_name, pdf_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
-      [code, issue.id, sha, emp.uid, emp.fullName, pdf]);
+    const stored = await tx(async (client) => {
+      const live = await q('SELECT id FROM corr_issues WHERE id=$1 AND cancelled_at IS NULL FOR UPDATE', [issue.id], client);
+      if (!live.length) return false;
+      await q('INSERT INTO corr_issue_copies (code, issue_id, sha256, issued_by_uid, issued_by_name, pdf_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
+        [code, issue.id, sha, emp.uid, emp.fullName, pdf], client);
+      return true;
+    });
+    if (!stored) return res.status(409).json({ error: 'الخطاب ملغي' });
     await audit(req, 'إصدار نسخة PDF للتسليم', issue.id, code);
     res.set('Cache-Control', 'private, no-store').attachment(`${issue.tracking_number}-${code}.pdf`).type('application/pdf').send(pdf);
   }));

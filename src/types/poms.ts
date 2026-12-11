@@ -645,7 +645,7 @@ export interface PrintedDocument {
   deputyName?: string;
   signatureTitle?: string;
   footerText?: string;
-  status: 'pending_print' | 'printed';
+  status: 'pending_print' | 'printed' | 'cancelled';
   createdByUid: string;
   createdByName: string;
   printedByUid?: string;

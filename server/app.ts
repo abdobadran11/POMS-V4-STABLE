@@ -4491,6 +4491,10 @@ export function createPomsApp() {
     requireAnyPerm(['letters.design', 'printing.execute', 'employees.manage']),
     asyncHandler(async (req, res) => {
       const emp = req.employee!;
+      if ((await dmsQuery('SELECT 1 FROM corr_issues WHERE id=$1', [req.params.id])).length) {
+        res.status(409).json({ error: 'استخدم إجراء إلغاء الخطاب من سجل الصادر.' });
+        return;
+      }
       const [target] = await db.select().from(printedDocs).where(eq(printedDocs.id, String(req.params.id))).limit(1);
       if (!target) {
         res.status(404).json({ error: 'الخطاب غير موجود.' });

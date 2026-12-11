@@ -207,4 +207,27 @@ check('incoming archive document can be registered by tracking number', (await a
 const issuedReplies = (await api('GET', `/api/corr/${issued.data.document_id}/replies`, undefined, A)).data.replies;
 check('tracking timeline has received time, registration time and employee',
   issuedReplies.length === 1 && issuedReplies[0].received_at && issuedReplies[0].registered_at && issuedReplies[0].registered_by_name);
+// Delivery proof and cancellation keep the existing correspondence and copies.
+const proof = { file: nextCopy.bytes.toString('base64') };
+check('delivery rejects unsupported files and can only be registered once',
+  (await api('POST', `${issueUrl}/delivery`, {file: Buffer.from('unknown file').toString('base64')}, A)).status === 415
+  && (await api('POST', `${issueUrl}/delivery`, proof, A)).status === 200
+  && (await api('POST', `${issueUrl}/delivery`, proof, A)).status === 409);
+const actualProof = await api('GET', `${issueUrl}/delivery`, undefined, A, true);
+check('signed-in authorized employee retrieves the exact proof file', actualProof.status === 200 && actualProof.bytes.equals(nextCopy.bytes));
+const officialDocUrl = `/api/dms/documents/${issued.data.document_id}`;
+check('official document and print entry cannot be deleted, even by administrator',
+  (await api('DELETE', officialDocUrl, undefined, A)).status === 423
+  && (await api('POST', `${officialDocUrl}/unlock`, undefined, A)).status === 423
+  && (await api('POST', '/api/dms/bulk', {action: 'delete', ids: [issued.data.document_id]}, A)).data.failed === 1
+  && (await api('DELETE', `/api/printed-documents/${issued.data.id}`, undefined, A)).status === 409);
+check('cancellation requires permission and a reason', (await api('POST', `${issueUrl}/cancel`, {reason: 'test'}, arch)).status === 403
+  && (await api('POST', `${issueUrl}/cancel`, {}, A)).status === 400);
+check('authorized cancellation blocks new delivery copies', (await api('POST', `${issueUrl}/cancel`, {reason: 'تصحيح خطاب'}, A)).status === 200
+  && (await api('POST', `${issueUrl}/copies`, undefined, A)).status === 409);
+const cancelled = (await api('GET', `/api/corr/list?direction=outgoing&q=${issued.data.tracking_number}`, undefined, A)).data.items[0];
+check('cancelled tracking record keeps original, proof, copy records and reply',
+  cancelled?.cancelled_at && cancelled?.delivered_at && cancelled.replies === 1
+  && (await api('GET', `${issueUrl}/copies`, undefined, A)).data.copies.length === 2
+  && (await api('GET', `${issueUrl}/delivery`, undefined, A, true)).bytes.equals(nextCopy.bytes));
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); await pg.end(); process.exit(failed ? 1 : 0);

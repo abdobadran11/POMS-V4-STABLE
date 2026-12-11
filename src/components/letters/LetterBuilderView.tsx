@@ -551,7 +551,7 @@ export function LetterBuilderView({
                         p.title,
                         p.citizenName || '—',
                         p.ministryName || '—',
-                        p.status === 'printed' ? 'تمت الطباعة' : 'بانتظار الطباعة',
+                        p.status === 'cancelled' ? 'ملغي' : p.status === 'printed' ? 'تمت الطباعة' : 'بانتظار الطباعة',
                         p.printCount,
                         formatDateDMY(p.createdAt),
                       ]),
@@ -579,11 +579,11 @@ export function LetterBuilderView({
                 { id: 'ref', header: 'الرقم المرجعي', cell: (p) => <span className="font-mono-num font-bold text-ui-link">{p.referenceNumber}</span> },
                 { id: 'title', header: 'عنوان الخطاب', cell: (p) => <span className="font-semibold text-ui-text">{p.title}</span> },
                 { id: 'who', header: 'المواطن / الوزارة', cell: (p) => <span className="text-ui-muted">{p.citizenName || '—'} · {p.ministryName || '—'}</span> },
-                { id: 'status', header: 'الحالة', cell: (p) => <StatusTag status={p.status === 'printed' ? 'تمت الطباعة' : 'جاهز للطباعة'} /> },
+                { id: 'status', header: 'الحالة', cell: (p) => <StatusTag status={p.status === 'cancelled' ? 'ملغي' : p.status === 'printed' ? 'تمت الطباعة' : 'جاهز للطباعة'} /> },
                 { id: 'count', header: 'مرات الطباعة', cell: (p) => <span className="font-mono-num">{p.printCount}</span> },
                 { id: 'act', header: 'الإجراء', cell: (p) => (
                   <span className="flex items-center gap-2">
-                    {p.officialIssue ? (hasPermission('archive.download') && <Button variant="secondary" size="sm" onClick={() => {
+                    {p.officialIssue ? (p.status !== 'cancelled' && hasPermission('archive.download') && <Button variant="secondary" size="sm" onClick={() => {
                       void downloadAuthorizedFile(`/api/letter-issues/${p.id}/copies`, `${p.referenceNumber}.pdf`, 'POST')
                         .catch((error) => showToast(error.message, 'error'));
                     }}>نسخة PDF للتسليم</Button>) : <>

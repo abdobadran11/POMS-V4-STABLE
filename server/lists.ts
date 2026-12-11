@@ -193,7 +193,7 @@ export function registerListRoutes(app: Express, ctx: ChatContext) {
       canR ? db.select().from(requests).where(DELAYED7).orderBy(desc(requests.createdAt)).limit(8) : [],
       canR ? db.select().from(requests).where(eq(requests.status, 'بانتظار رد الوزارة')).orderBy(desc(requests.createdAt)).limit(8) : [],
       canR ? db.select().from(requests).orderBy(desc(requests.createdAt)).limit(8) : [],
-      db.select().from(printedDocs).where(eq(printedDocs.status, 'pending_print')).orderBy(desc(printedDocs.createdAt)).limit(100),
+      db.select().from(printedDocs).where(and(eq(printedDocs.status, 'pending_print'), sql`NOT EXISTS (SELECT 1 FROM corr_issues i WHERE i.id = ${printedDocs.id})`)).orderBy(desc(printedDocs.createdAt)).limit(100),
       db.select({ n: sql<number>`count(*)::int` }).from(printedDocs).where(eq(printedDocs.status, 'printed')),
       canAudit ? db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(6) : [],
     ]);
@@ -204,7 +204,7 @@ export function registerListRoutes(app: Express, ctx: ChatContext) {
       byType, monthly, perEmployee: perEmp,
       latestSelfRegistered: portal.map(mapCitizenRow), pendingApprovals: pending.map(mapCitizenRow),
       delayedRequests: reqs(delayed), awaitingRequests: reqs(awaiting), latestRequests: reqs(latest),
-      pendingPrint: printPending.map((p) => ({ ...p, renderedContent: '', createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString() })), donePrint: printDone[0]?.n ?? 0,
+      pendingPrint: printPending.map(({ renderedContent: _body, createdAt, updatedAt, ...p }) => ({ ...p, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() })), donePrint: printDone[0]?.n ?? 0,
       audit: audit.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
     });
   }));
