@@ -2,7 +2,8 @@
 ; Silent: POMS-Client-Setup.exe /S /SERVER=192.168.1.10 /FINGERPRINT=AA:BB:... [/SKIPTRUST]     (the fingerprint is the SHA-256 of the office CA shown on the main computer)
 Unicode true
 ManifestDPIAware true
-SetCompressor /SOLID lzma
+SetCompressor lzma
+CRCCheck force
 
 !ifndef VERSION
   !define VERSION "4.1.0"

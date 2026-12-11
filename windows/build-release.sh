@@ -23,10 +23,15 @@ if [[ -n "$EXTRA" ]]; then cp server/system/trusted-keys.json "$BW.trusted.bak" 
 const fs=require("fs");const a=JSON.parse(fs.readFileSync("server/system/trusted-keys.json","utf8")),b=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));fs.writeFileSync("server/system/trusted-keys.json",JSON.stringify({keys:[...a.keys,...b.keys]},null,2));' "$EXTRA"; trap 'mv -f "$BW.trusted.bak" "$APP/server/system/trusted-keys.json" 2>/dev/null || true' EXIT; fi
 echo "==> bundling the server and the updater (no node_modules needed at runtime)"
 for entry in server.ts scripts/migrate.ts scripts/reset-admin-password.ts scripts/lan-info.ts; do
-  npx esbuild "$entry" --bundle --platform=node --target=node22 --format=esm --external:pg-native --external:vite --external:pdfjs-dist/legacy/build/pdf.mjs --outdir="$BW/server" --log-level=warning --banner:js="$BANNER"
+  npx esbuild "$entry" --bundle --platform=node --target=node22 --format=esm --external:pg-native --external:vite --external:pdfjs-dist/legacy/build/pdf.mjs --external:@napi-rs/canvas --outdir="$BW/server" --log-level=warning --banner:js="$BANNER"
 done
 npx esbuild tools/update/apply-update.ts --bundle --platform=node --target=node22 --format=esm --outfile="$BW/scripts/apply-update.mjs" --log-level=warning --banner:js="$BANNER"
-echo "==> runtime readers (OCR / PDF / Office) for Windows x64"; "$ROOT/prepare-runtime.sh" "$BW/server" --win >/dev/null
+echo "==> runtime readers (OCR / PDF / Office) for Windows x64"
+if [[ -n "${POMS_RUNTIME_FROM_UPDATE:-}" ]]; then
+  node --import tsx "$APP/tools/release/reuse-runtime.ts" "$POMS_RUNTIME_FROM_UPDATE" "$BW/server"
+else
+  "$ROOT/prepare-runtime.sh" "$BW/server" --win >/dev/null
+fi
 mkdir -p "$BW/server/fonts" && cp server/dms/fonts/* "$BW/server/fonts/"
 echo "==> assembling the install tree"
 mkdir -p "$ST"/{app,runtime/node,runtime/openssl,services,scripts,downloads}
@@ -51,6 +56,7 @@ const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=
 walk(".");fs.writeFileSync("integrity.json",JSON.stringify({version:process.argv[1],files},null,0));' "$VERSION" )
 echo "==> Client installer"
 ( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DOUTFILE="$OUT/POMS-Client-Setup.exe" poms-client-setup.nsi ); cp "$OUT/POMS-Client-Setup.exe" "$ST/downloads/"
+node "$APP/tools/release/audit-installer.mjs" "$ST"
 echo "==> Server installer"
 ( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DOUTFILE="$OUT/POMS-Setup.exe" poms-server-setup.nsi )
 echo "==> signed update package"

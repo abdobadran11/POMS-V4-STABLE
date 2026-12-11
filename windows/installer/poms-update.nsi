@@ -2,7 +2,8 @@
 ; The package (manifest + Ed25519 signature + files) is embedded; the program refuses anything that fails verification, takes a mandatory database dump, swaps the program files,
 ; migrates, health-checks and rolls back automatically on failure. Silent: POMS-Update.exe /S      (result: exit code 0 = updated, 1 = refused or rolled back)
 Unicode true
-SetCompressor /SOLID lzma
+SetCompressor lzma
+CRCCheck force
 !ifndef VERSION
   !define VERSION "4.1.0"
 !endif

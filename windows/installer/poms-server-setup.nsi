@@ -3,8 +3,9 @@
 ; There is NO default administrator password: without /ADMINPASS the first administrator is created in the browser on this computer only (http://localhost).
 Unicode true
 ManifestDPIAware true
-SetCompressor /SOLID lzma
-SetCompressorDictSize 64
+SetCompressor lzma
+CRCCheck force
+SetCompressorDictSize 16
 
 !ifndef VERSION
   !define VERSION "4.1.0"
@@ -520,9 +521,20 @@ Section "POMS Enterprise" SecMain
     DetailPrint "إيقاف الخدمات الحالية للتحديث..."
     nsExec::ExecToLog '${PS} -File "$INSTDIR\scripts\stop-services.ps1"'
     Pop $0
+    ${If} $0 != "0"
+      MessageBox MB_ICONSTOP "تعذر إيقاف الخدمات الحالية. أعد المحاولة بعد إيقاف الخدمة." /SD IDOK
+      SetErrorLevel 2
+      Abort
+    ${EndIf}
   ${EndIf}
   DetailPrint "نسخ ملفات البرنامج..."
+  ClearErrors
   File /r "..\staging\*.*"
+  ${If} ${Errors}
+    MessageBox MB_ICONSTOP "لم يكتمل نسخ ملفات البرنامج. راجع المساحة والصلاحيات ثم أعد التثبيت." /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
   DetailPrint "إعداد قاعدة البيانات والخدمات (قد يستغرق دقيقة أو أكثر)..."
   !insertmacro SetEnv "POMS_OFFICE_NAME" "$Office"
   !insertmacro SetEnv "POMS_ADMIN_NAME" "$AdminName"
@@ -539,12 +551,15 @@ Section "POMS Enterprise" SecMain
   ${If} $0 != "0"
     MessageBox MB_ICONEXCLAMATION "حدث خطأ أثناء الإعداد. لم تُحذف أي بيانات. راجع ملف السجل في:$\r$\n$INSTDIR\logs" /SD IDOK
     SetErrorLevel 2
+    Abort
   ${Else}
     DetailPrint "اختبار الخدمات بعد التثبيت..."
     nsExec::ExecToLog '${PS} -File "$INSTDIR\scripts\post-test.ps1"'
     Pop $0
     ${If} $0 != "0"
       MessageBox MB_ICONEXCLAMATION "اكتمل التثبيت لكن اختبار الخدمات وجد مشكلة. راجع تفاصيل التثبيت أعلاه أو:$\r$\n$INSTDIR\logs" /SD IDOK
+      SetErrorLevel 2
+      Abort
     ${EndIf}
   ${EndIf}
   WriteUninstaller "$INSTDIR\uninstall.exe"
