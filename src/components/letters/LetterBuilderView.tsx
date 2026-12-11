@@ -24,7 +24,17 @@ import {
 import { StatusTag } from '../common/StatusTag';
 import { exportLetterToDocx, formatDateDMY, toIsoDate } from '../../utils/formatters';
 import { exportDocumentToArabicPdf, exportTableToArabicPdf } from '../../utils/pdfExport';
+import { useLoad } from '../c360/ui';
 import { MinistryWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
+
+interface LetterDraftContent {
+  requestId: string; ministryLinkId: string; ministry: string; templateId: string; referenceNumber: string;
+  title: string; bodyTemplate: string; officeTitle: string; deputyName: string; signatureTitle: string; footer: string;
+}
+interface LetterDraft { id: string; version: number; content: LetterDraftContent }
+
+const newIssueKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0'))
+  .join('').replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
 
 interface LetterBuilderViewProps {
   requests: RequestRecord[];
@@ -81,6 +91,8 @@ export function LetterBuilderView({
   const [ministryLinkId, setMinistryLinkId] = useState('');
   const [freeMinistry, setFreeMinistry] = useState('');
   const [issueKey, setIssueKey] = useState<string | null>(null);
+  const [draftVersion, setDraftVersion] = useState(0);
+  const drafts = useLoad<{ drafts: LetterDraft[] }>(canIssue ? '/api/letter-drafts' : null);
   const linkedMinistries = ministryLinks.filter((link) => link.requestId === selectedReqId);
   const selectedMinistry = linkedMinistries.find(({ id }) => id === ministryLinkId);
 
@@ -184,21 +196,52 @@ export function LetterBuilderView({
     }
   };
 
+  const restoreDraft = (draft: LetterDraft) => {
+    const c = draft.content;
+    setIssueKey(draft.id); setDraftVersion(draft.version);
+    setSelectedReqId(c.requestId); setMinistryLinkId(c.ministryLinkId); setFreeMinistry(c.ministry);
+    setSelectedTemplateId(c.templateId); setReferenceNumber(c.referenceNumber); setLetterTitle(c.title);
+    setBodyTemplate(c.bodyTemplate); setOfficeTitle(c.officeTitle); setDeputyName(c.deputyName);
+    setSignatureTitle(c.signatureTitle); setFooterText(c.footer);
+  };
+
+  const saveDraft = async () => {
+    if (saving) return;
+    const id = issueKey ?? newIssueKey();
+    setIssueKey(id);
+    const content: LetterDraftContent = {
+      requestId: selectedReqId, ministryLinkId, ministry: freeMinistry, templateId: selectedTemplateId, referenceNumber,
+      title: letterTitle, bodyTemplate, officeTitle, deputyName, signatureTitle, footer: footerText,
+    };
+    setSaving(true);
+    try {
+      const saved = await apiRequest<LetterDraft>(`/api/letter-drafts/${id}`, { method: 'PUT', body: JSON.stringify({ version: draftVersion, content }) });
+      setDraftVersion(saved.version);
+      drafts.reload();
+      showToast('تم حفظ مسودة الخطاب', 'success');
+    } catch (error) {
+      drafts.reload();
+      showToast(error instanceof Error ? error.message : 'تعذر حفظ المسودة.', 'error');
+    } finally { setSaving(false); }
+  };
+
   const handleIssue = async () => {
     if (saving || (linkedMinistries.length && !selectedMinistry)) return;
-    const key = issueKey ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('').replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
+    const key = issueKey ?? newIssueKey();
     setIssueKey(key);
     setSaving(true);
     try {
       const issued = await apiRequest<{ tracking_number: string }>('/api/letter-issues', {
         method: 'POST',
         body: JSON.stringify({
-          issueKey: key, title: letterTitle, body: renderedBody,
+          issueKey: key, draftVersion: draftVersion || undefined, title: letterTitle, body: renderedBody,
           requestId: selectedReqId, ministryLinkId, ministry: freeMinistry,
           officeTitle, deputyName, signatureTitle, footer: footerText,
         }),
       });
       setIssueKey(null);
+      setDraftVersion(0);
+      drafts.reload();
       showToast(`تم الإصدار في الصادر برقم ${issued.tracking_number}`, 'success');
       await onRefresh();
     } catch (error) {
@@ -297,6 +340,24 @@ export function LetterBuilderView({
           <div className="xl:col-span-5 bg-ui-surface border border-ui-border rounded-xl p-5 space-y-4 no-print">
             <h3 className="text-sm font-bold text-ui-link">إعداد بيانات الخطاب</h3>
 
+            {canIssue && <div className="space-y-2">
+              <Select aria-label="المسودات المحفوظة" disabled={saving} value={draftVersion ? issueKey ?? '' : ''} onChange={(e) => {
+                const draft = drafts.data?.drafts.find(({ id }) => id === e.target.value);
+                if (draft) restoreDraft(draft);
+              }}>
+                <option value="" disabled>افتح مسودة محفوظة</option>
+                {drafts.data?.drafts.map((draft) => {
+                  const c = draft.content;
+                  const link = ministryLinks.find(({ id }) => id === c.ministryLinkId);
+                  const request = requests.find(({ id }) => id === c.requestId);
+                  return <option key={draft.id} value={draft.id}>{c.title || 'خطاب بلا عنوان'} · {link?.ministryName || request?.ministryName || c.ministry || 'بدون جهة'}</option>;
+                })}
+              </Select>
+              <Button variant="secondary" size="sm" disabled={saving} onClick={() => { setIssueKey(null); setDraftVersion(0); }}>
+                بدء نسخة مسودة مستقلة من البيانات الحالية
+              </Button>
+              {drafts.err && <p role="alert">{drafts.err}</p>}
+            </div>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-ui-text mb-1" htmlFor="lb-request">ربط بطلب حالي</label>
@@ -439,6 +500,7 @@ export function LetterBuilderView({
             </div>
 
             <div className="flex flex-wrap gap-2.5 pt-3 border-t border-ui-border">
+              {canIssue && <Button disabled={saving} onClick={() => void saveDraft()} variant="secondary" size="sm"><Save className="w-4 h-4" />حفظ مسودة</Button>}
               <Button
                
                 onClick={() => {

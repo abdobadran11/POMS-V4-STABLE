@@ -12,6 +12,13 @@ import { renderOfficialLetter, type OfficialLetter } from './letter-pdf.ts';
 const input = (value: unknown, length: number) => typeof value === 'string' ? value.trim().slice(0, length) : '';
 const cairoDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
+const issueIdFor = (uid: string, key: string) => crypto.createHash('sha256').update(JSON.stringify([uid, key])).digest('hex');
+const DRAFT_KEY = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const DRAFT_FIELDS = {
+  requestId: 80, ministryLinkId: 80, ministry: 150, templateId: 120, referenceNumber: 100,
+  title: 180, bodyTemplate: 16000, officeTitle: 120, deputyName: 120, signatureTitle: 120, footer: 250,
+};
+
 export interface LetterIssue { id: string; letter: OfficialLetter; tracking_number: string }
 
 export async function sendTrackedLetterCopy(req: Request, res: Response, issue: LetterIssue, emp: Emp, inline = false) {
@@ -55,19 +62,58 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     return appendAuditPg({ actorUid: emp.uid, actorUsername: emp.username, actorName: emp.fullName, action, module: 'letters', targetType: 'correspondence', targetId: id, details, ipAddress: req.socket.remoteAddress ?? '', userAgent: String(req.headers['user-agent'] ?? '') });
   };
 
+  const draftAuth = [...auth, requirePerm('letters.design')];
+  app.get('/api/letter-drafts', ...draftAuth, handle(async (req, res) => {
+    const emp = employee(req);
+    res.json({ drafts: await q(`SELECT id, version, updated_at, content FROM corr_letter_drafts
+      WHERE owner_uid=$1 AND ($2::boolean OR coalesce(content->>'requestId','')='')
+      ORDER BY updated_at DESC, id`, [emp.uid, hasPermission(emp, 'requests.view')]) });
+  }));
+
+  app.put('/api/letter-drafts/:id', ...draftAuth, handle(async (req, res) => {
+    const emp = employee(req);
+    const id = String(req.params.id).toLowerCase();
+    const data = req.body?.content;
+    const version = req.body?.version;
+    if (!DRAFT_KEY.test(id) || !Number.isSafeInteger(version) || version < 0 || !data || typeof data !== 'object' ||
+        !Object.entries(DRAFT_FIELDS).every(([key, limit]) => typeof data[key] === 'string' && data[key].length <= limit)) {
+      return res.status(400).json({ error: 'بيانات المسودة غير صالحة أو تجاوزت الحد المسموح' });
+    }
+    const content = Object.fromEntries(Object.keys(DRAFT_FIELDS).map((key) => [key, data[key]]));
+    if (content.requestId) {
+      if (!hasPermission(emp, 'requests.view')) return res.status(403).json({ error: 'ربط الخطاب يتطلب صلاحية عرض الطلبات' });
+      if (!(await q('SELECT 1 FROM requests WHERE id=$1', [content.requestId])).length) return res.status(404).json({ error: 'الطلب غير متاح' });
+    }
+    if (content.ministryLinkId && !(await q('SELECT 1 FROM request_ministries WHERE id=$1 AND request_id=$2', [content.ministryLinkId, content.requestId])).length) {
+      return res.status(400).json({ error: 'الجهة غير مرتبطة بهذا الطلب' });
+    }
+    const [row] = await tx(async (client) => {
+      const issueId = issueIdFor(emp.uid, id);
+      await q('SELECT pg_advisory_xact_lock(hashtext($1))', [issueId], client);
+      if ((await q('SELECT 1 FROM corr_issues WHERE id=$1', [issueId], client)).length) return [];
+      if (version === 0) return q(`INSERT INTO corr_letter_drafts (owner_uid,id,content)
+        VALUES ($1,$2,$3) ON CONFLICT (owner_uid,id) DO NOTHING RETURNING id, version, updated_at, content`, [emp.uid, id, JSON.stringify(content)], client);
+      return q(`UPDATE corr_letter_drafts SET content=$3, version=version+1, updated_at=now()
+        WHERE owner_uid=$1 AND id=$2 AND version=$4 RETURNING id,version,updated_at,content`, [emp.uid, id, JSON.stringify(content), version], client);
+    });
+    if (!row) return res.status(409).json({ error: 'المسودة اتغيّرت أو اتصدرت. حدّث قائمة المسودات قبل المحاولة' });
+    res.json(row);
+  }));
+
   app.post('/api/letter-issues', ...auth, requirePerm('letters.design'), handle(async (req, res) => {
     const b = req.body ?? {};
     const emp = employee(req);
-    const nonce = input(b.issueKey, 80);
+    const nonce = input(b.issueKey, 80).toLowerCase();
+    const draftVersion = b.draftVersion;
     const title = input(b.title, 180);
     const body = input(b.body, 16000);
     const reqId = input(b.requestId, 80);
     const linkId = input(b.ministryLinkId, 80);
-    if (!/^[0-9a-f-]{36}$/i.test(nonce) || !title || !body || b.body.length > 16000 || (linkId && !reqId)) {
+    if (!/^[0-9a-f-]{36}$/i.test(nonce) || (draftVersion !== undefined && (!DRAFT_KEY.test(nonce) || !Number.isSafeInteger(draftVersion) || draftVersion < 1)) || !title || !body || b.body.length > 16000 || (linkId && !reqId)) {
       return res.status(400).json({ error: 'بيانات إصدار الخطاب غير مكتملة' });
     }
     if (reqId && !hasPermission(emp, 'requests.view')) return res.status(403).json({ error: 'ربط الخطاب يتطلب صلاحية عرض الطلبات' });
-    const issueId = crypto.createHash('sha256').update(JSON.stringify([emp.uid, nonce])).digest('hex');
+    const issueId = issueIdFor(emp.uid, nonce);
     const date = cairoDate();
     const tracking = `SAD-${date.slice(0, 4)}-${issueId.slice(0, 20).toUpperCase()}`;
     const request = reqId ? (await q<{ citizen_id: string; citizen_name: string; request_number: string; ministry_name: string }>(
@@ -100,6 +146,12 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       await q('SELECT pg_advisory_xact_lock(hashtext($1))', [issueId], client);
       const existing = (await q('SELECT id, tracking_number, document_id FROM corr_issues WHERE id = $1', [issueId], client))[0];
       if (existing) return { row: existing, created: false };
+      if (DRAFT_KEY.test(nonce)) {
+        const [draft] = await q<{ version: number; content: { requestId: string; ministryLinkId: string } }>(
+          'SELECT version, content FROM corr_letter_drafts WHERE owner_uid=$1 AND id=$2', [emp.uid, nonce], client);
+        if (draft?.version !== draftVersion || (draft && (draft.content.requestId !== reqId || draft.content.ministryLinkId !== linkId))) return null;
+        if (draft) await q('DELETE FROM corr_letter_drafts WHERE owner_uid=$1 AND id=$2', [emp.uid, nonce], client);
+      }
       const doc = await createDocument({
         folderId: folder.id, name: `${tracking}.pdf`, sha256: sha, size: pdf.length, emp,
         title, source: 'system', status: 'final', locked: true, confidentiality: 1,
@@ -122,6 +174,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       [issueId, tracking, doc.id, link?.id || null, ministry, JSON.stringify(letter), emp.uid, emp.fullName], client);
       return { row, created: true };
     });
+    if (!result) return res.status(409).json({ error: 'المسودة اتغيّرت. افتح أحدث نسخة قبل إصدار الخطاب' });
     if (result.created) { kickQueue(); await audit(req, 'إصدار خطاب رسمي', issueId, tracking); }
     res.status(result.created ? 201 : 200).json(result.row);
   }));

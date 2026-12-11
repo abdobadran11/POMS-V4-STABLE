@@ -272,4 +272,40 @@ const visibleIncoming = (await api('GET', '/api/corr/list?direction=incoming', u
 check('restricted outgoing letters do not appear in incoming links or direct file lookup',
   (await api('GET', `/api/corr/file?tracking=${issued.data.tracking_number}`, undefined, arch)).status === 404
   && visibleIncoming?.reply_to === 0 && visibleIncoming.outgoing_links.length === 0);
+// Two ministries can be drafted independently, resume across sessions, and finalize separately.
+await sql(`INSERT INTO ministries (id,name,code,sector) VALUES ('draft-ma','جهة اختبار أ','DRAFT-A','اختبار'), ('draft-mb','جهة اختبار ب','DRAFT-B','اختبار')`);
+await sql(`INSERT INTO request_ministries (id,request_id,ministry_id,ministry_name,ministry_request_number) VALUES
+  ('draft-la','legacy-r1','draft-ma','جهة اختبار أ','DRAFT-R-01'),('draft-lb','legacy-r1','draft-mb','جهة اختبار ب','DRAFT-R-02')`);
+const draftA = crypto.randomUUID();
+const draftB = crypto.randomUUID();
+const draftBody = { requestId: 'legacy-r1', ministryLinkId: 'draft-la', ministry: '', templateId: 'builtin:service',
+  referenceNumber: 'draft', title: 'مسودة أ', bodyTemplate: 'تفاصيل المسودة', officeTitle: '', deputyName: '', signatureTitle: '', footer: '' };
+const putDraft = (id, content, version, token) => api('PUT', `/api/letter-drafts/${id}`, { content, version }, token);
+const dA = await putDraft(draftA, draftBody, 0, A);
+const dB = await putDraft(draftB, {...draftBody, title: 'مسودة ب', ministryLinkId: 'draft-lb'}, 0, A);
+check('two destinations for one request save as independent drafts without tracking IDs or outgoing entries',
+  dA.status === 200 && dB.status === 200 && !dA.data.tracking_number && !dB.data.tracking_number
+  && (await api('GET', '/api/corr/list?direction=outgoing&q=مسودة', undefined, A)).data.items.length === 0);
+P.drafter = pw();
+const otherDrafter = await mkU('drafter', ['archive.view','letters.design','requests.view']);
+await api('POST','/api/auth/logout',undefined,A);
+const renewed = await login('boss', P.boss);
+const savedDrafts = (await api('GET','/api/letter-drafts',undefined,renewed)).data.drafts;
+check('drafts survive logout and a fresh login with both ministry selections', savedDrafts.some((d) => d.id === draftA && d.content.ministryLinkId === 'draft-la')
+  && savedDrafts.some((d) => d.id === draftB && d.content.ministryLinkId === 'draft-lb'));
+check('another letter designer cannot see or overwrite private drafts',
+  (await api('GET','/api/letter-drafts',undefined,otherDrafter)).data.drafts.length === 0
+  && (await putDraft(draftA, draftBody, 1, otherDrafter)).status === 409);
+const changedDraft = await putDraft(draftA, {...draftBody, title: 'مسودة أ معدلة'}, 1, renewed);
+check('draft update advances its version and rejects an obsolete save',
+  changedDraft.data.version === 2 && (await putDraft(draftA, draftBody, 1, renewed)).status === 409);
+const draftIssue = {...issueData, issueKey: draftA, requestId: 'legacy-r1', ministryLinkId: 'draft-la', title: 'خطاب المسودة أ'};
+check('obsolete version or a changed destination cannot consume a saved draft',
+  (await api('POST','/api/letter-issues',{...draftIssue,draftVersion:1},renewed)).status === 409
+  && (await api('POST','/api/letter-issues',{...draftIssue,ministryLinkId:'draft-lb',draftVersion:2},renewed)).status === 409);
+const finalDraft = await api('POST','/api/letter-issues',{...draftIssue,draftVersion:2},renewed);
+const outstandingDrafts = (await api('GET','/api/letter-drafts',undefined,renewed)).data.drafts;
+check('issuing one ministry produces tracking, consumes only its draft, and prevents that draft from being re-created',
+  finalDraft.status === 201 && Boolean(finalDraft.data.tracking_number) && outstandingDrafts.length === 1
+  && outstandingDrafts[0].id === draftB && (await putDraft(draftA,draftBody,0,renewed)).status === 409);
 const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed} passed, ${failed} failed`); await pg.end(); process.exit(failed ? 1 : 0);
