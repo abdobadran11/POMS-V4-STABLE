@@ -175,6 +175,23 @@ check('approval with an unknown organisation is refused', (await api('POST', '/a
 // ---- Official issue, delivery copies, dispatch and incoming reply
 const issueData = { issueKey: crypto.randomUUID(), title: 'مراسلة رسمية', body: 'تفاصيل الطلب {{reference_number}}', ministry: 'وزارة الاختبار' };
 check('issuing an official letter requires letters.design', (await api('POST', '/api/letter-issues', issueData, arch)).status === 403);
+const heads = await api('GET','/api/letterheads',undefined,A);
+check('A4 office stationery installed by migration', heads.data.some(h => h.id === 'office-a4'));
+const { PDFDocument } = await import('pdf-lib');
+const sampleHead = await PDFDocument.create();
+sampleHead.addPage([595.28,841.89]).drawText('Stationery');
+const upload = {name:'New stationery', pdf: Buffer.from(await sampleHead.save()).toString('base64')};
+check('upload requires template management', (await api('POST','/api/letterheads',upload,arch)).status === 403);
+const addedHead = await api('POST','/api/letterheads',upload,A);
+check('new PDF stationery available', addedHead.status === 200 && !!addedHead.data.id);
+sampleHead.addPage();
+check('multi-page stationery rejected', (await api('POST','/api/letterheads',{...upload,pdf:Buffer.from(await sampleHead.save()).toString('base64')},A)).status === 400);
+const decorated = await api('POST','/api/letter-issues',{...issueData,issueKey:crypto.randomUUID(),letterhead:addedHead.data.id,paper:'color'},A);
+check('issue with uploaded artwork', decorated.status === 201);
+for (const mode of ['stock','color','gray','none']) {
+  const delivery = await api('POST',`/api/letter-issues/${decorated.data.id}/copies?paper=${mode}`,undefined,A,true);
+  check('delivery on ' + mode, delivery.status === 200 && delivery.text.startsWith('%PDF'));
+}
 const issued = await api('POST', '/api/letter-issues', issueData, A);
 check('server issues the official letter and assigns a tracking number', issued.status === 201 && /^SAD-/.test(issued.data.tracking_number), issued.data);
 const again = await api('POST', '/api/letter-issues', issueData, A);

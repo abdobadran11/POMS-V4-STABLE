@@ -10,6 +10,8 @@ import { kickQueue } from '../dms/jobs.ts';
 import { letterForm, validateLetterFields, withLetterFields } from '../../src/lib/letterForms.ts';
 import { renderOfficialLetter, type OfficialLetter } from './letter-pdf.ts';
 
+import { importLetterhead } from './letterhead.ts';
+
 const input = (value: unknown, length: number) => typeof value === 'string' ? value.trim().slice(0, length) : '';
 const cairoDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
@@ -24,7 +26,16 @@ export interface LetterIssue { id: string; letter: OfficialLetter; tracking_numb
 
 export async function sendTrackedLetterCopy(req: Request, res: Response, issue: LetterIssue, emp: Emp, inline = false) {
   const code = crypto.randomBytes(8).toString('hex').toUpperCase();
-  const pdf = await renderOfficialLetter(issue.letter, code);
+  const mode = req.query.paper;
+  if (mode !== undefined && mode !== 'stock' && mode !== 'gray' && mode !== 'color' && mode !== 'none')
+    return res.status(400).json({ error: 'نوع الورق غير صالح' });
+  const layout = { ...issue.letter };
+  if (mode === 'none') delete layout.letterhead;
+  else if (mode === 'stock' || mode === 'gray' || mode === 'color') {
+    layout.letterhead ??= 'office-a4';
+    layout.paper = mode;
+  }
+  const pdf = await renderOfficialLetter(layout, code);
   const sha = crypto.createHash('sha256').update(pdf).digest('hex');
   const stored = await tx(async (client) => {
     const live = await q('SELECT id FROM corr_issues WHERE id=$1 AND ($2::boolean OR cancelled_at IS NULL) FOR UPDATE', [issue.id, inline], client);
@@ -64,6 +75,20 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
   };
 
   const draftAuth = [...auth, requirePerm('letters.design')];
+  app.get('/api/letterheads', ...auth, handle(async (_req, res) => {
+    res.json(await q('SELECT id,name FROM corr_letterheads ORDER BY name,id'));
+  }));
+  app.post('/api/letterheads', ...auth, requirePerm('letters.templates'), handle(async (req, res) => {
+    const name = input(req.body?.name, 100);
+    const data = req.body?.pdf;
+    if (!name || typeof data !== 'string' || data.length > 7_000_000) return res.status(400).json({ error: 'اسم أو حجم ملف غير صالح' });
+    let artwork: Buffer;
+    try { artwork = await importLetterhead(Buffer.from(data, 'base64')); }
+    catch { return res.status(400).json({ error: 'اختر PDF سليمًا من صفحة A4 واحدة بالطول' }); }
+    const id = crypto.createHash('sha256').update(artwork).update(name).digest('hex');
+    await q('INSERT INTO corr_letterheads(id,name,artwork) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id,name,artwork]);
+    res.json({ id,name });
+  }));
   app.get('/api/letter-drafts', ...draftAuth, handle(async (req, res) => {
     const emp = employee(req);
     res.json({ drafts: await q(`SELECT id, version, updated_at, content FROM corr_letter_drafts
@@ -81,6 +106,8 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       return res.status(400).json({ error: 'بيانات المسودة غير صالحة أو تجاوزت الحد المسموح' });
     }
     const content = Object.fromEntries(Object.keys(DRAFT_FIELDS).map((key) => [key, data[key]]));
+    if (typeof data.letterhead === 'string') content.letterhead = input(data.letterhead, 80);
+    if (['stock','color','gray'].includes(data.paper)) content.paper = data.paper;
     if (data.formValues !== undefined) {
       const form = letterForm(content.templateId);
       if (!form) return res.status(400).json({ error: 'الفورم غير متاح' });
@@ -149,6 +176,13 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       deputyName: input(b.deputyName, 120), signatureTitle: input(b.signatureTitle, 120),
       footer: input(b.footer, 250), tracking, ministry, date,
     };
+    if (b.letterhead) {
+      if (typeof b.letterhead !== 'string' || !['stock','color','gray'].includes(b.paper) ||
+          !(await q('SELECT id FROM corr_letterheads WHERE id=$1', [b.letterhead])).length)
+        return res.status(400).json({ error: 'اختيار ورق الخطاب غير صالح' });
+      letter.letterhead = b.letterhead;
+      letter.paper = b.paper;
+    }
     const prior = (await q('SELECT id, tracking_number, document_id FROM corr_issues WHERE id=$1', [issueId]))[0];
     if (prior) return res.json(prior);
     const pdf = await renderOfficialLetter(letter);

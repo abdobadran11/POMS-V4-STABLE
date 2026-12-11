@@ -3,9 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument } from 'pdf-lib';
 
+import { q } from '../dms/store.ts';
+
 const require = createRequire(import.meta.url);
 
 export interface OfficialLetter {
+  letterhead?: string;
+  paper?: 'stock' | 'color' | 'gray';
   title: string;
   body: string;
   officeTitle: string;
@@ -19,7 +23,7 @@ export interface OfficialLetter {
 
 /** Canvas shapes Arabic and mixed-direction text. Each A4 page carries the tracking and copy codes. */
 export async function renderOfficialLetter(letter: OfficialLetter, code?: string) {
-  const { createCanvas, GlobalFonts } = require('@napi-rs/canvas') as typeof import('@napi-rs/canvas');
+  const { createCanvas, GlobalFonts, loadImage } = require('@napi-rs/canvas') as typeof import('@napi-rs/canvas');
   const fontPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dms', 'fonts', 'DejaVuSans.ttf');
   if (!GlobalFonts.has('PomsLetter')) {
     const bundled = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts', 'DejaVuSans.ttf');
@@ -30,6 +34,12 @@ export async function renderOfficialLetter(letter: OfficialLetter, code?: string
   const pdf = await PDFDocument.create();
   const canvas = createCanvas(1190, 1684);
   const ctx = canvas.getContext('2d');
+  let background: Awaited<ReturnType<typeof loadImage>> | undefined;
+  if (letter.letterhead && letter.paper !== 'stock') {
+    const [row] = await q<{artwork: Buffer}>('SELECT artwork FROM corr_letterheads WHERE id=$1', [letter.letterhead]);
+    if (!row) throw new Error('تعذر تحميل تصميم الورق');
+    background = await loadImage(row.artwork);
+  }
   const margin = 105;
   let y = 0;
   const draw = (value: string, size: number, align: 'right' | 'center' = 'right') => {
@@ -41,9 +51,16 @@ export async function renderOfficialLetter(letter: OfficialLetter, code?: string
   const startPage = () => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#142841';
+    if (background) {
+      ctx.save();
+      if (letter.paper === 'gray') ctx.filter = 'grayscale(1)';
+      ctx.drawImage(background, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
+    ctx.fillStyle = letter.letterhead ? '#111111' : '#142841';
     y = 110;
-    draw(letter.officeTitle, 37, 'center');
+    if (letter.letterhead) y = 340;
+    else draw(letter.officeTitle, 37, 'center');
     draw(`رقم التتبع: ${letter.tracking}   |   ${letter.date}`, 25);
     if (letter.ministry) draw(`إلى: ${letter.ministry}`, 27);
     y += 26;
@@ -51,6 +68,14 @@ export async function renderOfficialLetter(letter: OfficialLetter, code?: string
   const savePage = async () => {
     y = 1560;
     draw(code ? `كود النسخة: ${code}` : 'نسخة المكتب', 23, 'center');
+    if (code && letter.letterhead) {
+      for (let i = 0; i < 3; i++) {
+        const bits = parseInt(code.slice(i * 2, i * 2 + 2), 16);
+        ctx.beginPath();
+        ctx.arc(margin + i * 34 + (bits % 8) * 3, 1530 + (bits >> 5) * 3, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     const image = await pdf.embedPng(canvas.toBuffer('image/png'));
     pdf.addPage([595.28, 841.89]).drawImage(image, { x: 0, y: 0, width: 595.28, height: 841.89 });
   };

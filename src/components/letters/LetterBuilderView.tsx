@@ -30,6 +30,7 @@ import { MinistryWhatsAppButton } from '../whatsapp/MinistryWhatsAppButton';
 import { BUILT_IN_FORMS, letterForm, validateLetterFields, withLetterFields } from '../../lib/letterForms';
 
 interface LetterDraftContent {
+  letterhead?: string; paper?: string;
   requestId: string; ministryLinkId: string; ministry: string; templateId: string; referenceNumber: string;
   title: string; bodyTemplate: string; officeTitle: string; deputyName: string; signatureTitle: string; footer: string; formValues?: Record<string, string>;
 }
@@ -85,6 +86,27 @@ export function LetterBuilderView({
   const [issueKey, setIssueKey] = useState<string | null>(null);
   const [draftVersion, setDraftVersion] = useState(0);
   const drafts = useLoad<{ drafts: LetterDraft[] }>(canIssue ? '/api/letter-drafts' : null);
+  const heads = useLoad<{id: string; name: string}[]>(canIssue ? '/api/letterheads' : null);
+  const [letterhead, setLetterhead] = useState('');
+  const [copyPaper, setCopyPaper] = useState('');
+  const [paper, setPaper] = useState('stock');
+  async function uploadHead(file: File) {
+    if (file.size > 5 * 1024 * 1024) { showToast('أقصى حجم للفورمة ٥ ميجابايت', 'error'); return; }
+    setSaving(true);
+    try {
+      const reader = new FileReader();
+      const encoded = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+        reader.onerror = () => reject(new Error('تعذرت قراءة الملف'));
+        reader.readAsDataURL(file);
+      });
+      const head = await apiRequest<{id:string}>('/api/letterheads', { method: 'POST', body: JSON.stringify({ name: file.name.replace(/\.pdf$/i, ''), pdf: encoded }) });
+      heads.reload();
+      setLetterhead(head.id);
+      showToast('تمت إضافة تصميم الورق', 'success');
+    } catch (error) { showToast(error instanceof Error ? error.message : 'تعذرت إضافة التصميم', 'error'); }
+    finally { setSaving(false); }
+  }
   const linkedMinistries = ministryLinks.filter((link) => link.requestId === selectedReqId);
   const selectedMinistry = linkedMinistries.find(({ id }) => id === ministryLinkId);
 
@@ -196,6 +218,7 @@ export function LetterBuilderView({
 
   const restoreDraft = (draft: LetterDraft) => {
     const c = draft.content;
+    setLetterhead(c.letterhead ?? ''); setPaper(c.paper ?? 'stock');
     setIssueKey(draft.id); setDraftVersion(draft.version);
     setSelectedReqId(c.requestId); setMinistryLinkId(c.ministryLinkId); setFreeMinistry(c.ministry);
     setSelectedTemplateId(c.templateId); setFormValues(c.formValues ?? {}); setReferenceNumber(c.referenceNumber); setLetterTitle(c.title);
@@ -209,7 +232,7 @@ export function LetterBuilderView({
     setIssueKey(id);
     const content: LetterDraftContent = {
       requestId: selectedReqId, ministryLinkId, ministry: freeMinistry, templateId: selectedTemplateId, referenceNumber,
-      title: letterTitle, bodyTemplate, officeTitle, deputyName, signatureTitle, footer: footerText,
+      letterhead, paper, title: letterTitle, bodyTemplate, officeTitle, deputyName, signatureTitle, footer: footerText,
       formValues: form ? formValues : undefined,
     };
     setSaving(true);
@@ -234,7 +257,7 @@ export function LetterBuilderView({
       const issued = await apiRequest<{ tracking_number: string }>('/api/letter-issues', {
         method: 'POST',
         body: JSON.stringify({
-          issueKey: key, draftVersion: draftVersion || undefined, title: letterTitle, body: renderedBody,
+          letterhead, paper, issueKey: key, draftVersion: draftVersion || undefined, title: letterTitle, body: renderedBody,
           formId: form ? selectedTemplateId : undefined, formValues: form ? formValues : undefined,
           requestId: selectedReqId, ministryLinkId, ministry: freeMinistry,
           officeTitle, deputyName, signatureTitle, footer: footerText,
@@ -342,6 +365,27 @@ export function LetterBuilderView({
             <h3 className="text-sm font-bold text-ui-link">إعداد بيانات الخطاب</h3>
 
             {canIssue && <div className="space-y-2">
+              <label>فورمة ورق الخطاب
+                <Select value={letterhead} onChange={e => setLetterhead(e.target.value)}>
+                  <option value="">بدون فورمة</option>
+                  {heads.data?.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+                </Select>
+              </label>
+              {heads.err && <p role="alert">{heads.err}</p>}
+              {letterhead && <label>نوع الورق عند الإصدار
+                <Select value={paper} onChange={e => setPaper(e.target.value)}>
+                  <option value="stock">ورق مطبوع مسبقًا</option>
+                  <option value="color">ورق أبيض · تصميم بالألوان</option>
+                  <option value="gray">ورق أبيض · تصميم بالرمادي</option>
+                </Select>
+              </label>}
+              {canManageTemplates && <label>إضافة فورمة PDF جديدة (صفحة A4 بالطول)
+                <input type="file" accept="application/pdf,.pdf" disabled={saving} onChange={e => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void uploadHead(file);
+                }} />
+              </label>}
               <Select aria-label="المسودات المحفوظة" disabled={saving} value={draftVersion ? issueKey ?? '' : ''} onChange={(e) => {
                 const draft = drafts.data?.drafts.find(({ id }) => id === e.target.value);
                 if (draft) restoreDraft(draft);
@@ -609,6 +653,15 @@ export function LetterBuilderView({
       {tab === 'queue' && (
         <div className="space-y-6">
           <div className="bg-ui-surface border border-ui-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
+            <label>ورق نسخة التسليم
+              <Select value={copyPaper} onChange={e => setCopyPaper(e.target.value)}>
+                <option value="">حسب إعداد الخطاب</option>
+                <option value="none">بدون فورمة</option>
+                <option value="stock">ورق مطبوع مسبقًا</option>
+                <option value="color">طباعة الفورمة بالألوان</option>
+                <option value="gray">طباعة الفورمة بالرمادي</option>
+              </Select>
+            </label>
             <span className="text-xs font-bold text-ui-link">تصدير سجل الخطابات الرسمية:</span>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -666,7 +719,7 @@ export function LetterBuilderView({
                 { id: 'act', header: 'الإجراء', cell: (p) => (
                   <span className="flex items-center gap-2">
                     {p.officialIssue ? (p.status !== 'cancelled' && hasPermission('archive.download') && <Button variant="secondary" size="sm" onClick={() => {
-                      void downloadAuthorizedFile(`/api/letter-issues/${p.id}/copies`, `${p.referenceNumber}.pdf`, 'POST')
+                      void downloadAuthorizedFile(`/api/letter-issues/${p.id}/copies${copyPaper ? `?paper=${copyPaper}` : ''}`, `${p.referenceNumber}.pdf`, 'POST')
                         .catch((error) => showToast(error.message, 'error'));
                     }}>نسخة PDF للتسليم</Button>) : <>
                     <Button onClick={() => setActivePrintDoc(p)} variant="secondary" size="sm">معاينة</Button>
