@@ -19,7 +19,7 @@ function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => 
   const [busy, setBusy] = useState(false);
   const replies = useLoad<{ replies: { id: string; title: string; name: string; received_at: string | null; registered_at: string | null; registered_by_name: string | null }[] }>(`/api/corr/${item.id}/replies`);
   const url = item.issue_id ? `/api/letter-issues/${item.issue_id}` : '';
-  const copies = useLoad<{ copies: { code: string; sha256: string; issued_by_name: string; issued_at: string }[] }>(
+  const copies = useLoad<{ copies: { code: string; sha256: string; issued_by_name: string; issued_at: string; available: boolean }[] }>(
     url && hasPermission('dashboard.manager') ? `${url}/copies` : null);
   const dispatch = async () => {
     setBusy(true);
@@ -58,7 +58,11 @@ function OutgoingDetail({ item, onClose, onSent }: { item: Item; onClose: () => 
       </div>)}
       {copies.err && <p role="alert">{copies.err}</p>}
       {copies.data && <><h4>نسخ التسليم</h4>{copies.data.copies.map((copy) => <div key={copy.code} className="break-all">
-        <p><bdi>{copy.code}</bdi> · {copy.issued_by_name} · {officeTime(copy.issued_at)}</p><small dir="ltr">SHA-256 {copy.sha256}</small>
+        <p><bdi>{copy.code}</bdi> · {copy.issued_by_name} · {officeTime(copy.issued_at)}</p>
+        <small dir="ltr">SHA-256 {copy.sha256}</small>
+        {copy.available && hasPermission('archive.download') && <Button variant="secondary" size="sm" disabled={busy}
+          onClick={() => void download(`${url}/copies/${copy.code}`, `${item.corr_number}-${copy.code}.pdf`)}>استرجاع نفس PDF</Button>}
+        {!copy.available && <p className="c3-muted">نسخة قديمة، ملفها غير محفوظ</p>}
       </div>)}</>}
     </div>
   </Drawer>;

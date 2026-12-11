@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { Client } = require('pg');
 const [BASE, PGURL, STATE] = process.argv.slice(2);
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
-async function api(method, p, body, token, raw = false) { const h = { 'X-Requested-With': 'XMLHttpRequest', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }; const r = await fetch(BASE + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined }); if (raw) { const b = Buffer.from(await r.arrayBuffer()); return { status: r.status, text: b.toString('utf8').replace(/^\ufeff/, ''), bom: b[0] === 0xef && b[1] === 0xbb, headers: r.headers }; } const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; } return { status: r.status, data: d }; }
+async function api(method, p, body, token, raw = false) { const h = { 'X-Requested-With': 'XMLHttpRequest', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }; const r = await fetch(BASE + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined }); if (raw) { const b = Buffer.from(await r.arrayBuffer()); return { status: r.status, bytes: b, text: b.toString('utf8').replace(/^\ufeff/, ''), bom: b[0] === 0xef && b[1] === 0xbb, headers: r.headers }; } const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; } return { status: r.status, data: d }; }
 const login = async (u, p) => (await api('POST', '/api/auth/login', { username: u, password: p })).data?.token;
 const pg = new Client({ connectionString: PGURL }); await pg.connect(); const sql = async (t, p) => (await pg.query(t, p)).rows;
 const pw = () => crypto.randomBytes(8).toString('hex'); const P = { boss: pw(), clerk: pw(), lim: pw(), health: pw(), nobody: pw(), outsider: pw(), arch: pw() };
@@ -187,6 +187,17 @@ check('delivery copies are PDFs and have distinct identifiers', copy.status === 
 const copies = (await api('GET', `${issueUrl}/copies`, undefined, A)).data.copies;
 check('copy register records employee and unique SHA-256', copies.length === 2 && copies[0].issued_by_name
   && /^[0-9a-f]{64}$/.test(copies[0].sha256) && copies[0].sha256 !== copies[1].sha256);
+const saved = copies.find((entry) => entry.sha256 === crypto.createHash('sha256').update(copy.bytes).digest('hex'));
+const savedUrl = `${issueUrl}/copies/${saved?.code}`;
+const recovered = await api('GET', savedUrl, undefined, A, true);
+check('manager retrieves the original delivery PDF byte for byte and retrieval creates no new copy',
+  saved?.available && recovered.status === 200 && recovered.bytes.equals(copy.bytes)
+  && (await api('GET', `${issueUrl}/copies`, undefined, A)).data.copies.length === 2);
+check('ordinary archive user cannot retrieve a registered copy', (await api('GET', savedUrl, undefined, arch)).status === 403);
+await sql('UPDATE corr_issue_copies SET pdf_bytes=NULL WHERE code=$1', [saved?.code]);
+check('metadata from before copy storage remains visible and its file returns 410',
+  (await api('GET', `${issueUrl}/copies`, undefined, A)).data.copies.find((entry) => entry.code === saved?.code)?.available === false
+  && (await api('GET', savedUrl, undefined, A)).status === 410);
 check('send requires an explicit successful dispatch and retries do not replace it',
   (await api('POST', `${issueUrl}/dispatch`, { method: 'تسليم يدوي' }, A)).status === 200
   && (await api('POST', `${issueUrl}/dispatch`, { method: 'أخرى' }, A)).status === 409);

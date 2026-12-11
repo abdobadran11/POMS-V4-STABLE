@@ -130,8 +130,8 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     const code = crypto.randomBytes(8).toString('hex').toUpperCase();
     const pdf = await renderOfficialLetter(issue.letter, code);
     const sha = crypto.createHash('sha256').update(pdf).digest('hex');
-    await q('INSERT INTO corr_issue_copies (code, issue_id, sha256, issued_by_uid, issued_by_name) VALUES ($1,$2,$3,$4,$5)',
-      [code, issue.id, sha, emp.uid, emp.fullName]);
+    await q('INSERT INTO corr_issue_copies (code, issue_id, sha256, issued_by_uid, issued_by_name, pdf_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
+      [code, issue.id, sha, emp.uid, emp.fullName, pdf]);
     await audit(req, 'إصدار نسخة PDF للتسليم', issue.id, code);
     res.set('Cache-Control', 'private, no-store').attachment(`${issue.tracking_number}-${code}.pdf`).type('application/pdf').send(pdf);
   }));
@@ -139,6 +139,21 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
   app.get('/api/letter-issues/:id/copies', ...auth, requirePerm('dashboard.manager'), handle(async (req, res) => {
     const issue = await issueFor(req);
     if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });
-    res.json({ copies: await q('SELECT code, sha256, issued_by_name, issued_at FROM corr_issue_copies WHERE issue_id=$1 ORDER BY issued_at DESC LIMIT 200', [issue.id]) });
+    res.json({ copies: await q('SELECT code, sha256, issued_by_name, issued_at, pdf_bytes IS NOT NULL AS available FROM corr_issue_copies WHERE issue_id=$1 ORDER BY issued_at DESC LIMIT 200', [issue.id]) });
+  }));
+  app.get('/api/letter-issues/:id/copies/:code', ...auth, requirePerm('dashboard.manager'), requirePerm('archive.download'), handle(async (req, res) => {
+    const issue = await issueFor(req);
+    if (!issue) return res.status(404).json({ error: 'الخطاب غير متاح' });
+    const code = String(req.params.code).trim().toUpperCase();
+    if (!/^[0-9A-F]{16}$/.test(code)) return res.status(404).json({ error: 'كود النسخة غير موجود' });
+    const [copy] = await q<{ sha256: string; pdf_bytes: Buffer | null }>(
+      'SELECT sha256, pdf_bytes FROM corr_issue_copies WHERE issue_id=$1 AND code=$2', [issue.id, code]);
+    if (!copy) return res.status(404).json({ error: 'كود النسخة غير موجود' });
+    if (!copy.pdf_bytes) return res.status(410).json({ error: 'هذه النسخة صدرت قبل تفعيل حفظ ملفات النسخ' });
+    if (crypto.createHash('sha256').update(copy.pdf_bytes).digest('hex') !== copy.sha256) {
+      return res.status(409).json({ error: 'بصمة الملف المحفوظ غير مطابقة لسجل النسخة' });
+    }
+    await audit(req, 'استرجاع نسخة PDF للتسليم', issue.id, code);
+    res.set('Cache-Control', 'private, no-store').attachment(`${issue.tracking_number}-${code}.pdf`).type('application/pdf').send(copy.pdf_bytes);
   }));
 }
