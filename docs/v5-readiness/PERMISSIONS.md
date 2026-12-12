@@ -7,7 +7,7 @@ Permission keys are `<area>.<action>`. A role has a default set; an administrato
 
 | Role | Label | Level | Default permissions |
 |---|---|---|---|
-| `super_admin` | مدير النظام (Super Admin) | 100 | 81 |
+| `super_admin` | مدير النظام (Super Admin) | 100 | 82 |
 | `secretary_general` | الأمين العام | 80 | 37 |
 | `secretariat_leader` | أمين أمانة | 60 | 21 |
 | `employee` | موظف | 40 | 18 |
@@ -18,10 +18,10 @@ Permission keys are `<area>.<action>`. A role has a default set; an administrato
 
 A user can only manage accounts of a LOWER level than their own (`assertCanManageTargetUser`).
 
-## Catalogue (81 keys) and the routes that enforce each
+## Catalogue (82 keys) and the routes that enforce each
 
 ### لوحة التحكم
-- `dashboard.manager` (view): لوحة تحكم مدير النظام — routes: GET /api/dashboard/executive
+- `dashboard.manager` (view): لوحة تحكم مدير النظام — routes: GET /api/dashboard/executive, GET /api/letter-copy-register/:code, POST /api/letter-issues/:id/cancel, GET /api/letter-issues/:id/copies, GET /api/letter-issues/:id/copies/:code
 
 ### المواطنون
 - `citizens.view` (view): عرض سجل المواطنين — routes: GET /api/c360/card/:regno, GET /api/c360/citizens/:id, GET /api/c360/citizens/:id/documents, GET /api/c360/citizens/:id/events, POST /api/c360/citizens/:id/events, GET /api/c360/citizens/:id/family … (+26)
@@ -35,7 +35,7 @@ A user can only manage accounts of a LOWER level than their own (`assertCanManag
 ### الطلبات
 - `requests.view` (view): عرض الطلبات والصادر والوارد — routes: GET /api/lists/ministry-links, GET /api/lists/requests, GET /api/lists/requests/:id, POST /api/lists/requests/by-ids, GET /api/requests, GET /api/requests/:id/attachments/:attachmentId/file
 - `requests.create` (create): تسجيل طلب / شكوى جديدة — routes: POST /api/requests, POST /api/requests/:id/attachments
-- `requests.update` (edit): تحديث حالة الطلبات والردود — routes: POST /api/corr/approve, POST /api/corr/replies, POST /api/corr/suggest, POST /api/dir/orgs/:id/log, PUT /api/requests/:id, POST /api/requests/:id/attachments … (+1)
+- `requests.update` (edit): تحديث حالة الطلبات والردود — routes: POST /api/corr/approve, POST /api/corr/replies, POST /api/corr/suggest, POST /api/dir/orgs/:id/log, POST /api/letter-issues/:id/cancel, POST /api/letter-issues/:id/delivery … (+5)
 - `requests.assign` (assign): توجيه وإحالة الطلبات للموظفين — enforced inside handlers / not a route gate
 - `requests.approve` (approve): اعتماد الردود النهائية للطلبات — enforced inside handlers / not a route gate
 - `requests.delete` (delete): نقل الطلبات لسلة المهملات — routes: DELETE /api/requests/:id
@@ -45,10 +45,11 @@ A user can only manage accounts of a LOWER level than their own (`assertCanManag
 - `ministries.manage` (manage): إضافة وتعديل وحذف الوزارات — routes: POST /api/ministries, DELETE /api/ministries/:id, PUT /api/ministries/:id, POST /api/ministries/import, POST /api/ministries/seed-official
 
 ### الأرشيف
-- `archive.view` (view): الاطلاع على الأرشيف الإلكتروني — routes: GET /api/archive/:id/file, GET /api/corr/:id/replies, POST /api/corr/approve, GET /api/corr/list, GET /api/corr/pending, POST /api/corr/replies … (+19)
+- `archive.view` (view): الاطلاع على الأرشيف الإلكتروني — routes: GET /api/archive/:id/file, GET /api/corr/:id/replies, POST /api/corr/approve, GET /api/corr/file, GET /api/corr/list, GET /api/corr/pending … (+34)
 - `archive.upload` (archive): رفع وأرشفة المستندات — routes: POST /api/archive, POST /api/archive/legacy, POST /api/archive/legacy-finalize, POST /api/dms/documents/:id/extract, GET /api/dms/imports, POST /api/dms/imports … (+7)
 - `archive.delete` (delete): نقل ملفات الأرشيف لسلة المهملات — routes: DELETE /api/archive/:id, DELETE /api/dms/documents/:id, DELETE /api/dms/folders/:id
-- `archive.download` (view): تنزيل ملفات الأرشيف — routes: GET /api/dms/documents/:id/searchable
+- `archive.download` (view): تنزيل ملفات الأرشيف — routes: GET /api/dms/documents/:id/searchable, POST /api/letter-issues/:id/copies, GET /api/letter-issues/:id/copies/:code, GET /api/letter-issues/:id/delivery
+- `archive.download_original` (view): تنزيل أصول الخطابات الرسمية — enforced inside handlers / not a route gate
 - `archive.print` (print): طباعة مستندات الأرشيف — routes: POST /api/dms/documents/:id/print-log
 - `archive.edit` (edit): تعديل بيانات وإصدارات المستندات — routes: POST /api/corr/approve, POST /api/corr/replies, POST /api/corr/suggest, POST /api/dms/classifications/apply, POST /api/dms/classifications/reject, PATCH /api/dms/documents/:id … (+5)
 - `archive.move` (edit): نقل ونسخ ملفات ومجلدات الأرشيف — routes: POST /api/dms/documents/:id/copy, POST /api/dms/documents/:id/move, POST /api/dms/folders/:id/copy, POST /api/dms/folders/:id/move
@@ -60,8 +61,8 @@ A user can only manage accounts of a LOWER level than their own (`assertCanManag
 - `archive.admin` (manage): إدارة الأرشيف: الفهرسة والتخزين والإعدادات — routes: PUT /api/dms/acl, POST /api/dms/documents/:id/unlock, POST /api/dms/import-path, POST /api/dms/integrity, POST /api/dms/reindex, PUT /api/dms/settings … (+2)
 
 ### الخطابات والطباعة
-- `letters.design` (create): مصمم الخطابات الرسمية — routes: POST /api/printed-documents, DELETE /api/printed-documents/:id
-- `letters.templates` (manage): إدارة قوالب الترويسة الرسمية — routes: POST /api/letter-templates, DELETE /api/letter-templates/:id
+- `letters.design` (create): مصمم الخطابات الرسمية — routes: GET /api/letter-drafts, PUT /api/letter-drafts/:id, POST /api/letter-issues, POST /api/printed-documents, DELETE /api/printed-documents/:id
+- `letters.templates` (manage): إدارة قوالب الترويسة الرسمية — routes: POST /api/letter-templates, DELETE /api/letter-templates/:id, POST /api/letterheads
 - `printing.execute` (print): طباعة المستندات المعتمدة — routes: DELETE /api/printed-documents/:id, POST /api/printed-documents/:id/print
 
 ### الإدارة
@@ -133,7 +134,7 @@ A user can only manage accounts of a LOWER level than their own (`assertCanManag
 
 ## Default permissions per role
 
-- `super_admin`: `dashboard.manager`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.delete`, `citizens.export`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `requests.approve`, `requests.delete`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.delete`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.restore`, `archive.export`, `archive.scan`, `archive.folders`, `archive.confidential`, `archive.admin`, `letters.design`, `letters.templates`, `printing.execute`, `employees.manage`, `secretariats.manage`, `reports.view`, `reports.export`, `trash.restore`, `backups.manage`, `settings.manage`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `whatsapp.delete`, `whatsapp.templates`, `chat.use`, `chat.groups`, `chat.announce`, `chat.review`, `chat.export`, `c360.view`, `c360.edit`, `c360.sensitive`, `c360.stats`, `c360.export`, `c360.settings`, `directory.view`, `directory.manage`, `directory.import`, `directory.export`, `health.view`, `health.manage`, `health.availability`, `system.view`, `system.manage`, `remote.access`, `chat.settings`, `eforms.graduates.view`, `eforms.graduates.review`, `eforms.graduates.export`, `eforms.complaints.view`, `eforms.complaints.review`, `eforms.complaints.convert`, `eforms.complaints.export`, `eforms.memberships.view`, `eforms.memberships.review`, `eforms.memberships.export`, `eforms.custom.view`, `eforms.custom.review`, `eforms.custom.export`, `eforms.manage`
+- `super_admin`: `dashboard.manager`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.delete`, `citizens.export`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `requests.approve`, `requests.delete`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.delete`, `archive.download`, `archive.download_original`, `archive.print`, `archive.edit`, `archive.move`, `archive.restore`, `archive.export`, `archive.scan`, `archive.folders`, `archive.confidential`, `archive.admin`, `letters.design`, `letters.templates`, `printing.execute`, `employees.manage`, `secretariats.manage`, `reports.view`, `reports.export`, `trash.restore`, `backups.manage`, `settings.manage`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `whatsapp.delete`, `whatsapp.templates`, `chat.use`, `chat.groups`, `chat.announce`, `chat.review`, `chat.export`, `c360.view`, `c360.edit`, `c360.sensitive`, `c360.stats`, `c360.export`, `c360.settings`, `directory.view`, `directory.manage`, `directory.import`, `directory.export`, `health.view`, `health.manage`, `health.availability`, `system.view`, `system.manage`, `remote.access`, `chat.settings`, `eforms.graduates.view`, `eforms.graduates.review`, `eforms.graduates.export`, `eforms.complaints.view`, `eforms.complaints.review`, `eforms.complaints.convert`, `eforms.complaints.export`, `eforms.memberships.view`, `eforms.memberships.review`, `eforms.memberships.export`, `eforms.custom.view`, `eforms.custom.review`, `eforms.custom.export`, `eforms.manage`
 - `secretary_general`: `dashboard.manager`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.export`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `requests.approve`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `letters.design`, `letters.templates`, `printing.execute`, `employees.manage`, `secretariats.manage`, `reports.view`, `reports.export`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `whatsapp.templates`, `chat.use`, `chat.groups`, `chat.announce`
 - `secretariat_leader`: `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `ministries.view`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `letters.design`, `reports.view`, `chat.use`
 - `employee`: `citizens.view`, `citizens.create`, `citizens.edit`, `requests.view`, `requests.create`, `requests.update`, `ministries.view`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `whatsapp.view`, `whatsapp.open`, `chat.use`

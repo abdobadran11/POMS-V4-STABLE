@@ -29,7 +29,22 @@ for (const f of files) {
   while ((m = ROUTE_RE.exec(src))) { all.push({ idx: m.index, m }); starts.push(m.index); }
   const alias = new Map<string, string>(); for (const a of src.matchAll(/const\s+(\w+)\s*=\s*\[([^\]]*(?:requireAuth|requirePerm|need\()[^\]]*)\]/g)) alias.set(a[1], a[2]);
   all.forEach(({ idx, m }, i) => {
-    let mids = m[4]; for (const [n, def] of alias) if (new RegExp(`\\.\\.\\.${n}\\b|,\\s*${n}\\s*,|\\(\\s*${n}\\s*,`).test(mids) || new RegExp(`\\b${n}\\s*,\\s*$`).test(mids)) mids += ' ' + def;
+    let mids = m[4];
+    const expanded = new Set<string>();
+    // Middleware arrays can spread other arrays (e.g. draftAuth = [...auth, ...]).
+    // Resolve transitively, independent of declaration order, without looping on cycles.
+    let found = true;
+    while (found) {
+      found = false;
+      for (const [n, def] of alias) {
+        if (expanded.has(n)) continue;
+        if (!new RegExp(`\\.\\.\\.${n}\\b|,\\s*${n}\\s*,|\\(\\s*${n}\\s*,`).test(mids) &&
+            !new RegExp(`\\b${n}\\s*,\\s*$`).test(mids)) continue;
+        mids += ' ' + def;
+        expanded.add(n);
+        found = true;
+      }
+    }
     const next = starts[i + 1] ?? src.length; const body = src.slice(idx, Math.min(next, idx + 6000));
     const perms = [...mids.matchAll(/\b(?:need|perm|[A-Za-z]*[Pp]erm[A-Za-z]*|can[A-Z][A-Za-z]*|requireAny[A-Za-z]*)\(\s*(['"])([a-z0-9_]+\.[a-z0-9_.]+)\1/g)].map((x) => x[2]);
     const anyPerm = [...mids.matchAll(/\[([^\]]+)\]/g)].flatMap((x) => [...x[1].matchAll(/['"]([a-z0-9_]+\.[a-z0-9_.]+)['"]/g)].map((y) => y[1]));
