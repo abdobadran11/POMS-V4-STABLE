@@ -31,3 +31,16 @@ rc.3 الأساسي وmain لم يظهر لهما تشغيل في هذا الم�
 رأس إصلاح Codex 9b10e752؛ commit الأخير يضيف تقريرًا فقط. [T01 report](https://github.com/abdobadran11/POMS-V4-STABLE/blob/fix/v4.3-baseline/docs/T01-BASELINE-REVIEW-AR.md) يذكر مراجعة migration/restore صناعية وقيود التشغيل المحلي. لم يعد المركز تشغيلها. Windows الحقيقي معلق؛ لا قبول كامل.
 
 **تصحيح:** عُثر لاحقًا على ملفات الشيفرة والأدلة محليًا وأُجريت مراجعة أولية مستقلة. سجل المتصفح المقدم يحتوي النتائج المبلغ عنها، ولا يثبت اختبار أجهزة فعلية. لا اعتماد مستقل كامل، ولا نشر للتفاصيل الأمنية الداخلية هنا.
+
+## تحديث 3 — مراجعة مستقلة لتسليم T01
+| البند | الدليل | الحكم |
+|---|---|---|
+| هوية اختبار 049c63cb | GitHub run 49035444024 event push، tree d10291c... | مطابق |
+| static + 11 stages | جميع jobs success، C360 log 180/180 و218/218، network 39/39 و17/17 | متحقق من GitHub |
+| full-gate job 150829225495 | skipped | ليس ناجحًا ولا فاشلًا |
+| GitHub audit informational | log npm audit --omit=dev، 11 moderate، exit غير حاجب | لا ادعاء خلو التبعيات من المخاطر؛ يبقى triage سابق ومراجعة قبل الإصدار |
+| فرق رأس الفرع عن الالتزام المختبر | تقرير Markdown فقط | متحقق |
+| مقارنة فرع المراسلات → T01 | 10 ملفات؛ لا server/drizzle/windows | متحقق من GitHub وgit محلي |
+| migrations | 19 ملفًا و19 مدخل journal فريدًا متصاعدًا؛ مطابقة القديمة وعدم تغيير migrations في T01 | فحص ملفات مستقل ناجح؛ الاستعادة التشغيلية من تقرير Codex فقط |
+| Windows 10/11 فعلي، اتصال جهازين وطباعة | لا دليل جديد | معلق |
+[تقرير Codex](https://github.com/abdobadran11/POMS-V4-STABLE/blob/fix/v4.3-baseline/docs/T01-BASELINE-REVIEW-AR.md)، [C360](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49035444024/job/150829224222)، [Network](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49035444024/job/150829224225). لا إعادة تشغيل DB أو Windows من المركز. قبول تغييرات الإصلاحات لا يساوي قبول الحزمة أو الإنتاج.
