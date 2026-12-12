@@ -18,3 +18,14 @@ rc.3 الأساسي وmain لم يظهر لهما تشغيل في هذا الم�
 - توقيع Authenticode غير موجود؛ لا شراء بدون إذن؛ لا اعتماد ضمني.
 - Android/iOS actual install, offline/reconnect, revocation, push fallback, tamper/replay/no sensitive fields, regression.
 - لا تقبل أي نتيجة دون ref، بيئة، تاريخ، أمر، exit code وملخص فشل/نجاح؛ لا تخزين بيانات/أسرار في artifacts. 
+
+## تحديث 2 — Claude / Codex
+| الدليل | النتيجة | تحقق المركز |
+|---|---|---|
+| Claude npm test | 22/22 (مبلغ عنه) | لا شيفرة/سجل بعد |
+| Claude vectors | 39 ناجحة عبر مسارين، golden عبر 3 بيئات (مبلغ عنه) | غير مستقل |
+| Claude Chrome 152 headless | 31/31، 8 screenshots (مبلغ عنه) | غير مستقل؛ لا Android/iOS/Safari |
+| Claude Push | simulation فقط | فعلي لم يُختبر، لا إذن |
+| Claude HTTPS install وcrypto review | غير منفذ | حواجز قبول |
+| [49035444024](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49035444024) | SUCCESS على 049c63cb | تحقق API: static و11 stages ناجحة؛ full-gate skipped |
+رأس إصلاح Codex 9b10e752؛ commit الأخير يضيف تقريرًا فقط. [T01 report](https://github.com/abdobadran11/POMS-V4-STABLE/blob/fix/v4.3-baseline/docs/T01-BASELINE-REVIEW-AR.md) يذكر مراجعة migration/restore صناعية وقيود التشغيل المحلي. لم يعد المركز تشغيلها. Windows الحقيقي معلق؛ لا قبول كامل.
