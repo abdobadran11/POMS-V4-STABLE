@@ -15,7 +15,7 @@
 | Source filter | Connections from non-private addresses are dropped even if a router forwards the port. |
 | Database | Never exposed: only the app ports are opened. The status screen probes the DB port on each LAN address and warns if it answers. |
 | Internet | Nothing is opened to the internet and the app makes no outside requests. |
-| HTTPS | Default on. Plain HTTP on the LAN only serves `/lan-setup`, `/poms-ca.crt` and `/api/health`; everything else redirects to HTTPS (so passwords are never sent in clear text). Port = app port + 343 (dev 3100 → 3443; override `POMS_LAN_HTTPS_PORT`). |
+| HTTPS | Default on. Plain HTTP on the LAN serves GET/HEAD setup, CA, health and server identity endpoints. Other non-API GET/HEAD requests redirect to HTTPS when available; other API calls and unsafe methods receive HTTP 503, and HTTP WebSocket upgrades are rejected. Clients must use HTTPS before sending credentials or session tokens. Port = app port + 343 (dev 3100 → 3443; override `POMS_LAN_HTTPS_PORT`). |
 | Certificate | A local CA (`POMS Local CA`, 10 years) **name-constrained to private IP ranges + localhost**, so a leaked CA key cannot impersonate any internet site (tested). Server certificate 397 days, renewed automatically ≥30 days before expiry or when addresses change. Needs `openssl` on the server (Linux/dev yes; **Windows package: not tested**). Files in `POMS_TLS_DIR` (dev: `~/POMS-Dev/tls`, else `<storage>/tls`), keys mode 600, never in Git. |
 | Env override | If the server is started with `HOST=0.0.0.0` (as the Windows installer does for the office server) LAN mode is not used: the screen shows "open by server setting". |
 

@@ -47,7 +47,14 @@ const ca = fs.readFileSync(`${TLS}/ca.crt`);
 const withCa = await get(`https://${LAN_IP}:${HPORT}/api/health`, ca); check('HTTPS verifies with the POMS CA (what a phone does after installing it)', withCa.status === 200, withCa);
 const noCa = await get(`https://${LAN_IP}:${HPORT}/api/health`); check('HTTPS is rejected without the CA (no protection is bypassed)', !!noCa.error, noCa);
 const red = await api('GET', '/dashboard', undefined, undefined, `http://${LAN_IP}:${PORT}`); check('plain HTTP on the LAN redirects to HTTPS', red.status === 302 && red.headers.get('location') === `https://${LAN_IP}:${HPORT}/dashboard`, [red.status, red.headers.get('location')]);
-const redApi = await api('POST', '/api/auth/login', { username: 'boss', password: 'x' }, undefined, `http://${LAN_IP}:${PORT}`); check('credentials are never accepted over plain HTTP on the LAN', redApi.status === 302);
+// rc.3 rejects API requests and unsafe methods on HTTP rather than redirecting them.
+const redApi = await api('POST', '/api/auth/login', { username: 'boss', password: P.boss }, undefined, `http://${LAN_IP}:${PORT}`);
+check('valid credentials are rejected over plain HTTP on the LAN, without a session or redirect',
+  redApi.status === 503 && redApi.data === '' && !redApi.headers.has('set-cookie') && !redApi.headers.has('location')
+  && redApi.headers.get('cache-control') === 'no-store', redApi.status);
+const protectedHttp = await api('GET', '/api/citizens', undefined, admin, `http://${LAN_IP}:${PORT}`);
+check('authenticated API reads are rejected over plain HTTP on the LAN',
+  protectedHttp.status === 503 && protectedHttp.data === '' && !protectedHttp.headers.has('location'), protectedHttp.status);
 const caDl = await fetch(`http://${LAN_IP}:${PORT}/poms-ca.crt`); check('CA file downloads over HTTP with the certificate content type', caDl.status === 200 && /x-x509-ca-cert/.test(caDl.headers.get('content-type')) && (await caDl.text()).includes('BEGIN CERTIFICATE'));
 const setup = await fetch(`http://${LAN_IP}:${PORT}/lan-setup`); const setupHtml = await setup.text(); check('setup page lists steps and the CA fingerprint', setup.status === 200 && setupHtml.includes(st.ca.sha256) && /أندرويد/.test(setupHtml) && /آيفون/.test(setupHtml));
 check('CA private key is never served', (await fetch(`http://${LAN_IP}:${PORT}/ca.key`, { redirect: 'manual' })).status !== 200 && !fs.readFileSync(`${TLS}/ca.key`, 'utf8').includes('BEGIN CERTIFICATE'));
