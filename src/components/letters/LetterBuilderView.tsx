@@ -380,7 +380,7 @@ export function LetterBuilderView({
                 </Select>
               </label>}
               {canManageTemplates && <label>إضافة فورمة PDF جديدة (صفحة A4 بالطول)
-                <input type="file" accept="application/pdf,.pdf" disabled={saving} onChange={e => {
+                <input type="file" className="block min-h-11 w-full file:min-h-11" accept="application/pdf,.pdf" disabled={saving} onChange={e => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
                   if (file) void uploadHead(file);
