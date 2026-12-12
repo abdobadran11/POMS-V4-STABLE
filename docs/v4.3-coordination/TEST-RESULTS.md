@@ -29,3 +29,5 @@ rc.3 الأساسي وmain لم يظهر لهما تشغيل في هذا الم�
 | Claude HTTPS install وcrypto review | غير منفذ | حواجز قبول |
 | [49035444024](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49035444024) | SUCCESS على 049c63cb | تحقق API: static و11 stages ناجحة؛ full-gate skipped |
 رأس إصلاح Codex 9b10e752؛ commit الأخير يضيف تقريرًا فقط. [T01 report](https://github.com/abdobadran11/POMS-V4-STABLE/blob/fix/v4.3-baseline/docs/T01-BASELINE-REVIEW-AR.md) يذكر مراجعة migration/restore صناعية وقيود التشغيل المحلي. لم يعد المركز تشغيلها. Windows الحقيقي معلق؛ لا قبول كامل.
+
+**تصحيح:** عُثر لاحقًا على ملفات الشيفرة والأدلة محليًا وأُجريت مراجعة أولية مستقلة. سجل المتصفح المقدم يحتوي النتائج المبلغ عنها، ولا يثبت اختبار أجهزة فعلية. لا اعتماد مستقل كامل، ولا نشر للتفاصيل الأمنية الداخلية هنا.
