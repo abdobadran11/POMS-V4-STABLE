@@ -1,0 +1,20 @@
+# سجل الأدلة والاختبارات — 2026-12-12
+## GitHub Actions (تحقق API)
+| تشغيل | نتيجة | SHA/ملاحظات |
+|---|---|---|
+| [48877914764](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/48877914764) | FAILED | ccf8318a، static job 150311438080: PASS type-check, vendor, runtime lock, backup retention, vault, key custody؛ FAIL docs/v5-readiness out of date (npx tsx tools/dev/gen-v5-docs.mts). stages/full-gate skipped. |
+| آخر 12 تشغيل للفرع feature (10–11 ديسمبر) | 12 فشل | سبب آخر تشغيل مؤكد من log؛ لا تعميم السبب على كل تشغيل. |
+| [48401536546](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/48401536546) | SUCCESS | fbb43ba: static, full-gate, 11 stages جميعها ناجحة |
+| [48401560547](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/48401560547) و[48401583665](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/48401583665) | SUCCESS | fbb43ba: build + windows-test ناجحان؛ تقرير rc.2 يذكر 147 فحصًا على 2022/2025 ولا ينقلها لـrc.3 |
+| [48403816132](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/48403816132) | SUCCESS | e9843f36: stage ناجح؛ github/picker skipped |
+| [48422173582](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/48422173582) | FAILED | 4319580c: setup-over وgithub فشلا دون steps؛ logs 404؛ PENDING-TESTS-RC2 يذكر billing/spending block تاريخيًا، لا نستنتج الحالة الحالية |
+rc.3 الأساسي وmain لم يظهر لهما تشغيل في هذا المستودع بفلتر الفرع. لم يُشغّل أو يُعد تشغيل Actions من المركز؛ لا تكاليف ولا نشر. CI الحالية docs-only ignore؛ Windows workflow يؤقت draft release عند تشغيله، ولذلك لم نشغله.
+## تسليم محلي موثق (لا إعادة تشغيل الاختبارات)
+قراءة logs من الحزمة: c360 180/180؛ lists 116/116؛ portal-security 36/36؛ multiuser 18/18؛ route-auth 7/7 = 357/357. reviewed poms-final-update-verification: 2234 بصمة موقعة وتعديل متعمد مرفوض؛ trial2-prefix: 11 migration/journal مطابقة؛ certificates: CA بقيت وIP القديم رُفض. RESULTS-AR.md يذكر 3794 ملفًا داخل Server ومطابقتها ومراجعة PowerShell/TypeScript/NSIS وفحص الأنماط؛ هذه نتائج التقرير لا إعادة اختبار. المركز أعاد SHA256 للأصول الأربعة، تحقق توقيع القائمة بمفتاح مطابق لـ GitHub وأجرى unzip test بنجاح، المصدر local tree مطابق remote. لا ادعاء أن هذه تحل فشل CI.
+## قبل اعتماد T01/T09/T10
+- إصلاح static مع الحفاظ على اختبارات V4؛ تشغيل بوابة كاملة + stages isolated PostgreSQL.
+- حفظ الأدلة على SHA: التثبيت والترقية من Trial.2/rc.1/rc.2 وفق المسار المدعوم، تراجع failure ونسخ/استعادة وسلامة الترقيات 0013–0018، إعادة تشغيل Windows 10/11 فعليين.
+- جهازان Windows وتغيير IP/HTTPS/هوية المكتب، Chrome UI، طابعة حقيقية؛ اختبر ضغط الذاكرة/TEMP للمثبت.
+- توقيع Authenticode غير موجود؛ لا شراء بدون إذن؛ لا اعتماد ضمني.
+- Android/iOS actual install, offline/reconnect, revocation, push fallback, tamper/replay/no sensitive fields, regression.
+- لا تقبل أي نتيجة دون ref، بيئة، تاريخ، أمر، exit code وملخص فشل/نجاح؛ لا تخزين بيانات/أسرار في artifacts. 
