@@ -1,5 +1,6 @@
 import { registerMissionRoutes } from './missions.ts';
 import { registerPresenceRoutes } from './presence.ts';
+import { registerActivityReportRoutes } from './activityReport.ts';
 import { activitySummary, recordActivity } from './activity.ts';
 import { isIP } from 'node:net';
 import express from 'express';
@@ -5643,6 +5644,7 @@ export function createPomsApp() {
   registerDashboardRoutes(app, chatCtx);
   registerMissionRoutes(app, chatCtx);
   registerPresenceRoutes(app, chatCtx);
+  registerActivityReportRoutes(app, chatCtx);
   registerListRoutes(app, chatCtx);
   registerEformsRoutes(app, chatCtx);
   registerDmsRoutes(app, chatCtx);

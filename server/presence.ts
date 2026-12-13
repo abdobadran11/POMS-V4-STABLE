@@ -10,12 +10,20 @@ import { liveTabCount, recentActivityState } from './activity.ts';
 import { canSeePresence, derivePresence, firstLast, presenceScope, summarize, type PresenceScope, type PresenceStatus } from './presenceMath.ts';
 export { canSeePresence, presenceScope };
 
-const SCOPE_LABEL: Record<PresenceScope, string> = { all: 'جميع الموظفين', team: 'موظفو الأمانة', self: 'الحساب نفسه' };
+export const SCOPE_LABEL: Record<PresenceScope, string> = { all: 'جميع الموظفين', team: 'موظفو الأمانة', self: 'الحساب نفسه' };
 const AUDIT_ACTION = 'اطلاع على المتابعة الحية';
+export const REPORT_AUDIT_ACTION = 'اطلاع على تقرير المتابعة';
 const AUDIT_EVERY_MINUTES = 10;
+// Looking at other people's figures is recorded: once per viewer, per kind of view, per 10 minutes (not on every refresh). Looking at yourself is never recorded.
+export async function recordPresenceAccess(ctx: Pick<ChatContext, 'getClientIp' | 'getUserAgent'>, req: Parameters<typeof ctx.getClientIp>[0], me: { uid: string; username: string; fullName: string }, scope: PresenceScope, action: string, details: string, others: number) {
+  if (scope === 'self' || others <= 0) return;
+  const recent = await pool.query(`SELECT 1 FROM audit_logs WHERE module='presence' AND actor_uid=$1 AND action=$2 AND created_at > now() - make_interval(mins => $3) LIMIT 1`, [me.uid, action, AUDIT_EVERY_MINUTES]);
+  if (recent.rowCount) return;
+  await appendAuditPg({ actorUid: me.uid, actorUsername: me.username, actorName: me.fullName, action, module: 'presence', targetType: 'presence', targetId: scope, details, ipAddress: ctx.getClientIp(req), userAgent: ctx.getUserAgent(req) });
+}
 
 export function registerPresenceRoutes(app: Express, ctx: ChatContext) {
-  const { requireAuth, requirePerm, asyncHandler, getClientIp, getUserAgent } = ctx;
+  const { requireAuth, requirePerm, asyncHandler } = ctx;
 
   app.get('/api/presence/today', requireAuth, asyncHandler(async (req, res) => {
     const me = req.employee!;
@@ -42,15 +50,7 @@ export function registerPresenceRoutes(app: Express, ctx: ChatContext) {
         activeSeconds: row.active_seconds ?? 0, idleSeconds: row.idle_seconds ?? 0,
       };
     });
-    // Looking at other people is itself recorded (once per viewer per 10 minutes, not on every refresh of the screen).
-    const others = employees.filter((e) => !e.isSelf).length;
-    if (scope !== 'self' && others > 0) {
-      const recent = await pool.query(`SELECT 1 FROM audit_logs WHERE module='presence' AND actor_uid=$1 AND action=$2 AND created_at > now() - make_interval(mins => $3) LIMIT 1`, [me.uid, AUDIT_ACTION, AUDIT_EVERY_MINUTES]);
-      if (!recent.rowCount) {
-        await appendAuditPg({ actorUid: me.uid, actorUsername: me.username, actorName: me.fullName, action: AUDIT_ACTION, module: 'presence', targetType: 'presence', targetId: scope,
-          details: `النطاق: ${SCOPE_LABEL[scope]}؛ عدد الموظفين المعروضين: ${others}`, ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
-      }
-    }
+    await recordPresenceAccess(ctx, req, me, scope, AUDIT_ACTION, `النطاق: ${SCOPE_LABEL[scope]}؛ عدد الموظفين المعروضين: ${employees.filter((e) => !e.isSelf).length}`, employees.filter((e) => !e.isSelf).length);
     res.json({
       generatedAt: new Date().toISOString(), day: r.rows[0]?.day ?? null, timezone: 'Africa/Cairo', scope, scopeLabel: SCOPE_LABEL[scope],
       teamWithoutSecretariat: scope === 'team' && !(me.secretariatId ?? '').trim(), canAudit: hasPermission(me, 'presence.audit'),
@@ -59,7 +59,7 @@ export function registerPresenceRoutes(app: Express, ctx: ChatContext) {
   }));
 
   app.get('/api/presence/access-log', requireAuth, requirePerm('presence.audit'), asyncHandler(async (_req, res) => {
-    const r = await pool.query(`SELECT actor_name, details, created_at FROM audit_logs WHERE module='presence' AND action=$1 ORDER BY created_at DESC, id DESC LIMIT 100`, [AUDIT_ACTION]);
-    res.json({ entries: r.rows.map((x) => ({ actorName: x.actor_name, details: x.details, createdAt: x.created_at })) });
+    const r = await pool.query(`SELECT actor_name, action, details, created_at FROM audit_logs WHERE module='presence' ORDER BY created_at DESC, id DESC LIMIT 100`);
+    res.json({ entries: r.rows.map((x) => ({ actorName: x.actor_name, action: x.action, details: x.details, createdAt: x.created_at })) });
   }));
 }
