@@ -78,20 +78,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [restoreSessionOnBoot]);
 
-  useEffect(() => {
-    setUnauthorizedHandler(() => {
-      setMemoryAuthToken(null);
-      setEmployee(null);
-      setAuthError('انتهت صلاحية الجلسة. يرجى تسجيل الدخول مجدداً.');
-    });
-    return () => setUnauthorizedHandler(null);
+  const endExpiredSession = useCallback(() => {
+    setMemoryAuthToken(null);
+    setEmployee(null);
+    setAuthError('انتهت صلاحية الجلسة. يرجى تسجيل الدخول مجدداً.');
   }, []);
+  useEffect(() => {
+    setUnauthorizedHandler(endExpiredSession);
+    return () => setUnauthorizedHandler(null);
+  }, [endExpiredSession]);
 
   useEffect(() => {
     setAppActivity(null);
     if (!employee) return;
-    return startAppActivity(setAppActivity);
-  }, [employee?.uid]);
+    return startAppActivity(setAppActivity, endExpiredSession);
+  }, [employee?.uid, endExpiredSession]);
 
   const loginWithCredentials = useCallback(async (username: string, password: string, totp?: string) => {
     setAuthError(null);

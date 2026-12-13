@@ -1,6 +1,6 @@
-import { getMemoryAuthToken, resolveApiUrl } from './api';
+import { getMemoryAuthToken, getServerBaseUrl, resolveApiUrl } from './api';
 export interface AppActivitySummary { day: string; timezone: string; activeSeconds: number; idleSeconds: number; observed: boolean; state: 'active' | 'idle' | 'unknown' }
-export function startAppActivity(onSummary: (activity: AppActivitySummary | null) => void) {
+export function startAppActivity(onSummary: (activity: AppActivitySummary | null) => void, onUnauthorized: () => void) {
   const tab = Array.from(crypto.getRandomValues(new Uint8Array(16)), x=>x.toString(16).padStart(2,'0')).join('');
   let seq=0, interactedAt=0, continuous=false, busy=false, stopped=false, breakVersion=0;
   let controller: AbortController | null = null;
@@ -15,7 +15,8 @@ export function startAppActivity(onSummary: (activity: AppActivitySummary | null
     interactedAt=0; controller=new AbortController();
     const timer=window.setTimeout(()=>controller?.abort(),8000);
     try {
-      const r=await fetch(resolveApiUrl('/api/auth/heartbeat'),{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest',Authorization:'Bearer '+token},body:JSON.stringify(body),signal:controller.signal,cache:'no-store',credentials:'same-origin'});
+      const r=await fetch(resolveApiUrl('/api/auth/heartbeat'),{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest',Authorization:'Bearer '+token},body:JSON.stringify(body),signal:controller.signal,cache:'no-store',credentials:getServerBaseUrl() ? 'include' : 'same-origin'});
+      if (r.status===401 && !stopped && getMemoryAuthToken()===token) onUnauthorized();
       if (!r.ok) throw new Error('activity unavailable');
       const data=await r.json();
       continuous=v && visible() && version===breakVersion;
