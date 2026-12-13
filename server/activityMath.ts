@@ -22,7 +22,8 @@ export function transition(previous: Checkpoint | undefined, pulse: Pulse, wall:
     if (cut > a) spans.push({ state: 'active', span: [a, cut] });
     // A focused tab with no input starts as unknown, then becomes idle after the same threshold.
     const idleStart = previous!.lastInput === null ? Math.max(a, Math.floor((previous!.visibleSince + IDLE_MS) / 1000)) : cut;
-    if (b > idleStart) spans.push({ state: 'idle', span: [idleStart, b] });
+    // A new interaction may have happened anywhere between samples: never call the ambiguous portion idle.
+    if (b > idleStart && !pulse.interacted) spans.push({ state: 'idle', span: [idleStart, b] });
   }
   return { next, spans };
 }
