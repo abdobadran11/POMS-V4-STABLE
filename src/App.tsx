@@ -127,6 +127,12 @@ function PomsAppContent() {
   const [outgoingFilter, setOutgoingFilter] = useState<FollowUpFilter | ''>('');
   useEffect(() => { if (activeSection !== 'outgoing') setOutgoingFilter(''); }, [activeSection]);
   const [searchCarryOver, setSearchCarryOver] = useState<{ section: AppSection; query: string } | null>(null);
+  // the correspondence tabs and the archive open the ORIGINAL request (the same details dialog the request log opens) through this event
+  useEffect(() => {
+    const open = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (typeof id === 'string' && id) { setSearchCarryOver(null); setOpenTarget({ section: 'requests', requestId: id, nonce: Date.now() }); setActiveSection('requests'); } };
+    window.addEventListener('poms:open-request', open);
+    return () => window.removeEventListener('poms:open-request', open);
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {

@@ -276,7 +276,7 @@ export function RequestsView({
 
     setSaving(true);
     try {
-      const res = await apiRequest<{ request: RequestRecord }>('/api/requests', {
+      const res = await apiRequest<{ request: RequestRecord; archive?: { status: string; archiveNo?: string } }>('/api/requests', {
         method: 'POST',
         body: JSON.stringify({
           direction,
@@ -301,7 +301,7 @@ export function RequestsView({
       showToast(
         attCount > 0
           ? `تم تسجيل المعاملة برقم ${res.request.requestNumber} مع أرشفة ${attCount} مرفق تلقائياً.`
-          : `تم تسجيل المعاملة برقم ${res.request.requestNumber} وحفظها في سجل Excel.`,
+          : `تم تسجيل المعاملة برقم ${res.request.requestNumber}${res.archive?.status === 'archived' ? ` وأُنشئ لها ملف PDF في الأرشيف الذكي (${res.archive.archiveNo}).` : ' وحُفظت. سيُنشأ ملف PDF لها في الأرشيف تلقائيًا خلال دقيقة.'}`,
         'success'
       );
       setShowCreateModal(false);

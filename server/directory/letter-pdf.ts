@@ -22,8 +22,9 @@ export interface OfficialLetter {
 }
 
 /** Canvas shapes Arabic and mixed-direction text. Each A4 page carries the tracking and copy codes. */
-export async function renderOfficialLetter(letter: OfficialLetter, code?: string) {
-  const { createCanvas, GlobalFonts, loadImage } = require('@napi-rs/canvas') as typeof import('@napi-rs/canvas');
+/** Registers the bundled Arabic-capable font once (family "PomsLetter") for every server-side PDF. */
+export function ensureLetterFont() {
+  const { GlobalFonts } = require('@napi-rs/canvas') as typeof import('@napi-rs/canvas');
   const fontPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dms', 'fonts', 'DejaVuSans.ttf');
   if (!GlobalFonts.has('PomsLetter')) {
     const bundled = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts', 'DejaVuSans.ttf');
@@ -31,6 +32,11 @@ export async function renderOfficialLetter(letter: OfficialLetter, code?: string
       throw new Error('تعذر تحميل خط إصدار الخطابات');
     }
   }
+}
+
+export async function renderOfficialLetter(letter: OfficialLetter, code?: string) {
+  const { createCanvas, loadImage } = require('@napi-rs/canvas') as typeof import('@napi-rs/canvas');
+  ensureLetterFont();
   const pdf = await PDFDocument.create();
   const canvas = createCanvas(1190, 1684);
   const ctx = canvas.getContext('2d');
