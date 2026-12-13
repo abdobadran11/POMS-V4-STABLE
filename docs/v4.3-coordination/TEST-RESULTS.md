@@ -71,3 +71,6 @@ rc.3 الأساسي وmain لم يظهر لهما تشغيل في هذا الم�
 | 49038109222 full-gate | in_progress (لم يصدر conclusion وقت الفحص) |
 | W01–W13 Windows 10/11 | لم ينفذ؛ لا اعتماد |
 الأصول غير منشورة، مثبتات EXE غير Authenticode. لا اختبار تشغيل في المكتب. نسبة وظائف الاختبار الحالية ليست نسبة قبول المشروع.
+
+## تحديث 6 — Full Gate النهائي
+[Run 49038109222](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49038109222) 13/13 jobs success، Full Gate 150837941014 GATE OK (all). قرأ المركز السجل الفعلي وحفظ نسخته محليًا. Artifact gate-all ID 16645475261، 15,137,482 bytes، API expiry 2026-12-19T23:32:43Z، تم تنزيل مرجع الملف عبر GitHub connector؛ لا ادعاء حساب SHA للـZIP المستقل. نتائج مختارة من السجل: C360 180/180، Archive 143/143، Eforms 127/127، A11y 218/218، Lists 116/116، Network 39/39 وChrome 17/17، Backup 39/39 وHardening 45/45، Security API 26/26. راجع التقرير لبقية المجموعات؛ لا جمع للعدادات المكررة. اختبار الصوت SKIP؛ audit معلوماتي؛ لا نتائج Windows حقيقية. لا فشل جديد يستدعي إصلاحًا. قبول الأساس البرمجي فقط.

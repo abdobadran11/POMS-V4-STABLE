@@ -27,3 +27,7 @@ repo POMS-V4-STABLE؛ branch fix/v4.3-baseline؛ GitHub tested commit 049c63cbe0
 
 ## تحديث 5 — حزمة T01 التجريبية
 الفرع fix/v4.3-baseline عند e335d623، الالتزام docs-only بعد 9b10e752. مصدر البناء المحلي e3b14637؛ tree d10291c مطابق GitHub 049c63cb. الحزمة محلية لدى المالك؛ 4 بصمات، توقيع القائمة، مفتاح عام معتمد، ZIP وبصماته ومحتوياته تحقق منها المركز. لا ترفعها، لا تجرِّب على المكتب. [مصفوفة قبول Windows](https://github.com/abdobadran11/POMS-V4-STABLE/blob/e335d623007055284f21896316fee4c8042b973b/docs/T01-WINDOWS-CHECKLIST-AR.md). [Full Gate](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49038109222) قيد التشغيل عند الفحص. لا مقاطعة Codex حتى انتهاء عمله؛ بعده مراجعة مقترح Claude v2 تصميمًا عبر المركز، لا تطبيق على المستودعات. لا بدء T02 أو نقل المهمة حتى قرار T01/المالك.
+
+## تحديث 6 — نتيجة Full Gate وT06
+Codex انتهى من T01 البرمجي: Run 49038109222 success، head tested 9b10e752؛ HEAD 350bec0، tree 2ddbe09d، الفرق 3 وثائق. Windows acceptance باقية حسب W01–W13؛ لا نشر. نقطة انتقال مشروطة بموافقة المالك: codex/v4.3-core من SHA 350bec0e8bc8ac1b3c874af51f72ba693bfe661d، تنفيذ T02 فقط، احترام أرقام الترقيات بعد 0018، مراجعة مسارات dashboard/employee وRBAC قبل تعديلها؛ اختبارات synthetic معزولة. لا بدء حاليًا.
+T06: مراجعة Codex للمقترح وصلت؛ لا حاجة لإعادة طلبها. Claude يراجع تقرير Codex ويقدم مسودة مشتركة من دون برمجة أو تغيير عقد v1. لا Git/نشر Monitor قبل إذن المالك. لا تسليم حيازة.
