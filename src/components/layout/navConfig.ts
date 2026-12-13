@@ -17,6 +17,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
     items: [
       { id: 'citizens360', label: 'المواطنون (Citizen 360)', icon: Users, permission: 'c360.view' },
       { id: 'requests', label: 'الطلبات (صادر / وارد)', icon: FileText, permission: 'requests.view' },
+      { id: 'missions', label: 'المأموريات', icon: ClipboardList, anyPermission: ['missions.use','missions.manage'] },
       { id: 'outgoing', label: 'الصادر', icon: Send, permission: 'archive.view' },
       { id: 'incoming', label: 'الوارد', icon: FileText, permission: 'archive.view' },
     ],

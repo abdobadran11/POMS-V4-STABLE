@@ -26,6 +26,7 @@ const ChatWindow = lazy(() => import('./components/chat/ChatWindow').then((m) =>
 const CitizensHub = lazy(() => import('./components/c360/CitizensHub').then((m) => ({ default: m.CitizensHub })));
 const ArchiveHub = lazy(() => import('./components/archive/smart/ArchiveHub').then((m) => ({ default: m.ArchiveHub })));
 const LetterBuilderView = lazy(() => import('./components/letters/LetterBuilderView').then((m) => ({ default: m.LetterBuilderView })));
+const MissionsView = lazy(() => import('./components/missions/MissionsView').then(m=>({default:m.MissionsView})));
 const EmployeesView = lazy(() => import('./components/employees/EmployeesView').then((m) => ({ default: m.EmployeesView })));
 const ReportsView = lazy(() => import('./components/reports/ReportsView').then((m) => ({ default: m.ReportsView })));
 const TrashView = lazy(() => import('./components/trash/TrashView').then((m) => ({ default: m.TrashView })));
@@ -60,6 +61,7 @@ const VALID_SECTIONS: AppSection[] = [
   'archive',
   'letters',
   'employees',
+  'missions',
   'reports',
   'trash',
   'whatsapp',
@@ -399,6 +401,7 @@ function PomsAppContent() {
         />
       )}
 
+      {activeSection === 'missions' && <MissionsView />}
       {activeSection === 'employees' && (
         <EmployeesView
           employees={data.employees}
