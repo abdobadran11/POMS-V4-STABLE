@@ -45,3 +45,9 @@
 - لا تاريخ أيام سابقة ولا تقارير (T05)، ولا إشعارات، ولا ربط بالمأموريات.
 - قرارات تنتظر المركز: (1) رؤية الأمين العام محجوبة عن المالك/مدير النظام؛ (2) نطاق «الفريق» = الأمانة (لا حقل مدير مباشر)؛ (3) مدة حفظ سجل الاطلاع (حاليًا بلا حذف)؛ (4) صلاحية الأمين العام الافتراضية `presence.all`.
 - لا Full Gate مجمّعة ولا Windows W01–W13.
+
+## الأدلة (13 ديسمبر 2026)
+- المصدر المختبر: `ced7f0183bfd6a35bda23ef50f3282e65e79160c` (tree `6d5f4d48768d9b66a509392897b015a471a70043`) على `codex/v4.3-core` فوق `caf0eeb9` (T03). التزامات T04: أربعة (خادم/واجهة/اختبارات/وثائق).
+- [CI Run 49112974244](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49112974244): static والمراحل الإحدى عشرة success (12/12)؛ full-gate skipped (غير منفذة).
+- محليًا (PostgreSQL معزولة، فحصتُ نتيجة كل مجموعة): static GATE OK؛ functional: API/DB 119/119، missions 57/57، **presence 37/37**، pw-functional 17/17، pw-missions 13/13، **pw-presence 13/13**، pw-bootguard 10/10، ws-five 20/20، activity-restart 2/2؛ c360 كاملة (pw-shell 77/77)؛ backup كاملة (core 39/39 …)؛ security كاملة. وحدات الحضور 14/14.
+- غير منفذ: Full Gate المجمعة، Windows W01–W13، T05، إشعارات، تاريخ الأيام السابقة.
