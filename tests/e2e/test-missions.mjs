@@ -135,6 +135,25 @@ check('mission time is not part of the activity summary (no mission field there)
 check('the mission table is included in backups as a replace-policy table', (await sql(`SELECT obj_description('office_missions'::regclass) AS c`))[0].c === 'poms:backup=replace');
 check('a suspended employee cannot be assigned new missions (404)', await (async () => { await api('POST', `/api/employees/${worker2.id}/suspend`, {}, boss); const r = await api('POST', '/api/missions', body({ employeeUid: worker2.uid }), M); await api('POST', `/api/employees/${worker2.id}/suspend`, { suspend: false }, boss); return r.status === 404; })());
 
+console.log('--- a mission left running for more than 72 hours (the employee forgot to record the return)');
+const stale = await mk('msn_stale', ['missions.use', 'chat.use']); const staleId = crypto.randomUUID();
+await pg.query(`INSERT INTO office_missions(id,employee_uid,created_by_uid,destination,purpose,planned_start,planned_end,actual_start,status) VALUES($1,$2,$2,'د','غ',now()-interval '101 hours',now()-interval '98 hours',now()-interval '100 hours','running')`, [staleId, stale.uid]);
+const actBefore = await activityBaseline();
+check('the employee cannot record the return of a mission that is over 72 hours old (409), and cannot close it on their own through the manager action', (await act(staleId, stale.token, 1, 'submit', { result: 'x' })).status === 409 && !ok(await act(staleId, stale.token, 1, 'close_stale', { reason: 'x', actualEnd: cairo(NOW - 90 * HOUR) })));
+check('a manager records the return only with a reason', (await act(staleId, M, 1, 'close_stale', { actualEnd: cairo(NOW - 95 * HOUR) })).status === 400);
+check('a wrong return time is refused: before the start, more than 72 hours after it, or in the future', (await act(staleId, M, 1, 'close_stale', { reason: 'x', actualEnd: cairo(NOW - 110 * HOUR) })).status === 400 && (await act(staleId, M, 1, 'close_stale', { reason: 'x', actualEnd: cairo(NOW - 20 * HOUR) })).status === 400 && (await act(staleId, M, 1, 'close_stale', { reason: 'x', actualEnd: cairo(NOW + 2 * HOUR) })).status === 400);
+const preFix = await mission(staleId); const fixed = await act(staleId, M, 1, 'close_stale', { reason: 'الموظف نسي تسجيل العودة؛ العودة الفعلية بحسب دفتر الجهة', actualEnd: cairo(NOW - 95 * HOUR) });
+const fixedRow = await mission(staleId);
+check('the manager records the true return: submitted, the real time (not now), the start untouched, a result note, version +1', ok(fixed) && fixedRow.status === 'submitted' && +fixedRow.actual_start === +preFix.actual_start && Math.abs(+fixedRow.actual_end - (NOW - 95 * HOUR)) < 120000 && fixedRow.version === preFix.version + 1 && fixedRow.result.length > 0, fixedRow);
+const sa = (await sql(`SELECT action, details, prev_values, new_values, actor_uid FROM audit_logs WHERE module='missions' AND target_id=$1 ORDER BY created_at DESC LIMIT 1`, [staleId]))[0];
+check('the audit entry names the manager, the reason, the old (running, no end) and the new state and times', sa.actor_uid === manager.uid && /close_stale/.test(sa.action) && sa.details.includes('نسي') && sa.prev_values.status === 'running' && sa.prev_values.actualEnd === null && sa.new_values.status === 'submitted' && sa.new_values.actualEnd, sa);
+check('the normal review follows: the manager closes it, and the mission time is the corrected 5 hours', ok(await act(staleId, M, 2, 'complete')) && Math.round((+(await mission(staleId)).actual_end - +(await mission(staleId)).actual_start) / HOUR) === 5);
+check('the T02 activity figures and the legacy counter are exactly as before', JSON.stringify(actBefore) === JSON.stringify(await activityBaseline()));
+const own = await mk('msn_ownmgr', ['missions.use', 'missions.manage', 'chat.use']); const ownId = crypto.randomUUID();
+await pg.query(`INSERT INTO office_missions(id,employee_uid,created_by_uid,destination,purpose,planned_start,planned_end,actual_start,status) VALUES($1,$2,$2,'د','غ',now()-interval '101 hours',now()-interval '98 hours',now()-interval '100 hours','running')`, [ownId, own.uid]);
+check('no self-approval: a manager cannot record the return of their OWN stale mission; another manager can', !ok(await act(ownId, own.token, 1, 'close_stale', { reason: 'x', actualEnd: cairo(NOW - 95 * HOUR) })) && (await mission(ownId)).status === 'running' && ok(await act(ownId, M, 1, 'close_stale', { reason: 'تسجيل من مدير آخر', actualEnd: cairo(NOW - 95 * HOUR) })));
+check('only a running mission can be closed this way', (await act(staleId, M, 3, 'close_stale', { reason: 'x', actualEnd: cairo(NOW - 95 * HOUR) })).status === 409);
+
 console.log('--- deleting an account');
 const temp = await mk('msn_temp', ['missions.use', 'chat.use']);
 const tm = (await api('POST', '/api/missions', body({ plannedStart: cairo(NOW + 10 * HOUR), plannedEnd: cairo(NOW + 11 * HOUR) }), temp.token)).data.mission;

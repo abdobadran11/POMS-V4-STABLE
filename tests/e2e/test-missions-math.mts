@@ -4,13 +4,13 @@ import { nextMissionState, validMissionRange, cairoInstant, MAX_MISSION_MS, type
 let count = 0;
 const test = (name: string, fn: () => void) => { fn(); count++; console.log('PASS', name); };
 const states: MissionStatus[] = ['pending', 'approved', 'running', 'submitted', 'completed', 'rejected', 'cancelled'];
-const actions: MissionAction[] = ['approve', 'reject', 'start', 'submit', 'complete', 'cancel', 'correct'];
+const actions: MissionAction[] = ['approve', 'reject', 'start', 'submit', 'complete', 'cancel', 'correct', 'close_stale'];
 const allowed = (owns: boolean, manages: boolean) => states.flatMap((s) => actions.map((a) => [s, a, nextMissionState(s, a, owns, manages)] as const).filter((x) => x[2] !== null).map((x) => `${x[0]}:${x[1]}>${x[2]}`)).sort();
 
 test('the owner can only start, submit and cancel a pending request', () => assert.deepEqual(allowed(true, false), ['approved:start>running', 'pending:cancel>cancelled', 'running:submit>submitted']));
 test('an owner who also manages still cannot approve, reject, complete or correct their own mission', () => assert.deepEqual(allowed(true, true), allowed(true, false)));
 test('a manager (not the owner) approves/rejects pending, closes submitted, cancels open ones, corrects submitted/completed', () => assert.deepEqual(allowed(false, true), [
-  'approved:cancel>cancelled', 'pending:approve>approved', 'pending:cancel>cancelled', 'pending:reject>rejected', 'running:cancel>cancelled',
+  'approved:cancel>cancelled', 'pending:approve>approved', 'pending:cancel>cancelled', 'pending:reject>rejected', 'running:cancel>cancelled', 'running:close_stale>submitted',
   'submitted:cancel>cancelled', 'submitted:complete>completed', 'submitted:correct>submitted', 'completed:correct>completed'].sort()));
 test('a user who neither owns nor manages the mission can do nothing', () => assert.deepEqual(allowed(false, false), []));
 test('terminal states (rejected, cancelled) accept no action from anyone', () => {

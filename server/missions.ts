@@ -9,7 +9,7 @@ import { appendAuditPg } from './pgStore.ts';
 import type { PoolClient } from 'pg';
 
 const CreateSchema=z.object({employeeUid:z.string().min(1).max(120).optional(),destination:z.string().trim().min(1).max(160),purpose:z.string().trim().min(1).max(500),plannedStart:z.string().max(40),plannedEnd:z.string().max(40)}).strict();
-const ActionSchema=z.object({version:z.number().int().min(1),action:z.enum(['approve','reject','start','submit','complete','cancel','correct']),reason:z.string().trim().max(500).optional(),result:z.string().trim().max(2000).optional(),actualStart:z.string().max(40).optional(),actualEnd:z.string().max(40).optional()}).strict();
+const ActionSchema=z.object({version:z.number().int().min(1),action:z.enum(['approve','reject','start','submit','complete','cancel','correct','close_stale']),reason:z.string().trim().max(500).optional(),result:z.string().trim().max(2000).optional(),actualStart:z.string().max(40).optional(),actualEnd:z.string().max(40).optional()}).strict();
 class MissionError extends Error { constructor(public statusCode:number,message:string){super(message);} }
 function fail(code:number,msg:string):never{throw new MissionError(code,msg);}
 async function tx<T>(fn:(c:PoolClient)=>Promise<T>):Promise<T>{const c=await pool.connect();try{await c.query('BEGIN');const result=await fn(c);await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
@@ -53,11 +53,12 @@ export function registerMissionRoutes(app:Express,ctx:ChatContext){
       if(!next)fail(409,'الإجراء غير مسموح في هذه الحالة أو لا تملك صلاحية الاعتماد.');
       const now:Date=(await c.query('SELECT clock_timestamp() AS now')).rows[0].now;
       let start:Date|null=m.actual_start,end:Date|null=m.actual_end,result:string=m.result,reason:string=m.decision_reason;
-      if(['reject','cancel','correct'].includes(p.action)&&!p.reason)fail(400,'يلزم توضيح السبب.');
+      if(['reject','cancel','correct','close_stale'].includes(p.action)&&!p.reason)fail(400,'يلزم توضيح السبب.');
       if(p.action==='approve'){if(+m.planned_end<=+now)fail(409,'انتهت الفترة المخططة.');await overlap(c,m.employee_uid,m.id,m.planned_start,m.planned_end,false);}
       if(p.action==='start'){if(!user&&!manager)fail(403,'لا تملك الصلاحية.');if(+now<+m.planned_start-15*60000||+now>=+m.planned_end)fail(409,'خارج الفترة المخططة؛ اطلب تكليفًا جديدًا.');await overlap(c,m.employee_uid,m.id,now,new Date(+now+1),true);start=now;end=null;}
       if(p.action==='submit'){if(!start||!validMissionRange(start,now))fail(409,'مدة غير صالحة؛ راجع المدير.');if(!p.result)fail(400,'يلزم تقرير النتيجة.');end=now;result=p.result;await overlap(c,m.employee_uid,m.id,start,end,true);}
       if(p.action==='correct'){const a=p.actualStart?cairoInstant(p.actualStart):null,b=p.actualEnd?cairoInstant(p.actualEnd):null;if(!a||!b||!validMissionRange(a,b)||+b>+now)fail(400,'فترة التصحيح غير صالحة.');await overlap(c,m.employee_uid,m.id,a,b,true);start=a;end=b;}
+      if(p.action==='close_stale'){const b=p.actualEnd?cairoInstant(p.actualEnd):null;if(!start||!b||!validMissionRange(start,b)||+b>+now)fail(400,'وقت العودة غير صالح: يجب أن يكون بعد البدء الفعلي بما لا يزيد عن 72 ساعة وألا يكون في المستقبل.');await overlap(c,m.employee_uid,m.id,start,b,true);end=b;result=p.result||'سُجّلت العودة بمعرفة المدير لأن الموظف لم يسجلها.';}
       if(p.action==='complete'&&(!start||!end||!validMissionRange(start,end)))fail(409,'لا توجد مدة مكتملة صالحة.');
       if(p.reason)reason=p.reason;
       const {rows:[updated]}=await c.query('UPDATE office_missions SET status=$2,actual_start=$3,actual_end=$4,result=$5,decision_reason=$6,version=version+1,updated_at=$7 WHERE id=$1 RETURNING *',[m.id,next,start,end,result,reason,now]);

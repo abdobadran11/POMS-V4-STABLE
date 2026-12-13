@@ -1,5 +1,5 @@
 export type MissionStatus = 'pending'|'approved'|'running'|'submitted'|'completed'|'rejected'|'cancelled';
-export type MissionAction = 'approve'|'reject'|'start'|'submit'|'complete'|'cancel'|'correct';
+export type MissionAction = 'approve'|'reject'|'start'|'submit'|'complete'|'cancel'|'correct'|'close_stale';
 export function nextMissionState(status: MissionStatus, action: MissionAction, owns: boolean, manages: boolean): MissionStatus | null {
   if (action === 'start' && owns && status === 'approved') return 'running';
   if (action === 'submit' && owns && status === 'running') return 'submitted';
@@ -8,6 +8,8 @@ export function nextMissionState(status: MissionStatus, action: MissionAction, o
   if (action === 'approve' && status === 'pending') return 'approved';
   if (action === 'reject' && status === 'pending') return 'rejected';
   if (action === 'complete' && status === 'submitted') return 'completed';
+  // The employee forgot to record the return: a manager (never the owner of the mission) records the true return time, with a reason; the result then goes through the normal review.
+  if (action === 'close_stale' && status === 'running') return 'submitted';
   if (action === 'cancel' && ['pending','approved','running','submitted'].includes(status)) return 'cancelled';
   if (action === 'correct' && ['submitted','completed'].includes(status)) return status;
   return null;
