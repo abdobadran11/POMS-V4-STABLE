@@ -99,3 +99,16 @@ rc.3 الأساسي وmain لم يظهر لهما تشغيل في هذا الم�
 | تقرير Claude 45/45 Node، Chrome 33/33 + 33/33 + 17/17 | سجلات مرفقة؛ لم تُعاد Chrome من المركز |
 | V2 | وثائق ومواصفات فقط، لا تنفيذ/متجهات مولدة، لا قبول تشفيري |
 Android/iOS/Safari/HTTPS/Push الفعلي والمراجعة المستقلة غير مكتملة.
+
+## تحديث 10 — Monitor، مراجعة V2 الثانية
+| الدليل | النتيجة |
+|---|---|
+| GitHub head/tree/main | متحقق |
+| checkout المحلي | نظيف ويطابق الشجرة |
+| SHA256SUMS | 126/126 |
+| إعادة المركز للاختبارات | 36 pass، 1 skip تحت Node؛ Python golden مباشر ناجح |
+| مقارنة الفرع | لا تعديل app/؛ وثائق/أداة probe جديدة |
+| تقرير Claude npm test 45/45 | مُبلغ عنه؛ لا إعادة تشغيل Chrome لأن app/ غير متغير |
+| probe evidence | Chrome 152/Linux فقط؛ لا دليل Android/iOS/Safari/PRF فعلي |
+| V2 vectors/library/live | لم تُنفّذ ولم تُثبّت، لا قبول نهائي |
+
