@@ -45,3 +45,10 @@ tools/dev/try-v43.sh
 - شاشة التقرير القديمة «التقارير والتصدير» لم تُمس وما زال عمود «مدة الاتصال» فيها هو العداد القديم الموسوم غير دقيق (T02).
 - قرارات تنتظر المركز: (1) أسبوع السبت–الجمعة؛ (2) نسب المأمورية لفترة بدايتها؛ (3) غياب Excel/xlsx (CSV + PDF فقط)؛ (4) صيغة «اعتماد» رسمية للتقرير غير مطبّقة عمدًا.
 - لا Full Gate مجمّعة ولا Windows W01–W13 ولا اختبار طابعة حقيقية.
+
+## الأدلة (13 ديسمبر 2026)
+- المصدر المختبر: `d2d1cbeccab7a933dcc6fe1129c5cb99f0c6c19f` (tree `0d68658a257f8010bb7867bca018bd37ed2a137c`) على `codex/v4.3-core` فوق `51efca18` (T04). خمسة التزامات T05 (خادم/واجهة/أدوات تجربة/اختبارات/وثائق).
+- [CI Run 49125542789](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49125542789): static والمراحل الإحدى عشرة success (12/12)؛ full-gate skipped (غير منفذة).
+- محليًا (PostgreSQL معزولة، تحققت من نتيجة كل مجموعة): static GATE OK؛ functional: API/DB 119/119، missions 57/57، pw-functional 17/17، pw-missions 13/13، presence 37/37، pw-presence 13/13، **report 35/35، pw-report 18/18، demo-seed 8/8**، pw-bootguard 10/10، ws-five 20/20، activity-restart 2/2؛ c360 كاملة (pw-shell 77/77)؛ backup كاملة (core 39/39 …)؛ security كاملة؛ وحدات الفترات 8/8.
+- ملف PDF ناتج عن اختبار Chrome: A4 (594.96×841.92 نقطة)، صفحتان لتقرير الشهر التجريبي؛ لقطات الشاشة/الطباعة/الهاتف راجعتها بصريًا.
+- غير منفذ: Full Gate المجمعة، Windows W01–W13، طابعة/ورق حقيقيان، T06/T09/T10.
