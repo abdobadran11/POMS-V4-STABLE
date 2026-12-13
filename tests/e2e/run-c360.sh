@@ -65,7 +65,8 @@ INSERT INTO requests (id, request_number, direction, request_type, title, descri
  VALUES ('legacy-r1', 'LEG-REQ-1', 'وارد', 'علاج', 'طلب علاج قديم', 'وصف', 'legacy-c1', 'مواطن قديم', 'جديد', 'عادي', 'u0', 'قديم', '2026-01-05');
 SQL
 # 2) the real migration set, then the server
-start_server 3236 $DB 127.0.0.1 POMS_LOGIN_RATE_MAX=300   # the UI suites sign in many times from one address
+# the request-archive worker is OFF here: this suite counts letters / audit rows exactly and its legacy request must stay un-archived (the request lifecycle has its own suite, run-lifecycle.sh)
+start_server 3236 $DB 127.0.0.1 POMS_LOGIN_RATE_MAX=300 POMS_DISABLE_REQUEST_ARCHIVE_WORKER=true   # the UI suites sign in many times from one address
 PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
 node "$E2E/test-c360.mjs" http://127.0.0.1:3236 "$PGURL" "$WORK/c360-state.json" > "$OUT/c360.txt" 2>&1 || rc=1
 [[ -f "$E2E/test-route-auth.mjs" ]] && { node "$E2E/test-route-auth.mjs" http://127.0.0.1:3236 > "$OUT/route-auth.txt" 2>&1 || rc=1; }   # phase 8: every API route refuses anonymous requests except the documented public list
