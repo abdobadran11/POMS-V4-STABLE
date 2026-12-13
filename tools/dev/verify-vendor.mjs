@@ -15,4 +15,9 @@ for (const f of fs.readdirSync(vendor).filter((x) => x.endsWith('.tgz'))) {
   if (pkg.dependencies?.[name] !== `file:vendor/${f}`) bad.push(`${f}: package.json does not depend on it (${pkg.dependencies?.[name]})`); else ok(`package.json depends on vendor/${f}`);
   const inst = path.join(root, 'node_modules', name, 'package.json'); if (fs.existsSync(inst)) { const v = JSON.parse(fs.readFileSync(inst, 'utf8')).version; const want = f.match(/-(\d+\.\d+\.\d+)\.tgz$/)?.[1]; if (v !== want) bad.push(`${name}: installed ${v}, expected ${want} (run npm ci)`); else ok(`${name} ${v} is installed`); }
 }
+// plain files vendored as-is (e.g. monitor/hpke-1.1.10.js, the reviewed panva/hpke bundle the Monitor consumer also pins): present and byte-identical to the reviewed hash
+for (const [f, h] of Object.entries(sums).filter(([f]) => !f.endsWith('.tgz'))) {
+  const file = path.join(vendor, f); if (!fs.existsSync(file)) { bad.push(`${f}: listed in vendor/SHA256SUMS but missing`); continue; }
+  const got = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); if (got !== h) bad.push(`${f}: SHA-256 ${got} is not the reviewed one (${h})`); else ok(`${f} matches vendor/SHA256SUMS`);
+}
 if (bad.length) { for (const b of bad) console.error(`FAIL  ${b}`); process.exit(1); }

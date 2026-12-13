@@ -43,11 +43,11 @@ jobs:
   stages:
     needs: static
     runs-on: ubuntu-24.04
-    timeout-minutes: 40   # worst case per push: 15 + 9 x 40 minutes; a hung job is cut off instead of burning the allowance
+    timeout-minutes: 40   # worst case per push: 15 + 10 x 40 minutes; a hung job is cut off instead of burning the allowance
     strategy:
       fail-fast: false
       matrix:
-        stage: [security, backup, eforms, c360, archive, completion, network, connectivity, functional, system, search]
+        stage: [security, backup, eforms, c360, archive, completion, network, connectivity, functional, monitor, system, search]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

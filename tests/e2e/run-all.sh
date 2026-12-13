@@ -121,6 +121,7 @@ fi
 npx tsx "$E2E/test-post.mts" > "$OUT/post.txt" 2>&1 || rc=1                      # voice text clean-up (numbers, ministries, names untouched)
 bash "$E2E/run-network.sh" "$OUT/network-run" > "$OUT/network-run.log" 2>&1 || rc=1 # LAN mode API + Chrome (own throwaway cluster)
 bash "$E2E/run-connectivity.sh" "$OUT/connectivity-run" > "$OUT/connectivity-run.log" 2>&1 || rc=1 # five employees at once + connection failure messages (own throwaway cluster)
+bash "$E2E/run-monitor.sh" "$OUT/monitor-run" > "$OUT/monitor-run.log" 2>&1 || rc=1   # T06 Monitor publisher: unit, PostgreSQL with the real consumer, HTTP, Chrome (own throwaway cluster)
 bash "$E2E/run-functional.sh" "$OUT/functional-run" > "$OUT/functional-run.log" 2>&1 || rc=1 # phase 3: numbering, validation, permissions, audit, dashboard, imports, five-user WebSocket (own throwaway cluster)
 cp -f "$OUT/network-run/network.txt" "$OUT/network.txt" 2>/dev/null; cp -f "$OUT/network-run/pw-network.txt" "$OUT/pw-network.txt" 2>/dev/null
 

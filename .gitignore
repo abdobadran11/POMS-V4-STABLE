@@ -96,3 +96,8 @@ ui-preview/
 
 # vendored, checksummed dependency (see vendor/README.md): the only archive allowed in Git
 !vendor/xlsx-0.20.3.tgz
+
+# T06 Monitor publisher: what it writes locally (ciphertext snapshot, public key set) and anything that could ever hold its signing key / anchor. The real key directory is outside the repository.
+monitor-out/
+**/monitor-signing-*.json
+**/monitor-anchor.json

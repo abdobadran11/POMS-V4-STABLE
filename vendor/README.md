@@ -22,3 +22,14 @@
 ### Rules
 - Never edit the archive. `node tools/dev/verify-vendor.mjs` (run by the static gate and by `windows/prepare-runtime.sh`) fails if the bytes, `package.json`, `package-lock.json` or the installed version disagree.
 - To update: download the new tarball, repeat the checks above, replace the file, `SHA256SUMS`, the `.gitignore` exception, the `package.json` path, then `npm install --ignore-scripts` and re-run the xlsx, import/export and security suites.
+
+## monitor/hpke-1.1.10.js (panva/hpke, HPKE RFC 9180) — POMS Monitor publisher
+| | |
+|---|---|
+| Why vendored | The Monitor envelope (contract `poms.monitor.envelope.v2`) seals one key per device with HPKE. The publisher must use the SAME reviewed library bytes as the consumer app (POMS Monitor), so the exact file is pinned instead of an npm range: nothing is hand-rolled, and a changed byte fails the static gate. |
+| Source | `panva/hpke` 1.1.10, single-file ESM bundle, byte-identical to `app/vendor/hpke.js` of the consumer (tested source `7c1e4c2`), no dependencies, no network, no install scripts |
+| SHA-256 | `f8a5759aa5bb3bda486a61ba56af904581f908d12b60b5018a936fdda9c46e6d` (`vendor/SHA256SUMS`, also asserted by `tests/e2e/test-monitor-math.mts`) |
+| License | MIT (`vendor/monitor/hpke-1.1.10.LICENSE.md`); listed in `THIRD_PARTY_NOTICES.md` |
+| Suite used | DHKEM(P-256, HKDF-SHA256) 0x0010 / HKDF-SHA256 0x0001 / AES-256-GCM 0x0002, mode Base — nothing else is reachable from `server/monitor/hpke.ts` |
+| Packaging | imported by relative path, so the esbuild server bundle (Windows) inlines it; no runtime lock change |
+| Not available | an independent security review of the library (contract D-08 stays a blocker for real data) |

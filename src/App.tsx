@@ -28,6 +28,7 @@ const ArchiveHub = lazy(() => import('./components/archive/smart/ArchiveHub').th
 const LetterBuilderView = lazy(() => import('./components/letters/LetterBuilderView').then((m) => ({ default: m.LetterBuilderView })));
 const ActivityReport = lazy(() => import('./components/reports/ActivityReport').then(m=>({default:m.ActivityReport})));
 const PresenceView = lazy(() => import('./components/presence/PresenceView').then(m=>({default:m.PresenceView})));
+const MonitorView = lazy(() => import('./components/monitor/MonitorView').then(m=>({default:m.MonitorView})));
 const MissionsView = lazy(() => import('./components/missions/MissionsView').then(m=>({default:m.MissionsView})));
 const EmployeesView = lazy(() => import('./components/employees/EmployeesView').then((m) => ({ default: m.EmployeesView })));
 const ReportsView = lazy(() => import('./components/reports/ReportsView').then((m) => ({ default: m.ReportsView })));
@@ -64,6 +65,7 @@ const VALID_SECTIONS: AppSection[] = [
   'letters',
   'employees',
   'missions',
+  'monitor',
   'presence',
   'activityReport',
   'reports',
@@ -406,6 +408,7 @@ function PomsAppContent() {
       )}
 
       {activeSection === 'missions' && <MissionsView />}
+      {activeSection === 'monitor' && <MonitorView />}
       {activeSection === 'presence' && <PresenceView />}
       {activeSection === 'activityReport' && <ActivityReport />}
       {activeSection === 'employees' && (

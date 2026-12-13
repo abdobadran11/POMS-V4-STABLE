@@ -1,7 +1,7 @@
-import { Activity, Archive, BarChart2, Building2, ClipboardList, FileText, LayoutDashboard, MessageCircle, MessageSquare, Printer, Send, ServerCog, Settings, ShieldAlert, ShieldCheck, Trash2, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { Activity, Archive, Smartphone, BarChart2, Building2, ClipboardList, FileText, LayoutDashboard, MessageCircle, MessageSquare, Printer, Send, ServerCog, Settings, ShieldAlert, ShieldCheck, Trash2, UserCog, Users, type LucideIcon } from 'lucide-react';
 import type { AppSection } from '../../types/poms';
 
-export interface NavItemDef { id: AppSection; label: string; icon: LucideIcon; permission?: string; /** visible when ANY of these is granted */ anyPermission?: string[]; superAdminOnly?: boolean }
+export interface NavItemDef { id: AppSection; label: string; icon: LucideIcon; permission?: string; /** visible when ANY of these is granted */ anyPermission?: string[]; superAdminOnly?: boolean; /** the office owner only (the server enforces it too) */ ownerOnly?: boolean }
 export interface NavGroupDef { title: string | null; items: NavItemDef[] }
 
 const EFORMS_ANY = ['eforms.manage', 'eforms.graduates.view', 'eforms.complaints.view', 'eforms.memberships.view', 'eforms.custom.view'];
@@ -57,6 +57,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
     title: 'الإدارة',
     items: [
       { id: 'employees', label: 'الموظفون والأداء', icon: UserCog, permission: 'employees.manage' },
+      { id: 'monitor', label: 'مراقب المكتب (المونيتور)', icon: Smartphone, ownerOnly: true },
       { id: 'reports', label: 'التقارير والتصدير', icon: BarChart2, permission: 'reports.view' },
       { id: 'trash', label: 'سلة المهملات', icon: Trash2, superAdminOnly: true },
     ],

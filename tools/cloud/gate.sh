@@ -3,13 +3,13 @@
 # gate, tests/e2e/run-all.sh, takes about an hour and belongs to GitHub Actions). Synthetic data only; every stage creates and removes its own PostgreSQL cluster.
 #   bash tools/cloud/gate.sh list                 stages and typical duration (on a 4-vCPU machine)
 #   bash tools/cloud/gate.sh static               type-check, RTL / UI-token checks, secret scan of what is about to be pushed   (~2 min)
-#   bash tools/cloud/gate.sh <stage> [<stage>…]   security | backup | eforms | c360 | archive | completion | network | connectivity | functional | system | search | bundle
+#   bash tools/cloud/gate.sh <stage> [<stage>…]   security | backup | eforms | c360 | archive | completion | network | connectivity | functional | monitor | system | search | bundle
 #   bash tools/cloud/gate.sh all                  EVERYTHING in one go (run-all.sh, ~1 h): for CI / a machine that stays on
 # Results: $POMS_GATE_OUT (default ~/poms-gate/<stage>); the last lines printed are the pass/fail summary, exit code 1 on any failure.
 set -uo pipefail
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; cd "$APP"; E2E="$APP/tests/e2e"; OUT_BASE="${POMS_GATE_OUT:-$HOME/poms-gate}"
-declare -A SCRIPT=( [security]=run-security.sh [backup]=run-backup.sh [eforms]=run-eforms.sh [c360]=run-c360.sh [archive]=run-archive.sh [completion]=run-completion.sh [network]=run-network.sh [connectivity]=run-connectivity.sh [functional]=run-functional.sh [system]=run-system.sh [search]=run-search.sh [bundle]=run-bundle.sh )
-declare -A TIME=( [static]="~2 min" [security]="~8 min" [backup]="~10 min" [eforms]="~12 min" [c360]="~15 min" [archive]="~10 min" [completion]="~6 min" [network]="~5 min" [connectivity]="~3 min" [functional]="~5 min" [system]="~6 min" [search]="~8 min (voice suites skipped without a speech engine)" [bundle]="~6 min (needs the npm registry)" [all]="~60-90 min" )
+declare -A SCRIPT=( [security]=run-security.sh [backup]=run-backup.sh [eforms]=run-eforms.sh [c360]=run-c360.sh [archive]=run-archive.sh [completion]=run-completion.sh [network]=run-network.sh [connectivity]=run-connectivity.sh [functional]=run-functional.sh [monitor]=run-monitor.sh [system]=run-system.sh [search]=run-search.sh [bundle]=run-bundle.sh )
+declare -A TIME=( [static]="~2 min" [security]="~8 min" [backup]="~10 min" [eforms]="~12 min" [c360]="~15 min" [archive]="~10 min" [completion]="~6 min" [network]="~5 min" [connectivity]="~3 min" [functional]="~5 min" [monitor]="~8 min (publisher unit + PostgreSQL + HTTP + Chrome)" [system]="~6 min" [search]="~8 min (voice suites skipped without a speech engine)" [bundle]="~6 min (needs the npm registry)" [all]="~60-90 min" )
 # the voice suites need whisper.cpp + models + recordings that live outside the repository: skip them (reported as SKIP) when they are not there
 [[ -z "${POMS_SKIP_VOICE:-}" && ! -d "${POMS_VOICE_SAMPLES:-$HOME/POMS-Dev/voice/samples}" ]] && export POMS_SKIP_VOICE=1
 export DOTENV_CONFIG_PATH=/dev/null   # a .env must never leak into a test server
@@ -24,6 +24,7 @@ stage_static() {
   node --import tsx tests/e2e/test-missions-math.mts | tail -1 | grep -q "passed" && echo "PASS missions state machine / Cairo time (unit)" || { echo "FAIL missions math"; return 1; }
   node --import tsx tests/e2e/test-presence-math.mts | tail -1 | grep -q "passed" && echo "PASS live presence status and visibility rules (unit)" || { echo "FAIL presence math"; return 1; }
   node --import tsx tests/e2e/test-report-math.mts | tail -1 | grep -q "passed" && echo "PASS report periods (half-open Cairo days, unit)" || { echo "FAIL report math"; return 1; }
+  node --import tsx tests/e2e/test-monitor-math.mts | tail -1 | grep -q "passed" && echo "PASS Monitor publisher: privacy k>=5 / Cairo days / key custody / vendored HPKE / no network code (unit)" || { echo "FAIL monitor unit tests"; return 1; }
   node --import tsx tests/e2e/test-csv.mts | tail -1 | grep -q "passed" && echo "PASS CSV export keeps text as text (formula guard, unit)" || { echo "FAIL csv unit"; return 1; }
   node tools/dev/verify-vendor.mjs >/dev/null && echo "PASS vendored packages are the reviewed bytes (xlsx)" || { echo "FAIL vendored package check (node tools/dev/verify-vendor.mjs shows why)"; return 1; }
   node tools/release/make-runtime-lock.mjs --check >/dev/null && echo "PASS Windows runtime lock matches package-lock.json (pinned versions)" || { echo "FAIL Windows runtime lock (node tools/release/make-runtime-lock.mjs --check shows why)"; return 1; }
@@ -40,7 +41,7 @@ stage_static() {
   node tools/dev/scan-secrets.mjs tree HEAD >/dev/null && echo "PASS secret scan of the tree" || { echo "FAIL secret scan of the tree"; return 1; }
   git diff --quiet 2>/dev/null || echo "NOTE uncommitted changes present"
 }
-[[ $# -eq 0 || "$1" == list ]] && { for s in static security backup eforms c360 archive completion network connectivity functional system search bundle all; do printf '  %-11s %s\n' "$s" "${TIME[$s]}"; done; exit 0; }
+[[ $# -eq 0 || "$1" == list ]] && { for s in static security backup eforms c360 archive completion network connectivity functional monitor system search bundle all; do printf '  %-11s %s\n' "$s" "${TIME[$s]}"; done; exit 0; }
 guard
 for s in "$@"; do
   case "$s" in
