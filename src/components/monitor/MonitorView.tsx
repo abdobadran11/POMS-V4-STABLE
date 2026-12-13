@@ -21,7 +21,7 @@ export function MonitorView(){
   const [info,setInfo]=useState<Info|null>(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
   const [label,setLabel]=useState(''),[requestText,setRequestText]=useState(''),[match,setMatch]=useState(false),[code,setCode]=useState(''),[bundle,setBundle]=useState<{sessionId:string;text:string;fp:string}|null>(null);
   const [revoke,setRevoke]=useState<Device|null>(null),[confirmLast,setConfirmLast]=useState(false),[reconcile,setReconcile]=useState(false),[typed,setTyped]=useState('');
-  const refresh=useCallback(async()=>{if(!owner)return;try{setInfo(await apiRequest<Info>('/api/monitor/status'));setError('');}catch(e){setError(e instanceof Error?e.message:'تعذر تحميل حالة المونيتور.');}},[owner]);
+  const refresh=useCallback(async()=>{if(!owner)return;try{setInfo(await apiRequest<Info>('/api/monitor/status'));}catch(e){setError(e instanceof Error?e.message:'تعذر تحميل حالة المونيتور.');}},[owner]);
   useEffect(()=>{void refresh();const t=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},5000);return()=>window.clearInterval(t);},[refresh]);
   const run=async(fn:()=>Promise<unknown>,ok?:string)=>{setBusy(true);setError('');setMessage('');try{await fn();if(ok)setMessage(ok);await refresh();}catch(e){setError(e instanceof Error?e.message:'تعذر تنفيذ الطلب.');await refresh();}finally{setBusy(false);}};
   const post=(path:string,body?:unknown)=>apiRequest(path,{method:'POST',body:JSON.stringify(body??{})});

@@ -20,7 +20,7 @@ const pw = () => crypto.randomBytes(8).toString('hex');
 const accept = async (api, token, id) => ({ acceptPlan: (await api('POST', `/api/backups/${id}/restore`, { dryRun: true }, token)).data.plan.planToken });
 
 // what the backup deliberately does NOT carry / only merges (kept in the test so a change of policy must be a conscious change here too)
-const NEVER = new Set(['sessions', 'sys_idempotency', 'backup_records', 'audit_logs', 'network_settings', 'sys_settings', 'sys_devices', 'sys_totp', 'sys_login_log', 'sys_update_log', 'search_settings']);
+const NEVER = new Set(['sessions', 'sys_idempotency', 'backup_records', 'audit_logs', 'network_settings', 'sys_settings', 'sys_devices', 'sys_totp', 'sys_login_log', 'sys_update_log', 'search_settings', 'monitor_publisher_state', 'monitor_devices', 'monitor_enroll_sessions', 'monitor_events']);   // monitor_*: T06 publisher counters / registry, declared poms:backup=never in 0023 (a restore must never roll a counter or a revoked device back)
 const MERGE = { employees: ['full_name', 'role', 'permissions', 'status', 'department', 'secretariat_id', 'job_title'], office_settings: ['office_name', 'deputy_name', 'governorate', 'address', 'phone', 'email', 'default_footer', 'custom_districts'] };
 const isDms = (t) => t.startsWith('dms_');
 
