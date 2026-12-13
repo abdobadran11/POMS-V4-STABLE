@@ -43,10 +43,10 @@ PIDS+=($!)
 for _ in $(seq 1 60); do curl -sf -o /dev/null "http://127.0.0.1:$PORT2/api/health" && break; sleep 1; done
 curl -sf -o /dev/null "http://127.0.0.1:$PORT2/api/health" || { echo "server 2 did not start"; tail -20 "$WORK/server2.log"; exit 1; }
 PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
-# third server on its own database for the T03 missions suites: its own administrator and its own sign-in rate limiter (the first server's 20-per-window limit is nearly used up by the functional suite)
+# third server on its own database for the T03 missions and T04 presence suites (the sign-in limit is raised for this throw-away server only; the first server keeps the real 20): its own administrator and its own sign-in rate limiter (the first server's 20-per-window limit is nearly used up by the functional suite)
 DB3=poms_missions; psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE DATABASE $DB3 OWNER poms_app" >/dev/null
 (cd "$APP" && SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$DB3 npx tsx scripts/migrate.ts >/dev/null 2>&1) || { echo "migration 3 failed"; exit 1; }
-(cd "$APP" && exec env PORT=$PORT3 HOST=127.0.0.1 NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$DB3 \
+(cd "$APP" && exec env PORT=$PORT3 HOST=127.0.0.1 NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$DB3 POMS_LOGIN_RATE_MAX=500 \
   OFFICE_STORAGE_DIR="$WORK/office-$DB3" POMS_DISABLE_AUTOMATED_BACKUP=true APP_URL=http://localhost:$PORT3 POMS_TLS_DIR="$WORK/tls3" \
   npx tsx server.ts >"$WORK/server3.log" 2>&1) &
 PIDS+=($!)
@@ -62,10 +62,12 @@ node "$E2E/test-functional.mjs" "http://127.0.0.1:$PORT" "$PGURL" "$WORK/state.j
 node "$E2E/test-missions.mjs" "http://127.0.0.1:$PORT3" "$PGURL3" "$WORK/state-missions.json" > "$OUT/missions.txt" 2>&1 || rc=1
 node "$E2E/pw-functional.mjs" "http://127.0.0.1:$PORT" "$OUT/screenshots" "$WORK/state.json" > "$OUT/pw-functional.txt" 2>&1 || rc=1
 node "$E2E/pw-missions.mjs" "http://127.0.0.1:$PORT3" "$OUT/screenshots" "$WORK/state-missions.json" > "$OUT/pw-missions.txt" 2>&1 || rc=1
+node "$E2E/test-presence.mjs" "http://127.0.0.1:$PORT3" "$PGURL3" "$WORK/state-missions.json" > "$OUT/presence.txt" 2>&1 || rc=1
+node "$E2E/pw-presence.mjs" "http://127.0.0.1:$PORT3" "$OUT/screenshots" "$WORK/state-missions.json" > "$OUT/pw-presence.txt" 2>&1 || rc=1
 node "$E2E/pw-bootguard.mjs" "http://127.0.0.1:$PORT" "$OUT/screenshots" > "$OUT/pw-bootguard.txt" 2>&1 || rc=1
 node "$E2E/test-ws-five.mjs" "http://127.0.0.1:$PORT2" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB2" > "$OUT/ws-five.txt" 2>&1 || rc=1
 bash "$E2E/run-activity-restart.sh" > "$OUT/activity-restart.txt" 2>&1 || rc=1
-for f in functional missions pw-functional pw-missions pw-bootguard ws-five activity-restart; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+for f in functional missions pw-functional pw-missions presence pw-presence pw-bootguard ws-five activity-restart; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 cp "$WORK/server.log" "$OUT/server.log" 2>/dev/null
 echo "results: $OUT"
 exit $rc
