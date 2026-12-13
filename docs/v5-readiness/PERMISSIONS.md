@@ -69,7 +69,7 @@ A user can only manage accounts of a LOWER level than their own (`assertCanManag
 - `archive.scan` (create): استخدام مركز الاسكنر — routes: GET /api/dms/scanner/devices, POST /api/dms/scanner/sessions, DELETE /api/dms/scanner/sessions/:sid, POST /api/dms/scanner/sessions/:sid/pages, DELETE /api/dms/scanner/sessions/:sid/pages/:i, GET /api/dms/scanner/sessions/:sid/pages/:i … (+4)
 - `archive.folders` (manage): إدارة مجلدات الأرشيف وصلاحياتها — routes: GET /api/dms/acl, POST /api/dms/folders, PATCH /api/dms/folders/:id
 - `archive.confidential` (view): الاطلاع على المستندات السرية — enforced inside handlers / not a route gate
-- `archive.admin` (manage): إدارة الأرشيف: الفهرسة والتخزين والإعدادات — routes: PUT /api/dms/acl, POST /api/dms/documents/:id/unlock, POST /api/dms/import-path, POST /api/dms/integrity, POST /api/dms/reindex, PUT /api/dms/settings … (+2)
+- `archive.admin` (manage): إدارة الأرشيف: الفهرسة والتخزين والإعدادات — routes: PUT /api/dms/acl, POST /api/dms/documents/:id/unlock, POST /api/dms/import-path, POST /api/dms/integrity, POST /api/dms/reindex, PUT /api/dms/settings … (+4)
 
 ### الخطابات والطباعة
 - `letters.design` (create): مصمم الخطابات الرسمية — routes: GET /api/letter-drafts, PUT /api/letter-drafts/:id, POST /api/letter-issues, POST /api/printed-documents, DELETE /api/printed-documents/:id

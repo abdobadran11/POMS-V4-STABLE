@@ -11,8 +11,8 @@ import { nameKey } from './importer.ts';
 type R = Request & { employee: Emp };
 const str = (v: unknown, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const OUT = ['صادر رقم', 'صادر برقم', 'نرجو التكرم', 'تحيه طيبه وبعد', 'مرفق طيه', 'ارجو التكرم'].map(normalizeArabic); const IN = ['وارد رقم', 'وارد برقم', 'ورد الينا', 'بالاشاره الي كتابكم', 'بالاشاره الى كتابكم', 'ردا علي خطابكم'].map(normalizeArabic);
-const CORRESPONDENCE_FIELDS = `d.id, d.archive_no, d.title, d.name, d.ext, c.direction, c.corr_number, c.corr_date,
-  coalesce(i.ministry_name,o.name) AS org_name, i.id AS issue_id, i.issued_at, i.issued_by_name,
+const CORRESPONDENCE_FIELDS = `d.id, d.archive_no, d.title, d.name, d.ext, c.direction, c.kind, c.corr_number, c.corr_date,
+  coalesce(i.ministry_name,o.name,nullif(r.ministry_name,'')) AS org_name, r.id AS request_ref, r.status AS request_status, i.id AS issue_id, i.issued_at, i.issued_by_name,
   i.sent_at, i.sent_method, i.sent_by_name, i.sent_note, i.cancelled_at, i.cancelled_by_name, i.cancellation_reason,
   i.delivered_at, i.delivered_by_name, i.delivery_name, i.follow_up_due_on::text AS follow_up_due_on,
   i.follow_up_changed_at, i.follow_up_changed_by_name, r.request_number, ci.full_name AS citizen_name`;
@@ -42,7 +42,8 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
   const view = [requireAuth, requirePerm('archive.view')]; const edit = [requireAuth, requirePerm('archive.view'), requirePerm('archive.edit'), requirePerm('requests.update')];
   const visible = async (req: R, id: string) => { const s = await scopeFor(E(req)); const p: unknown[] = [id]; return (await q<any>(`SELECT d.id, d.archive_no, d.title, d.name, d.sha256, d.doc_type, d.doc_date, d.issue_no, d.ministry_id FROM dms_documents d WHERE d.id::text = $1 AND ${docScopeSql(s, p, 'd')}`, p))[0]; };
   app.get('/api/corr/list', ...view, ah(async (req, res) => { const dir = ['outgoing', 'incoming', 'general'].includes(String(req.query.direction)) ? String(req.query.direction) : ''; const s = await scopeFor(E(req)); const p: unknown[] = []; const scope = docScopeSql(s, p, 'd'); const w = [scope, 'c.approved'];
-    if (dir) { p.push(dir); w.push(`c.direction = $${p.length}`); } const t = str(req.query.q, 80); if (t) { p.push(`%${t.replace(/[%_\\]/g, '\\$&')}%`); w.push(`(d.title ILIKE $${p.length} OR d.name ILIKE $${p.length} OR c.corr_number ILIKE $${p.length} OR EXISTS (SELECT 1 FROM corr_issue_copies cp WHERE cp.issue_id = i.id AND cp.code ILIKE $${p.length}))`); }
+    if (dir) { p.push(dir); w.push(`c.direction = $${p.length}`); } const t = str(req.query.q, 80); if (t) { p.push(`%${t.replace(/[%_\\]/g, '\\$&')}%`); w.push(`(d.title ILIKE $${p.length} OR d.name ILIKE $${p.length} OR c.corr_number ILIKE $${p.length} OR r.wared_number ILIKE $${p.length} OR r.sader_number ILIKE $${p.length} OR EXISTS (SELECT 1 FROM corr_issue_copies cp WHERE cp.issue_id = i.id AND cp.code ILIKE $${p.length}))`); }
+    const kind = str(req.query.kind, 10); if (kind === 'letter' || kind === 'request') { p.push(kind); w.push(`c.kind = $${p.length}`); }
     const requestId = str(req.query.requestId, 80);
     if (requestId) {
       if (!hasPermission(E(req), 'requests.view')) return res.status(403).json({ error: 'لا تملك صلاحية عرض الطلبات' });
@@ -109,6 +110,7 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
   app.post('/api/corr/approve', ...edit, ah(async (req, res) => { const b = req.body ?? {}; const d = await visible(req, str(b.documentId, 60)); if (!d) return res.status(404).json({ error: 'المستند غير متاح' }); const direction = String(b.direction); if (!['outgoing', 'incoming', 'general'].includes(direction)) return res.status(400).json({ error: 'التصنيف مطلوب' });
     const org = str(b.orgId, 60) || null; let reqId = str(b.requestId, 60) || null; let cit = str(b.citizenId, 60) || null; if ((org && !(await q('SELECT 1 FROM dir_orgs WHERE id = $1', [org])).length) || (reqId && !(await q('SELECT 1 FROM requests WHERE id = $1', [reqId])).length) || (cit && !(await q('SELECT 1 FROM citizens WHERE id = $1', [cit])).length)) return res.status(400).json({ error: 'ارتباط غير صحيح' });
     if ((await q('SELECT 1 FROM corr_issues WHERE document_id=$1', [d.id])).length) return res.status(409).json({ error: 'تصنيف الخطاب الصادر الرسمي ثابت' });
+    if ((await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND kind='request'", [d.id])).length) return res.status(409).json({ error: 'تصنيف نسخة تسجيل الطلب ثابت' });
     const tracking = str(b.replyTracking, 80).toUpperCase();
     const targets = Array.isArray(b.replyToOutgoing) ? b.replyToOutgoing.slice(0, 20).map(String) : [];
     if (tracking) {
@@ -125,7 +127,7 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
     if (tracking && !received) return res.status(400).json({ error: 'أدخل تاريخ وصول الرد' });
     for (const id of targets) {
       if (direction !== 'incoming' || id === d.id || !(await visible(req, id)) ||
-          !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='outgoing'", [id])).length) {
+          !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='outgoing' AND kind='letter'", [id])).length) {
         return res.status(404).json({ error: 'الخطاب الصادر غير متاح' });
       }
     }
@@ -135,7 +137,7 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
       for (const o of targets) await q(`INSERT INTO corr_replies (outgoing_doc_id, incoming_doc_id, received_at, registered_at, registered_by_uid, registered_by_name)
         VALUES ($1,$2,$3,now(),$4,$5) ON CONFLICT DO NOTHING`, [o, d.id, received, E(req).uid, E(req).fullName], c); });
     await audit(req, 'اعتماد تصنيف مراسلة', d.id, direction); res.json({ ok: true }); }));
-  app.post('/api/corr/replies', ...edit, ah(async (req, res) => { const o = str(req.body?.outgoingDocId, 60); const ins: string[] = Array.isArray(req.body?.incomingDocIds) ? req.body.incomingDocIds.slice(0, 50).map(String) : []; if (!(await visible(req, o)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='outgoing'", [o])).length) return res.status(404).json({ error: 'الخطاب الصادر غير متاح' });
-    for (const i of ins) { if (i === o || !(await visible(req, i)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='incoming'", [i])).length) continue; await q('INSERT INTO corr_replies (outgoing_doc_id, incoming_doc_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [o, i]); } res.json({ ok: true }); }));
+  app.post('/api/corr/replies', ...edit, ah(async (req, res) => { const o = str(req.body?.outgoingDocId, 60); const ins: string[] = Array.isArray(req.body?.incomingDocIds) ? req.body.incomingDocIds.slice(0, 50).map(String) : []; if (!(await visible(req, o)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='outgoing' AND kind='letter'", [o])).length) return res.status(404).json({ error: 'الخطاب الصادر غير متاح' });
+    for (const i of ins) { if (i === o || !(await visible(req, i)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='incoming' AND kind='letter'", [i])).length) continue; await q('INSERT INTO corr_replies (outgoing_doc_id, incoming_doc_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [o, i]); } res.json({ ok: true }); }));
   app.get('/api/corr/:id/replies', ...view, ah(async (req, res) => { if (!(await visible(req, String(req.params.id)))) return res.sendStatus(404); const s = await scopeFor(E(req)); const p: unknown[] = [String(req.params.id)]; const scope = docScopeSql(s, p, 'd'); res.json({ replies: await q(`SELECT d.id, d.archive_no, d.title, d.name, x.received_at, x.registered_at, x.registered_by_name FROM corr_replies x JOIN dms_documents d ON d.id::text = x.incoming_doc_id JOIN corr_docs c ON c.document_id=x.incoming_doc_id AND c.approved AND c.direction='incoming' WHERE x.outgoing_doc_id = $1 AND ${scope}`, p) }); }));
 }

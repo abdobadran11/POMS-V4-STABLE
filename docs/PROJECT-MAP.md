@@ -4,7 +4,7 @@
 - `server.ts` entry · `server/app.ts` main API · `server/chat.ts` messenger · `server/dashboard.ts` · `server/backupService.ts` · `server/rbac.ts` permissions · `server/storage.ts` office files
 - `server/dms/`: auto.ts backup.ts classify.ts extract.ts jobs.ts pdfocr.ts routes.ts scanner.ts searchEngine.ts sql.ts store.ts zipStream.ts (Smart Archive)
 - `src/App.tsx` router · `src/components/*` screens · `src/components/archive/smart/`: AdminPanel.tsx ArchiveHub.tsx ClassifyReview.tsx DmsDashboard.tsx ImportDialog.tsx LinkedArchiveDocs.tsx PreviewPane.tsx ScannerCenter.tsx SmartArchive.tsx dialogs.tsx
-- `src/db/schema.ts` (drizzle) · `drizzle/*.sql` migrations: 0000_orange_owl.sql, 0001_sync_current_schema.sql, 0002_add_whatsapp_groups.sql, 0003_add_account_recovery_keys.sql, 0004_whatsapp_settings.sql, 0005_messenger.sql, 0006_smart_archive.sql, 0007_global_search.sql, 0008_network_lan.sql, 0009_citizen360_directory.sql, 0010_system_trial.sql, 0011_eforms.sql, 0012_update_repo_default.sql, 0013_correspondence_issue.sql, 0014_letter_copy_pdf.sql, 0015_letter_delivery.sql, 0016_letter_drafts.sql, 0017_letter_follow_up.sql, 0018_letterheads.sql, 0019_app_activity.sql, 0020_missions.sql, 0021_presence.sql · Smart Archive tables are raw SQL (no drizzle schema)
+- `src/db/schema.ts` (drizzle) · `drizzle/*.sql` migrations: 0000_orange_owl.sql, 0001_sync_current_schema.sql, 0002_add_whatsapp_groups.sql, 0003_add_account_recovery_keys.sql, 0004_whatsapp_settings.sql, 0005_messenger.sql, 0006_smart_archive.sql, 0007_global_search.sql, 0008_network_lan.sql, 0009_citizen360_directory.sql, 0010_system_trial.sql, 0011_eforms.sql, 0012_update_repo_default.sql, 0013_correspondence_issue.sql, 0014_letter_copy_pdf.sql, 0015_letter_delivery.sql, 0016_letter_drafts.sql, 0017_letter_follow_up.sql, 0018_letterheads.sql, 0019_app_activity.sql, 0020_missions.sql, 0021_presence.sql, 0022_request_lifecycle.sql · Smart Archive tables are raw SQL (no drizzle schema)
 - `tools/dev/` dev scripts · `tools/auto/` autonomous task runner · `tools/scan-bridge/` scanner bridge · `tools/claude-plugin/poms/` Claude toolkit · `windows/` installer build · `tests/e2e/` suites
 
 ## API (grouped)
@@ -15,7 +15,7 @@
 - `/api/data`: GET 
 - `/api/notifications`: GET , POST /send, POST /:id/read, POST /read-all
 - `/api/citizens`: GET , POST , POST /import, PUT /:id, GET /:id/documents, DELETE /:id
-- `/api/requests`: GET , POST , PUT /:id/ministries/:linkId, PUT /:id, POST /:id/attachments, GET /:id/attachments/:attachmentId/file, DELETE /:id
+- `/api/requests`: GET , POST , GET /archive/status, POST /archive/reconcile, PUT /:id/ministries/:linkId, PUT /:id, POST /:id/attachments, GET /:id/attachments/:attachmentId/file, DELETE /:id
 - `/api/ministries`: POST , POST /import, POST /seed-official, PUT /:id, DELETE /:id
 - `/api/whatsapp-groups`: POST , PUT /:id, DELETE /:id
 - `/api/whatsapp-templates`: POST , PUT /:id, DELETE /:id

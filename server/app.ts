@@ -24,6 +24,7 @@ import { registerSpreadsheetRoutes } from './spreadsheets.ts';
 import { registerHealthRoutes } from './directory/health.ts';
 import { registerLetterIssues } from './directory/letter-issues.ts';
 import { registerCorrRoutes } from './directory/corr.ts';
+import { archiveRequest, kickRequestArchive, reconcileRequestArchives, requestArchiveStatus, suspendRequestArchive } from './requestArchive.ts';
 import { getLanController, tlsDirPath, httpsPortNum, networkInterfacesSafe } from './network/lan.ts';
 import { q as dmsQuery, scopeFor as correspondenceScope, docScopeSql as correspondenceScopeSql } from './dms/store.ts';
 import { archiveGenerated, letterToDocx } from './dms/auto.ts';
@@ -1495,6 +1496,7 @@ export function createPomsApp() {
         ? { action: 'طلب من البوابة العامة على ملف مسجل (هوية غير موثقة)', details: `المرجع ${reference} · رقم الطلب ${out.requestNumber} — لم تُعدَّل بيانات المواطن` }
         : { action: 'تجاوز حد طلبات البوابة لملف مسجل', details: `المرجع ${reference} — أُهمل الطلب (أكثر من 3 في 24 ساعة)` };
     await appendAuditPg({ actorUid: 'public', actorName: 'بوابة المواطن', action: audit.action, module: 'citizens', targetType: 'citizen', targetId: out.citizenId, details: audit.details, ipAddress: p.ip, userAgent: p.ua });
+    kickRequestArchive();
     void syncLocalOfficeMirrorFromPg();
   }
 
@@ -2490,10 +2492,23 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
+      // the request's own PDF goes to the Smart Archive right away (a failure is recorded and retried by the background worker; the registration itself is already saved)
+      const archive = await archiveRequest(created.mapped.id, emp);
       void syncLocalOfficeMirrorFromPg();
-      res.json({ request: sanitizeRequestForClient(created.mapped) });
+      res.json({ request: sanitizeRequestForClient(created.mapped), archive: { status: archive.status, documentId: archive.documentId, archiveNo: archive.archiveNo } });
     })
   );
+
+  // Archive copies of requests: state counts and an explicit run of the (idempotent) back-fill / retry; both need the archive administrator.
+  app.get('/api/requests/archive/status', requireAuth, requirePerm('archive.admin'), asyncHandler(async (_req, res) => {
+    res.json(await requestArchiveStatus());
+  }));
+  app.post('/api/requests/archive/reconcile', requireAuth, requirePerm('archive.admin'), asyncHandler(async (req, res) => {
+    const emp = req.employee!;
+    const report = await reconcileRequestArchives({ limit: 5000, ignoreBackoff: true });
+    await appendAuditPg({ actorUid: emp.uid, actorUsername: emp.username, actorName: emp.fullName, action: 'معالجة أرشفة الطلبات', module: 'requests', targetType: 'request', targetId: 'archive', details: `فُحص ${report.scanned} · أُنشئ ${report.created} · تعذر ${report.failed} · المتبقي ${report.remaining}`, ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
+    res.json({ report, status: await requestArchiveStatus() });
+  }));
 
 
   app.put(
@@ -3182,6 +3197,7 @@ export function createPomsApp() {
         await tx.delete(requestHistory).where(eq(requestHistory.requestId, target.id));
         await tx.delete(requests).where(eq(requests.id, target.id));
       });
+      await suspendRequestArchive(target.id).catch((err) => console.warn('[Request archive] could not hide the archive copy:', err?.message ?? err));
 
       await notifyAdminsPg(emp, {
         kind: 'delete',
@@ -5221,6 +5237,7 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
+      if (item.entityType === 'request') kickRequestArchive();
       void syncLocalOfficeMirrorFromPg();
       res.json({ ok: true, restoredType: item.entityType, title: item.title });
     })

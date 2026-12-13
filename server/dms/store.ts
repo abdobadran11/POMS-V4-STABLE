@@ -155,10 +155,16 @@ export async function createDocument(d: NewDoc, client?: PoolClient): Promise<{ 
 // ------------------------------------------------------------------------------------------------ access scope (server-side ACL)
 export interface Scope { admin: boolean; maxConf: number; deniedPaths: string[]; deniedDocs: string[]; readOnlyPaths: string[] }
 const matches = (e: Emp) => (a: { subject_type: string; subject: string }) => (a.subject_type === 'role' ? a.subject === e.role : a.subject === e.uid);
+/** System folders of the automatic archive: the request copies live under SYSTEM_ARCHIVE_FOLDER / REQUEST_ARCHIVE_FOLDER and follow the permission to see requests. */
+export const SYSTEM_ARCHIVE_FOLDER = 'المستندات الآلية';
+export const REQUEST_ARCHIVE_FOLDER = 'سجل الطلبات';
 export async function scopeFor(emp: Emp): Promise<Scope> {
   const admin = hasPermission(emp, 'archive.admin');
   const maxConf = hasPermission(emp, 'archive.confidential') ? 3 : 1;
   if (admin) return { admin, maxConf: 3, deniedPaths: [], deniedDocs: [], readOnlyPaths: [] };
+  // without requests.view the copies of requests are as hidden (404) as any other folder the account may not open
+  const hiddenRequests = hasPermission(emp, 'requests.view') ? [] : (await q<{ path: string }>(
+    `SELECT f.path FROM dms_folders f JOIN dms_folders p ON p.id = f.parent_id WHERE p.parent_id IS NULL AND p.name = $1 AND f.name = $2`, [SYSTEM_ARCHIVE_FOLDER, REQUEST_ARCHIVE_FOLDER])).map((r) => r.path);
   const rows = await q<{ folder_id: string | null; document_id: string | null; subject_type: string; subject: string; level: string; path: string | null }>(
     `SELECT a.folder_id, a.document_id, a.subject_type, a.subject, a.level, f.path FROM dms_acl a LEFT JOIN dms_folders f ON f.id = a.folder_id`);
   const mine = matches(emp);
@@ -167,7 +173,7 @@ export async function scopeFor(emp: Emp): Promise<Scope> {
     const m = r.folder_id ? byFolder : byDoc; const k = (r.folder_id ?? r.document_id)!;
     m.set(k, [...(m.get(k) ?? []), r]);
   }
-  const deniedPaths: string[] = []; const readOnlyPaths: string[] = []; const deniedDocs: string[] = [];
+  const deniedPaths: string[] = [...hiddenRequests]; const readOnlyPaths: string[] = []; const deniedDocs: string[] = [];
   for (const [, list] of byFolder) {
     const p = list[0].path; if (!p) continue;
     const my = list.filter(mine);
