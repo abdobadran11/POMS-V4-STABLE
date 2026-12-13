@@ -624,7 +624,7 @@ export const appActivityDays = pgTable('app_activity_days', {
 // T03: separate administrative field-work records, not application usage.
 export const officeMissions = pgTable('office_missions', {
   id: text('id').primaryKey(),
-  employeeUid: text('employee_uid').notNull().references(() => employees.uid, { onDelete: 'restrict' }),
+  employeeUid: text('employee_uid').notNull().references(() => employees.uid, { onDelete: 'cascade' }),
   createdByUid: text('created_by_uid').notNull(),
   destination: text('destination').notNull(),
   purpose: text('purpose').notNull(),

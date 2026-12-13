@@ -135,5 +135,12 @@ check('mission time is not part of the activity summary (no mission field there)
 check('the mission table is included in backups as a replace-policy table', (await sql(`SELECT obj_description('office_missions'::regclass) AS c`))[0].c === 'poms:backup=replace');
 check('a suspended employee cannot be assigned new missions (404)', await (async () => { await api('POST', `/api/employees/${worker2.id}/suspend`, {}, boss); const r = await api('POST', '/api/missions', body({ employeeUid: worker2.uid }), M); await api('POST', `/api/employees/${worker2.id}/suspend`, { suspend: false }, boss); return r.status === 404; })());
 
+console.log('--- deleting an account');
+const temp = await mk('msn_temp', ['missions.use', 'chat.use']);
+const tm = (await api('POST', '/api/missions', body({ plannedStart: cairo(NOW + 10 * HOUR), plannedEnd: cairo(NOW + 11 * HOUR) }), temp.token)).data.mission;
+const del = await api('DELETE', `/api/employees/${temp.id}`, undefined, boss);
+check('a super administrator can delete an account that has missions (no foreign-key error); its mission records go with it', ok(del) && (await sql('SELECT 1 FROM office_missions WHERE employee_uid=$1', [temp.uid])).length === 0, del);
+check('the audit trail of that mission is kept after the account is deleted', (await sql(`SELECT 1 FROM audit_logs WHERE module='missions' AND target_id=$1`, [tm.id])).length >= 1);
+
 await pg.end();
 const n = results.filter(Boolean).length; console.log(`\n${n}/${results.length} passed`); process.exit(n === results.length ? 0 : 1);

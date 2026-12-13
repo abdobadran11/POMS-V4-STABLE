@@ -1,6 +1,6 @@
 CREATE TABLE office_missions (
   id text PRIMARY KEY,
-  employee_uid text NOT NULL REFERENCES employees(uid) ON DELETE RESTRICT,
+  employee_uid text NOT NULL REFERENCES employees(uid) ON DELETE CASCADE,
   created_by_uid text NOT NULL,
   destination text NOT NULL,
   purpose text NOT NULL,
