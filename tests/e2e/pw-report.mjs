@@ -57,7 +57,7 @@ try {
   console.log('--- CSV');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
-  check('the CSV (UTF-8 with BOM) holds the same seconds as the screen', csv.charCodeAt(0) === 0xfeff && csv.includes(`موظف pw_rp_e1,موظف,2,9000,600,4500`) && csv.includes(`موظف pw_rp_e2,موظف,1,7200,1200,7200`) && csv.includes('لا قياس'), csv.slice(0, 400));
+  check('the CSV (UTF-8 with BOM) holds the same seconds as the screen', csv.charCodeAt(0) === 0xfeff && csv.includes(`موظف pw_rp_e1,موظف,نشط,2,9000,600,4500`) && csv.includes(`موظف pw_rp_e2,موظف,نشط,1,7200,1200,7200`) && csv.includes('لا قياس'), csv.slice(0, 400));
   const parse = (t) => { const rows = []; let row = [], cur = '', q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') q = true; else if (c === ',') { row.push(cur); cur = ''; } else if (c === '\r' && t[i + 1] === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; i++; } else cur += c; } row.push(cur); rows.push(row); return rows; };
   const rows = parse(csv.slice(1)); const evil = rows.find((r) => r[0].includes('HYPERLINK'));
   check('hostile names in the produced CSV: the formula stays text (leading apostrophe), the comma and the quotes survive, every row has the same number of columns', hostile.status < 300 && evil && evil[0] === `'=HYPERLINK("http://x","y")، عبد الله "المحمد"` && evil[1] === `'@SUM(1+1)` && rows.every((r) => r.length === rows[0].length) && !rows.some((r) => r.some((c) => /^[=+\-@]/.test(c))), [hostile, evil, rows.length]);

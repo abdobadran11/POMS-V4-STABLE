@@ -23,8 +23,10 @@ const b1 = await feb(owner.token), l1 = await feb(leadA.token);
 seen(`before: owner sees X=${row(b1, x)?.activeSeconds}s, Y=${row(b1, y)?.activeSeconds}s, total=${b1.data.totals.activeSeconds}s over ${b1.data.totals.employees} employees; leader A sees ${l1.data.employees.length} rows`);
 await api('POST', `/api/employees/${x.id}/suspend`, {}, boss);
 const b2 = await feb(owner.token), l2 = await feb(leadA.token);
-seen(`after suspending X: owner sees X=${row(b2, x)?.activeSeconds ?? 'ABSENT'}, total=${b2.data.totals.activeSeconds}s over ${b2.data.totals.employees} employees; leader A sees ${l2.data.employees.length} rows; X's rows still in the table: ${(await sql(`SELECT count(*)::int n FROM app_activity_days WHERE employee_uid=$1`, [x.uid]))[0].n}`);
-check('suspending drops the employee AND their seconds from the past month\'s report for everyone else (the totals shrink by exactly X\'s 33000 s); the stored rows are untouched', row(b1, x).activeSeconds === 30000 && row(b2, x) === undefined && b1.data.totals.activeSeconds - b2.data.totals.activeSeconds === 30000 && l2.data.employees.length === l1.data.employees.length - 1);
+seen(`after suspending X: owner still sees X=${row(b2, x)?.activeSeconds ?? 'ABSENT'} (disabled=${row(b2, x)?.disabled}), total=${b2.data.totals.activeSeconds}s over ${b2.data.totals.employees} employees; leader A sees ${l2.data.employees.length} rows; X's rows still in the table: ${(await sql(`SELECT count(*)::int n FROM app_activity_days WHERE employee_uid=$1`, [x.uid]))[0].n}`);
+check('a disabled employee stays in the months they were measured, labelled disabled, with the same seconds: the totals of a month already handed over do not change; the stored rows are untouched', row(b2, x)?.activeSeconds === 30000 && row(b2, x).disabled === true && row(b1, x).disabled === false && b2.data.totals.activeSeconds === b1.data.totals.activeSeconds && b2.data.totals.employees === b1.data.totals.employees && l2.data.employees.length === l1.data.employees.length, [b1.data.totals, b2.data.totals]);
+const nov = await api('GET', '/api/reports/activity?period=monthly&date=2025-11-15', undefined, owner.token);
+check('in a month where the disabled employee was NOT measured they do not appear (no clutter from old accounts)', nov.data.employees.every((e) => e.uid !== x.uid));
 await api('POST', `/api/employees/${x.id}/suspend`, { suspend: false }, boss);
 check('re-activating brings the same figures back (nothing was lost)', row(await feb(owner.token), x)?.activeSeconds === 30000);
 
