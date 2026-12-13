@@ -88,3 +88,14 @@ rc.3 الأساسي وmain لم يظهر لهما تشغيل في هذا الم�
 | local/remote tree، الفرق عن SHA المختبر | مطابق، تقرير توثيقي فقط بعد الكود |
 | Full Gate في T02 وWindows | غير منفذين؛ بوابة التحقق النهائي قائمة |
 [تقرير T02](https://github.com/abdobadran11/POMS-V4-STABLE/blob/codex/v4.3-core/docs/T02-ACTIVITY-AR.md)، [Actions](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49088371317). لا جمع للعدادات المكررة. لا اختبار صوت كما في الإعداد السابق.
+
+## تحديث 9 — Monitor خاص، مرحلة الحفظ
+| الدليل | النتيجة |
+|---|---|
+| GitHub repo/branches/commit/tree | private؛ main محفوظ؛ فرع Claude وشجرة المصدر متحققان |
+| checkout المحلي + manifest | نظيف ومطابق؛ 121/121 بصمات |
+| أرشيف الحفظ الجديد | تحقق SHA256 ناجح |
+| اختبارات إعادة المركز | 36 ناجحة و1 skip في Node، Python golden مباشر ناجح؛ مجموعة build الكاملة سبق أن تعذرت في بيئة المركز |
+| تقرير Claude 45/45 Node، Chrome 33/33 + 33/33 + 17/17 | سجلات مرفقة؛ لم تُعاد Chrome من المركز |
+| V2 | وثائق ومواصفات فقط، لا تنفيذ/متجهات مولدة، لا قبول تشفيري |
+Android/iOS/Safari/HTTPS/Push الفعلي والمراجعة المستقلة غير مكتملة.
