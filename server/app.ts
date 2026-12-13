@@ -1,3 +1,4 @@
+import { activitySummary, recordActivity } from './activity.ts';
 import { isIP } from 'node:net';
 import express from 'express';
 import type http from 'node:http';
@@ -1024,22 +1025,24 @@ export function createPomsApp() {
     '/api/auth/heartbeat',
     requireAuth,
     asyncHandler(async (req, res) => {
-      const [updated] = await db
-        .update(employees)
-        .set({
-          activeSeconds: sql`${employees.activeSeconds} + 60`,
-          lastActivityAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(employees.uid, req.employee!.uid))
-        .returning({ activeSeconds: employees.activeSeconds });
-      if (!updated) {
-        res.status(404).json({ error: 'غير موجود' });
+      const body = req.body ?? {};
+      // Old clients may still send an empty heartbeat; never credit it as active time.
+      if (Object.keys(body).length === 0) {
+        res.json({ activeSeconds: req.employee!.activeSeconds, activity: await activitySummary(req.employee!.uid) });
         return;
       }
-      res.json({ activeSeconds: updated.activeSeconds });
+      const pulse = z.object({ tab: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/), seq: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+        visible: z.boolean(), interacted: z.boolean(), continuous: z.boolean() }).strict().safeParse(body);
+      if (!pulse.success) { res.status(400).json({ error: 'بيانات نشاط غير صالحة.' }); return; }
+      const { tab, ...sample } = pulse.data;
+      const activity = await recordActivity(req.employee!.uid, req.sessionId!, tab, sample);
+      res.json({ activeSeconds: req.employee!.activeSeconds, activity });
     })
   );
+
+  app.get('/api/auth/activity', requireAuth, asyncHandler(async (req, res) => {
+    res.json(await activitySummary(req.employee!.uid));
+  }));
 
   app.post(
     '/api/auth/logout',

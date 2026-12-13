@@ -29,6 +29,37 @@ const ROLES = {
 const tok = {}; const emp = {};
 for (const [u, perms] of Object.entries(ROLES)) { P[u] = pw(); const r = await api('POST', '/api/employees', { username: u, password: P[u], fullName: `موظف ${u}`, jobTitle: 'موظف', department: 'عام', role: 'employee', permissions: perms, status: 'active' }, B); emp[u] = r.data?.employee ?? r.data; tok[u] = (await api('POST', '/api/auth/login', { username: u, password: P[u] })).data.token; }
 const T = (u) => ({ token: tok[u] });
+// T02: two sessions and two tabs have overlapping sampled intervals; legacy heartbeat never increments old total.
+const actPath='/api/auth/activity', hb='/api/auth/heartbeat';
+const pulse=(tab,seq,interacted=false,continuous=true,visible=true)=>({tab,seq,interacted,continuous,visible});
+const A='synthetic_tab_aaaaaaaa', C='synthetic_tab_cccccccc';
+const other={token:(await api('POST','/api/auth/login',{username:'clerk',password:P.clerk})).data.token};
+const beforeAct=(await api('GET',actPath,undefined,T('clerk'))).data;
+check('T02 activity requires authentication',(await api('GET',actPath)).status===401);
+check('T02 refuses supplied identity/duration',(await api('POST',hb,{...pulse(A,1),employeeUid:emp.viewer.uid,seconds:3600},T('clerk'))).status===400);
+check('T02 legacy empty pulse cannot increment legacy counter',(await api('POST',hb,{},T('clerk'))).data.activeSeconds===0);
+await Promise.all([api('POST',hb,pulse(A,1,true,false),T('clerk')),api('POST',hb,pulse(C,1,true,false),other)]);
+check('T02 first sample does not fabricate usage',(await api('GET',actPath,undefined,T('clerk'))).data.activeSeconds===beforeAct.activeSeconds);
+await new Promise(r=>setTimeout(r,2200));
+const both=await Promise.all([api('POST',hb,pulse(A,2),T('clerk')),api('POST',hb,pulse(C,2),other)]);
+const unionAct=(await api('GET',actPath,undefined,T('clerk'))).data;
+check('T02 overlapping sessions not double counted',both.every(ok)&&unionAct.activeSeconds>=1&&unionAct.activeSeconds<=4&&unionAct.idleSeconds===0,unionAct);
+await api('POST',hb,pulse(A,2),T('clerk')); await api('POST',hb,pulse(C,2),other);
+check('T02 duplicates add no seconds',(await api('GET',actPath,undefined,T('clerk'))).data.activeSeconds===unionAct.activeSeconds);
+await api('POST',hb,pulse(A,3,false,false,false),T('clerk')); await api('POST',hb,pulse(C,3,false,false,false),other);
+await new Promise(r=>setTimeout(r,1100));
+await api('POST',hb,pulse(A,4,true,false),T('clerk'));
+check('T02 hidden and reconnect are not credited',(await api('GET',actPath,undefined,T('clerk'))).data.activeSeconds===unionAct.activeSeconds);
+check('T02 another employee sees no clerk totals',(await api('GET',actPath,undefined,T('viewer'))).data.activeSeconds===0);
+const summary=await api('GET','/api/dashboard/executive',undefined,B);
+check('T02 manager gets daily summary, not raw intervals',ok(summary)&&summary.data.employees.find(e=>e.uid===emp.clerk.uid)?.today_active_seconds===unionAct.activeSeconds&&!JSON.stringify(summary.data).includes('active_ranges'));
+await api('POST','/api/auth/logout',undefined,other);
+check('T02 revoked session cannot heartbeat',(await api('POST',hb,pulse(C,4),other)).status===401);
+const dayLengths=await sql(`SELECT (extract(epoch from ((d+1)::timestamp AT TIME ZONE 'Africa/Cairo')-(d::timestamp AT TIME ZONE 'Africa/Cairo')) / 3600)::int AS hours FROM (SELECT generate_series('2026-01-01'::date,'2026-12-31'::date,'1 day')::date d) days`);
+check('T02 Cairo timezone has real 23 and 25 hour DST days',dayLengths.some(d=>d.hours===23)&&dayLengths.some(d=>d.hours===25));
+const days=await sql(`WITH cut AS (SELECT extract(epoch from '2026-01-02 00:00:00 Africa/Cairo'::timestamptz)::bigint t) SELECT to_char(to_timestamp(s) AT TIME ZONE 'Africa/Cairo','YYYY-MM-DD') AS day, count(*)::int as seconds FROM cut,generate_series(t-5,t+4) s GROUP BY 1 ORDER BY 1`);
+check('T02 local midnight splits without duplicate or loss',days.length===2&&days[0].seconds===5&&days[1].seconds===5,days);
+
 const mkCit = async (u = 'clerk', name = 'مواطن اختباري') => { const n = NID(); const r = await api('POST', '/api/citizens', { fullName: `${name} ${n.slice(-4)}`, nationalId: n, phone: PH(), governorate: 'القاهرة' }, T(u)); return r.data?.citizen; };
 const mkMin = async (name) => (await api('POST', '/api/ministries', { name }, B)).data?.ministry;
 const m1 = await mkMin('وزارة اختبارية أولى'); const m2 = await mkMin('وزارة اختبارية ثانية'); check('administrator adds two ministries', m1?.id && m2?.id);

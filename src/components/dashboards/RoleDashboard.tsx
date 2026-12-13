@@ -732,12 +732,12 @@ export function RoleDashboard({
                       </span>
                     </p>
                     <p className="text-slate-600 mt-0.5">
-                      {emp.lastActivityLabel || 'نشط'} · طلبات: {emp.requestsCreatedCount || 0} · خطابات: {emp.lettersCreatedCount || 0}
+                      {emp.lastActivityLabel || 'لا نشاط مسجل'} · طلبات: {emp.requestsCreatedCount || 0} · خطابات: {emp.lettersCreatedCount || 0}
                     </p>
                   </div>
                   <div className="text-left shrink-0">
                     <span className="block font-mono-num font-bold text-[#0F2C59]">
-                      {formatActiveHours(emp.activeSeconds)}
+                      {formatActiveHours(emp.activeSeconds)} <span className="text-[10px]">اتصال قديم (غير دقيق)</span>
                     </span>
                     <span className="text-[11px] font-mono-num text-slate-400">
                       {formatDateTimeDMY(emp.lastActivityAt || emp.lastLoginAt)}

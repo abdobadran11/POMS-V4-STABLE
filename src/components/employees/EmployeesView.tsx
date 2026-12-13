@@ -392,7 +392,7 @@ export function EmployeesView({
         return (<><span className="font-semibold text-ui-text">{emp.department}</span>{sec && <span className="block text-[11px] text-ui-success font-semibold">{sec.name}</span>}<span className="block text-[11px] text-ui-link">{ROLE_LABELS[emp.role] || emp.role}</span></>);
       },
     },
-    { id: 'hours', header: 'ساعات العمل', sort: (x, y) => (x.activeSeconds || 0) - (y.activeSeconds || 0), cell: (emp) => (<span className="inline-flex items-center gap-1.5 font-mono-num font-bold text-ui-link"><Clock className="w-3.5 h-3.5 text-[#C5A253]" />{formatActiveHours(emp.activeSeconds)}</span>) },
+    { id: 'hours', header: 'مدة الاتصال القديمة (غير دقيقة)', sort: (x, y) => (x.activeSeconds || 0) - (y.activeSeconds || 0), cell: (emp) => (<span className="inline-flex items-center gap-1.5 font-mono-num font-bold text-ui-link"><Clock className="w-3.5 h-3.5 text-[#C5A253]" />{formatActiveHours(emp.activeSeconds)}</span>) },
     {
       id: 'stats', header: 'إحصائيات النشاط', className: 'text-[11px] text-ui-text space-y-0.5 font-mono-num',
       cell: (emp) => (<><p>شكاوى/طلبات: <strong>{emp.requestsCreatedCount || 0}</strong></p><p>خطابات: <strong>{emp.lettersCreatedCount || 0}</strong> · طباعة: <strong>{emp.printsCount || 0}</strong></p><p>مواطنون مسجلون: <strong>{emp.citizensRegisteredCount || 0}</strong></p></>),
@@ -428,7 +428,7 @@ export function EmployeesView({
 
   const performanceColumns: Column<(typeof performanceRows)[number]>[] = [
     { id: 'name', header: 'الموظف والمسمى الوظيفي', label: 'الموظف', sort: (x, y) => x.emp.fullName.localeCompare(y.emp.fullName, 'ar'), cell: (row) => (<><p className="font-bold text-ui-text">{row.emp.fullName}</p><p className="text-[11px] text-ui-link font-semibold">{row.emp.jobTitle}</p></>) },
-    { id: 'hours', header: 'ساعات التواجد بالنظام', sort: (x, y) => (x.emp.activeSeconds || 0) - (y.emp.activeSeconds || 0), cell: (row) => <span className="font-mono-num font-bold text-ui-link">{formatActiveHours(row.emp.activeSeconds)}</span> },
+    { id: 'hours', header: 'مدة الاتصال القديمة (غير دقيقة)', sort: (x, y) => (x.emp.activeSeconds || 0) - (y.emp.activeSeconds || 0), cell: (row) => <span className="font-mono-num font-bold text-ui-link">{formatActiveHours(row.emp.activeSeconds)}</span> },
     { id: 'received', header: 'الطلبات المسجلة/المسندة', sort: (x, y) => x.received - y.received, cell: (row) => <span className="font-mono-num">{row.received}</span> },
     { id: 'completed', header: 'المكتملة', sort: (x, y) => x.completed - y.completed, cell: (row) => <span className="font-mono-num font-bold text-ui-success">{row.completed}</span> },
     { id: 'rate', header: 'نسبة الإنجاز', sort: (x, y) => x.completionRate - y.completionRate, cell: (row) => <span className="font-mono-num font-bold text-ui-link">{row.completionRate}%</span> },
@@ -455,7 +455,7 @@ export function EmployeesView({
         <div>
           <h2 className="text-lg font-bold text-ui-link">إدارة الموظفين والصلاحيات والأمانات والجلسات</h2>
           <p className="text-xs text-ui-muted mt-0.5">
-            التحكم المؤسسي خماسي المستويات (RBAC)، ربط الأمانات وحسابات Google، وإدارة الجلسات النشطة وساعات العمل
+            التحكم المؤسسي خماسي المستويات (RBAC)، ربط الأمانات وحسابات Google، وإدارة الجلسات النشطة ومدة الاتصال القديمة (غير دقيقة)
           </p>
         </div>
 
@@ -479,7 +479,7 @@ export function EmployeesView({
                 'البريد الإلكتروني': e.email || '',
                 'القسم': e.department,
                 'الدور': ROLE_LABELS[e.role] || e.role,
-                'ساعات العمل': formatActiveHours(e.activeSeconds),
+                'مدة الاتصال القديمة (غير دقيقة)': formatActiveHours(e.activeSeconds),
                 'الشكاوى/الطلبات': e.requestsCreatedCount || 0,
                 'الخطابات': e.lettersCreatedCount || 0,
                 'الطباعة': e.printsCount || 0,
@@ -499,13 +499,13 @@ export function EmployeesView({
             type="button"
             onClick={() => {
               exportTableToArabicPdf({
-                title: 'سجل الموظفين والأداء وساعات العمل',
+                title: 'سجل الموظفين والأداء ومدة الاتصال القديمة (غير دقيقة)',
                 subtitle: 'تقرير الصلاحيات والمسميات الوظيفية ومؤشرات الإنجاز',
                 summary: [
                   { label: 'إجمالي الموظفين', value: employees.length },
                   { label: 'النشطون', value: employees.filter((e) => e.status === 'active').length },
                 ],
-                columns: ['الاسم', 'المسمى الوظيفي', 'اسم المستخدم', 'القسم', 'ساعات العمل', 'طلبات', 'خطابات', 'طباعة', 'الحالة'],
+                columns: ['الاسم', 'المسمى الوظيفي', 'اسم المستخدم', 'القسم', 'مدة الاتصال القديمة (غير دقيقة)', 'طلبات', 'خطابات', 'طباعة', 'الحالة'],
                 rows: employees.map((e) => [
                   e.fullName,
                   e.jobTitle,

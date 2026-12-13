@@ -610,3 +610,13 @@ export const chatSettings = pgTable('chat_settings', {
   updatedByUid: text('updated_by_uid').notNull().default(''),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+// T02: local daily union of sampled app activity, never a raw event stream.
+export const appActivityDays = pgTable('app_activity_days', {
+  employeeUid: text('employee_uid').notNull().references(() => employees.uid, { onDelete: 'cascade' }),
+  localDay: text('local_day').notNull(),
+  activeRanges: jsonb('active_ranges').$type<[number, number][]>().notNull().default([]),
+  idleRanges: jsonb('idle_ranges').$type<[number, number][]>().notNull().default([]),
+  activeSeconds: integer('active_seconds').notNull().default(0),
+  idleSeconds: integer('idle_seconds').notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.employeeUid, t.localDay] })]);

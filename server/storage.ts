@@ -558,7 +558,7 @@ export function syncAllExcelAndFolders(store: PomsStore): void {
     'الهاتف': e.phone || '',
     'الرقم القومي': e.nationalId || '',
     'الحالة': e.status === 'active' ? 'نشط' : 'معطل',
-    'ساعات العمل على النظام': formatHours(e.activeSeconds),
+    'مدة الاتصال القديمة (غير دقيقة)': formatHours(e.activeSeconds),
     'المواطنون المسجلون': e.citizensRegisteredCount,
     'الطلبات والشكاوى المكتوبة': e.requestsCreatedCount,
     'الخطابات المحررة': e.lettersCreatedCount,
@@ -570,7 +570,7 @@ export function syncAllExcelAndFolders(store: PomsStore): void {
     path.join(OFFICE_BASE_DIR, 'الموظفين', 'سجل_الموظفين.xlsx'),
     empRows,
     'الموظفين',
-    ['الاسم الكامل', 'اسم المستخدم', 'المسمى الوظيفي', 'القسم', 'الدور', 'الحالة', 'ساعات العمل على النظام', 'الطلبات والشكاوى المكتوبة', 'الخطابات المحررة']
+    ['الاسم الكامل', 'اسم المستخدم', 'المسمى الوظيفي', 'القسم', 'الدور', 'الحالة', 'مدة الاتصال القديمة (غير دقيقة)', 'الطلبات والشكاوى المكتوبة', 'الخطابات المحررة']
   );
 
   for (const e of store.employees) {

@@ -1,3 +1,4 @@
+import { recentActivityState } from './activity.ts';
 // Executive dashboard: one aggregated query set over the live PostgreSQL data.
 // A request sent to several ministries is counted once (all request metrics come from the requests table).
 import os from 'node:os';
@@ -112,11 +113,13 @@ export function registerDashboardRoutes(app: Express, ctx: ChatContext) {
             (select count(*)::int from request_ministries where dispatch_status = 'not_sent') as dispatch_pending`),
         db.execute(sql`
           select e.uid, e.full_name, e.job_title, e.role, e.last_activity_at, e.active_seconds,
+            d.active_seconds as today_active_seconds, d.idle_seconds as today_idle_seconds,
+            ARRAY(SELECT id FROM sessions WHERE employee_uid=e.uid AND NOT is_revoked AND expires_at>now()) AS valid_activity_sessions,
             (select count(*)::int from ${fr} r where r.assigned_to_uid = e.uid and r.status not in ${DONE}) as open,
             (select count(*)::int from ${fr} r where r.assigned_to_uid = e.uid and r.status = 'مكتمل') as completed,
             (select count(*)::int from ${fr} r where r.assigned_to_uid = e.uid and ${overdue}) as overdue,
             (select count(*)::int from ${fr} r where r.created_by_uid = e.uid) as created
-          from employees e where e.status = 'active' order by e.full_name`),
+          from employees e left join app_activity_days d on d.employee_uid=e.uid and d.local_day=to_char(now() AT TIME ZONE 'Africa/Cairo','YYYY-MM-DD') where e.status = 'active' order by e.full_name`),
         db.execute(sql`select id, actor_name, action, module, details, created_at from audit_logs order by created_at desc limit 30`),
         db.execute(sql`
           select pg_database_size(current_database())::bigint as db_bytes,
@@ -134,7 +137,6 @@ export function registerDashboardRoutes(app: Express, ctx: ChatContext) {
       ]);
 
       const online = new Set(onlineUids());
-      const recent = Date.now() - 2 * 60_000;
       const k = rows<Record<string, number | string | null>>(kpi)[0];
       const total = Number(k.total) || 0;
       const sys = rows<Record<string, unknown>>(system)[0];
@@ -161,8 +163,8 @@ export function registerDashboardRoutes(app: Express, ctx: ChatContext) {
         citizens: rows(citizensRow)[0],
         counts: rows(otherCounts)[0],
         employees: rows<Record<string, unknown>>(employeesRows).map((e) => {
-          const last = e.last_activity_at ? new Date(String(e.last_activity_at)).getTime() : 0;
-          return { ...e, online: online.has(String(e.uid)) || last > recent };
+          const { valid_activity_sessions, ...publicRow } = e;
+          return { ...publicRow, online: online.has(String(e.uid)), app_activity_state: recentActivityState(String(e.uid), new Set(valid_activity_sessions as string[])) };
         }),
         activity: rows(activity),
         system: {

@@ -1,9 +1,11 @@
+import { startAppActivity, type AppActivitySummary } from '../lib/appActivity';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest, setMemoryAuthToken, setUnauthorizedHandler } from '../lib/api';
 import { Employee, EmployeeRole } from '../types/poms';
 
 interface AuthContextValue {
   employee: Employee | null;
+  appActivity: AppActivitySummary | null;
   loading: boolean;
   needsSetup: boolean;
   envPasscodeActive: boolean;
@@ -26,6 +28,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [employee, setEmployee] = useState<Employee | null>(null);
+  const [appActivity, setAppActivity] = useState<AppActivitySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [envPasscodeActive, setEnvPasscodeActive] = useState(false);
@@ -84,20 +87,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  // Periodic 60-second heartbeat to track exact system active hours
   useEffect(() => {
+    setAppActivity(null);
     if (!employee) return;
-    const timer = window.setInterval(async () => {
-      try {
-        const res = await apiRequest<{ activeSeconds: number }>('/api/auth/heartbeat', {
-          method: 'POST',
-        });
-        setEmployee((prev) => (prev ? { ...prev, activeSeconds: res.activeSeconds } : prev));
-      } catch {
-        // Ignore transient network errors during heartbeat
-      }
-    }, 60000);
-    return () => window.clearInterval(timer);
+    return startAppActivity(setAppActivity);
   }, [employee?.uid]);
 
   const loginWithCredentials = useCallback(async (username: string, password: string, totp?: string) => {
@@ -190,6 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         employee,
+        appActivity,
         loading,
         needsSetup,
         envPasscodeActive,

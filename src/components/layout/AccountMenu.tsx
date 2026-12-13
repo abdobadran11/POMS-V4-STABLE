@@ -1,9 +1,11 @@
+import { useAuth } from '../../context/AuthContext';
 import { ChevronDown, KeyRound, LogOut } from 'lucide-react';
 import { Avatar, Menu, menuItemClass } from '../../ui';
 import { ROLE_LABELS, type Employee } from '../../types/poms';
 
 /** The signed-in person: name and job title in the top bar, and a menu with change-password and sign-out (same actions the sidebar footer used to hold). */
 export function AccountMenu({ employee, onChangePassword, onSignOut }: { employee: Employee; onChangePassword: () => void; onSignOut: () => void }) {
+  const { appActivity } = useAuth();
   const title = employee.jobTitle || ROLE_LABELS[employee.role];
   return (
     <Menu label="قائمة الحساب" trigger={(p) => (
@@ -19,6 +21,12 @@ export function AccountMenu({ employee, onChangePassword, onSignOut }: { employe
           <div className="flex items-center gap-3 border-b border-ui-border px-3 pb-3 pt-2">
             <Avatar name={employee.fullName} className="size-10" />
             <div className="min-w-0"><p className="truncate text-sm font-bold">{employee.fullName}</p><p className="truncate text-xs text-ui-muted">{title}</p><p className="truncate text-[11px] text-ui-muted">{ROLE_LABELS[employee.role]}</p></div>
+          </div>
+          <div className="px-3 py-2 text-xs text-ui-muted border-b border-ui-border" dir="rtl">
+            <p className="font-bold text-ui-text">نشاط التطبيق اليوم (توقيت القاهرة)</p>
+            <p>{appActivity?.state === 'active' ? 'نشاط مرصود' : appActivity?.state === 'idle' ? 'خمول مرصود' : 'الحالة غير معروفة'}</p>
+            <p>{appActivity?.observed ? 'نشاط: ' + Math.floor(appActivity.activeSeconds/60) + ' د، خمول: ' + Math.floor(appActivity.idleSeconds/60) + ' د' : 'لا قياس مؤكد متاح'}</p>
+            <p>بعد دقيقتين من عدم التفاعل يبدأ الخمول. القياس محدود بالتطبيق المرئي ولا يسجل محتوى الكتابة أو التطبيقات الأخرى، ولا يمثل تقييمًا للأداء.</p>
           </div>
           <div className="pt-1.5">
             <button type="button" role="menuitem" className={menuItemClass} onClick={() => { close(); onChangePassword(); }}><KeyRound className="size-4 text-ui-muted" aria-hidden="true" />تغيير كلمة المرور</button>

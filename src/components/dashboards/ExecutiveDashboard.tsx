@@ -37,7 +37,7 @@ interface DashboardData {
   needsManager: Array<{ id: string; request_number: string; title: string; status: string; priority: string; assigned_to_name: string; created_at: string }>;
   citizens: Record<string, number>;
   counts: Record<string, number>;
-  employees: Array<{ uid: string; full_name: string; job_title: string; last_activity_at: string | null; active_seconds: number; open: number; completed: number; overdue: number; created: number; online: boolean }>;
+  employees: Array<{ uid: string; full_name: string; job_title: string; last_activity_at: string | null; active_seconds: number; today_active_seconds: number | null; today_idle_seconds: number | null; app_activity_state: 'active' | 'idle' | 'unknown'; open: number; completed: number; overdue: number; created: number; online: boolean }>;
   activity: Array<{ id: string; actor_name: string; action: string; module: string; details: string; created_at: string }>;
   system: { database: string; dbBytes: number; lastBackup: string | null; lastBackupStatus?: string | null; backups: number; chatToday: number; storage: { totalFiles: number; totalSizeBytes: number } | null; uptimeSeconds: number; onlineSockets: number };
   unread: { notifications: number; chat: number };
@@ -284,7 +284,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
       'employees',
       <div className="overflow-x-auto">
         <table className="w-full text-right text-xs" aria-label="أداء الموظفين">
-          <thead className="text-slate-500"><tr><th className="py-1.5">الموظف</th><th>الحالة / آخر نشاط</th><th>مفتوحة</th><th>منجزة</th><th>متأخرة</th><th>ضغط العمل</th><th></th></tr></thead>
+          <thead className="text-slate-500"><tr><th className="py-1.5">الموظف</th><th>الاتصال / آخر نشاط</th><th>نشاط التطبيق اليوم</th><th>مفتوحة</th><th>منجزة</th><th>متأخرة</th><th>ضغط العمل</th><th></th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {data.employees.map((e) => {
               const max = Math.max(1, ...data.employees.map((x) => x.open));
@@ -292,7 +292,10 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
                 <tr key={e.uid}>
                   <td className="py-1.5 font-semibold">{e.full_name}<span className="block text-[10px] text-slate-500 font-normal">{e.job_title}</span></td>
                   <td><span className={`inline-block w-2 h-2 rounded-full ml-1 ${e.online ? 'bg-emerald-500' : 'bg-slate-300'}`} />{e.online ? 'متصل' : e.last_activity_at ? formatDateTimeDMY(e.last_activity_at) : 'لم يدخل بعد'}</td>
-                  <td className="font-mono-num">{e.open}</td>
+                  <td title="تقدير نشاط التطبيق فقط، بعد دقيقتين دون تفاعل يبدأ الخمول. فترات غير مؤكدة لا تُحتسب.">
+                    <span>{e.app_activity_state === 'active' ? 'نشاط مرصود' : e.app_activity_state === 'idle' ? 'خمول مرصود' : 'غير معروف'}</span>
+                    <span className="block text-xs">{e.today_active_seconds == null ? 'لا قياس مؤكد اليوم' : 'نشاط: ' + Math.floor(e.today_active_seconds/60) + ' د / خمول: ' + Math.floor((e.today_idle_seconds ?? 0)/60) + ' د'}</span>
+                  </td><td className="font-mono-num">{e.open}</td>
                   <td className="font-mono-num">{e.completed}</td>
                   <td className={`font-mono-num ${e.overdue ? 'text-amber-700 font-bold' : ''}`}>{e.overdue}</td>
                   <td className="min-w-20"><span className="block h-1.5 rounded bg-slate-100"><span className="block h-1.5 rounded bg-[#0F2C59]" style={{ width: `${(e.open / max) * 100}%` }} /></span></td>

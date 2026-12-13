@@ -117,7 +117,7 @@ export async function syncLocalPCFolder(params: {
       'القسم': e.department,
       'الدور': ROLE_LABELS[e.role],
       'الحالة': e.status === 'active' ? 'نشط' : 'معطل',
-      'ساعات العمل على النظام': formatActiveHours(e.activeSeconds),
+      'مدة الاتصال القديمة (غير دقيقة)': formatActiveHours(e.activeSeconds),
       'الشكاوى والطلبات المسجلة': e.requestsCreatedCount,
       'الخطابات المحررة': e.lettersCreatedCount,
       'المواطنون المسجلون': e.citizensRegisteredCount,
@@ -125,7 +125,7 @@ export async function syncLocalPCFolder(params: {
       'آخر دخول': formatDateTimeDMY(e.lastLoginAt),
     }));
     const empXlsx = await buildExcelArrayBuffer(empRows, 'الموظفين', [
-      'الاسم الكامل', 'اسم المستخدم', 'المسمى الوظيفي', 'القسم', 'الدور', 'الحالة', 'ساعات العمل على النظام'
+      'الاسم الكامل', 'اسم المستخدم', 'المسمى الوظيفي', 'القسم', 'الدور', 'الحالة', 'مدة الاتصال القديمة (غير دقيقة)'
     ]);
     await writeFileToDir(employeesDir, 'سجل_الموظفين.xlsx', empXlsx);
 

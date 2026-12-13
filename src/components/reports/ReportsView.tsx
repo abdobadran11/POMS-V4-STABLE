@@ -29,7 +29,7 @@ const REPORT_TABS: Array<{ id: ReportType; label: string }> = [
   { id: 'incoming', label: 'الوارد' },
   { id: 'outgoing', label: 'الصادر' },
   { id: 'ministries', label: 'أداء الوزارات' },
-  { id: 'employees', label: 'أداء الموظفين وساعات العمل' },
+  { id: 'employees', label: 'أداء الموظفين ومدة الاتصال القديمة (غير دقيقة)' },
   { id: 'overdue', label: 'الطلبات المتأخرة' },
 ];
 
@@ -83,7 +83,7 @@ export function ReportsView({ dataVersion, ministries, employees }: ReportsViewP
       case 'employees': {
         const done = new Map((items as EmployeeRaw[]).map((x) => [x.uid, x.done]));
         return employees.map((emp) => ({
-          'الموظف': emp.fullName, 'المسمى الوظيفي': emp.jobTitle, 'الدور': ROLE_LABELS[emp.role], 'ساعات العمل': formatActiveHours(emp.activeSeconds),
+          'الموظف': emp.fullName, 'المسمى الوظيفي': emp.jobTitle, 'الدور': ROLE_LABELS[emp.role], 'مدة الاتصال القديمة (غير دقيقة)': formatActiveHours(emp.activeSeconds),
           'الشكاوى/الطلبات': emp.requestsCreatedCount || 0, 'الخطابات': emp.lettersCreatedCount || 0, 'المكتملة': done.get(emp.uid) ?? 0,
         }));
       }
@@ -137,7 +137,7 @@ export function ReportsView({ dataVersion, ministries, employees }: ReportsViewP
     } else if (kind === 'employees') {
       exportTableToArabicPdf({
         title: 'سجل الموظفين والأداء',
-        columns: ['الاسم الكامل', 'المسمى الوظيفي', 'القسم', 'ساعات العمل', 'الطلبات', 'الخطابات', 'الطباعة'],
+        columns: ['الاسم الكامل', 'المسمى الوظيفي', 'القسم', 'مدة الاتصال القديمة (غير دقيقة)', 'الطلبات', 'الخطابات', 'الطباعة'],
         rows: employees.map((e) => [e.fullName, e.jobTitle, e.department, formatActiveHours(e.activeSeconds), e.requestsCreatedCount || 0, e.lettersCreatedCount || 0, e.printsCount || 0]),
       });
     } else if (kind === 'ministries') {

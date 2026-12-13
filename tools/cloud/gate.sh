@@ -20,6 +20,7 @@ guard() { bash "$APP/tools/cloud/guard.sh" >/dev/null || { echo "isolation guard
 stage_static() {
   echo "== static"; [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null
   npm run lint --silent && echo "PASS type-check" || { echo "FAIL type-check"; return 1; }
+  node --import tsx tests/e2e/test-activity-math.mts || { echo "FAIL activity math"; return 1; }
   node tools/dev/verify-vendor.mjs >/dev/null && echo "PASS vendored packages are the reviewed bytes (xlsx)" || { echo "FAIL vendored package check (node tools/dev/verify-vendor.mjs shows why)"; return 1; }
   node tools/release/make-runtime-lock.mjs --check >/dev/null && echo "PASS Windows runtime lock matches package-lock.json (pinned versions)" || { echo "FAIL Windows runtime lock (node tools/release/make-runtime-lock.mjs --check shows why)"; return 1; }
   if command -v pwsh >/dev/null; then
