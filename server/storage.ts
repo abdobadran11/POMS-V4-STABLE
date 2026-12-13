@@ -19,6 +19,7 @@ export interface StoredEmployee {
   secretariatId?: string | null;
   role:
     | 'super_admin'
+    | 'office_owner'
     | 'secretary_general'
     | 'secretariat_leader'
     | 'employee'

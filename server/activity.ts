@@ -19,6 +19,16 @@ export function recentActivityState(uid: string, validSessions: Set<string>): 'a
   }
   return idle?'idle':'unknown';
 }
+// Number of tabs/devices of one employee that reported a fresh visible sample (same freshness rules as recentActivityState). Never adds time: hours always come from the union in app_activity_days.
+export function liveTabCount(uid: string, validSessions: Set<string>): number {
+  const mono=performance.now(), wall=Date.now();
+  let n=0;
+  for (const p of tabs.values()) {
+    if (p.uid!==uid || !validSessions.has(p.sessionId) || !p.visible || mono-p.mono>MAX_GAP_MS || wall<p.wall || Math.abs((wall-p.wall)-(mono-p.mono))>1000) continue;
+    n++;
+  }
+  return n;
+}
 export async function activitySummary(uid: string) {
   const { rows } = await pool.query(`SELECT to_char(now() AT TIME ZONE 'Africa/Cairo','YYYY-MM-DD') AS day,
     COALESCE(d.active_seconds,0) AS active_seconds, COALESCE(d.idle_seconds,0) AS idle_seconds,

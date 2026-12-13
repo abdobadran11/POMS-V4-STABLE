@@ -1,4 +1,5 @@
 import { recentActivityState } from './activity.ts';
+import { canSeePresence, presenceScope } from './presenceMath.ts';
 // Executive dashboard: one aggregated query set over the live PostgreSQL data.
 // A request sent to several ministries is counted once (all request metrics come from the requests table).
 import os from 'node:os';
@@ -112,7 +113,7 @@ export function registerDashboardRoutes(app: Express, ctx: ChatContext) {
             (select count(*)::int from notifications where category = 'direct_task' and not is_read) as tasks_pending,
             (select count(*)::int from request_ministries where dispatch_status = 'not_sent') as dispatch_pending`),
         db.execute(sql`
-          select e.uid, e.full_name, e.job_title, e.role, e.last_activity_at, e.active_seconds,
+          select e.uid, e.full_name, e.job_title, e.role, e.secretariat_id, e.last_activity_at, e.active_seconds,
             d.active_seconds as today_active_seconds, d.idle_seconds as today_idle_seconds,
             ARRAY(SELECT id FROM sessions WHERE employee_uid=e.uid AND NOT is_revoked AND expires_at>now()) AS valid_activity_sessions,
             (select count(*)::int from ${fr} r where r.assigned_to_uid = e.uid and r.status not in ${DONE}) as open,
@@ -163,7 +164,12 @@ export function registerDashboardRoutes(app: Express, ctx: ChatContext) {
         citizens: rows(citizensRow)[0],
         counts: rows(otherCounts)[0],
         employees: rows<Record<string, unknown>>(employeesRows).map((e) => {
-          const { valid_activity_sessions, ...publicRow } = e;
+          const { valid_activity_sessions, secretariat_id, ...publicRow } = e;
+          // T04: the same server-side rule as the presence screen decides whose activity this viewer may see; everything else about the person stays as before.
+          const scope = presenceScope(me);
+          if (!scope || !canSeePresence(me, scope, { uid: String(e.uid), role: String(e.role), secretariatId: secretariat_id as string | null })) {
+            return { ...publicRow, last_activity_at: null, active_seconds: 0, today_active_seconds: null, today_idle_seconds: null, online: false, app_activity_state: 'unknown' };
+          }
           return { ...publicRow, online: online.has(String(e.uid)), app_activity_state: recentActivityState(String(e.uid), new Set(valid_activity_sessions as string[])) };
         }),
         activity: rows(activity),

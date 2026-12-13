@@ -1,6 +1,7 @@
 
 export type EnterpriseRole =
   | 'super_admin'
+  | 'office_owner'
   | 'secretary_general'
   | 'secretariat_leader'
   | 'employee'
@@ -12,6 +13,7 @@ export type EmployeeRole = EnterpriseRole | LegacyEmployeeRole;
 
 export const ROLE_HIERARCHY_LEVEL: Record<EmployeeRole, number> = {
   super_admin: 100,
+  office_owner: 90,
   secretary_general: 80,
   secretariat_leader: 60,
   employee: 40,
@@ -23,6 +25,7 @@ export const ROLE_HIERARCHY_LEVEL: Record<EmployeeRole, number> = {
 
 export const ROLE_LABELS_AR: Record<EmployeeRole, string> = {
   super_admin: 'مدير النظام (Super Admin)',
+  office_owner: 'مالك المكتب',
   secretary_general: 'الأمين العام',
   secretariat_leader: 'أمين أمانة',
   employee: 'موظف',
@@ -59,6 +62,10 @@ export const ALL_ENTERPRISE_PERMISSIONS: PermissionDef[] = [
   { key: 'dashboard.manager', label: 'لوحة تحكم مدير النظام', group: 'لوحة التحكم', verb: 'view' },
   { key: 'missions.use', label: 'المأموريات الشخصية', group: 'المأموريات', verb: 'view' },
   { key: 'missions.manage', label: 'إدارة واعتماد المأموريات', group: 'المأموريات', verb: 'manage' },
+  { key: 'presence.self', label: 'عرض حضوري في التطبيق (المتابعة الحية)', group: 'المتابعة الحية', verb: 'view' },
+  { key: 'presence.team', label: 'متابعة حضور موظفي أمانتي', group: 'المتابعة الحية', verb: 'view' },
+  { key: 'presence.all', label: 'متابعة حضور جميع الموظفين', group: 'المتابعة الحية', verb: 'view' },
+  { key: 'presence.audit', label: 'سجل من اطّلع على المتابعة الحية', group: 'المتابعة الحية', verb: 'view' },
   { key: 'citizens.view', label: 'عرض سجل المواطنين', group: 'المواطنون', verb: 'view' },
   { key: 'citizens.create', label: 'تسجيل واستيراد مواطن جديد', group: 'المواطنون', verb: 'create' },
   { key: 'citizens.edit', label: 'تعديل بيانات المواطنين', group: 'المواطنون', verb: 'edit' },
@@ -146,7 +153,9 @@ export const ALL_PERMISSION_KEYS = ALL_ENTERPRISE_PERMISSIONS.map((p) => p.key);
 
 export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
   super_admin: [...ALL_PERMISSION_KEYS],
-  secretary_general: ['missions.use', 'missions.manage',
+  // T04: an independent owner account: sees the executive dashboard, the live presence of everyone and who looked at it; it cannot manage accounts or settings.
+  office_owner: ['dashboard.manager', 'presence.self', 'presence.all', 'presence.audit', 'missions.use', 'missions.manage', 'reports.view', 'requests.view', 'citizens.view', 'ministries.view', 'chat.use'],
+  secretary_general: ['missions.use', 'missions.manage', 'presence.self', 'presence.all',
     'dashboard.manager',
     'citizens.view',
     'citizens.create',
@@ -185,7 +194,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'chat.groups',
     'chat.announce',
   ],
-  secretariat_leader: ['missions.use', 
+  secretariat_leader: ['missions.use', 'presence.self', 'presence.team', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -208,7 +217,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'reports.view',
     'chat.use',
   ],
-  employee: ['missions.use', 
+  employee: ['missions.use', 'presence.self', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -228,7 +237,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'whatsapp.open',
     'chat.use',
   ],
-  reception: ['missions.use', 
+  reception: ['missions.use', 'presence.self', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -239,7 +248,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'ministries.view',
     'chat.use',
   ],
-  followup: ['missions.use', 
+  followup: ['missions.use', 'presence.self', 
     'citizens.view',
     'citizens.review',
     'citizens.view_id_cards',
@@ -265,7 +274,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'whatsapp.edit',
     'chat.use',
   ],
-  printing: ['missions.use', 'requests.view', 'archive.view', 'printing.execute', 'chat.use'],
+  printing: ['missions.use', 'presence.self', 'requests.view', 'archive.view', 'printing.execute', 'chat.use'],
   member: ['requests.view', 'ministries.view', 'chat.use'],
 };
 
