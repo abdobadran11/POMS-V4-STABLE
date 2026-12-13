@@ -27,11 +27,14 @@ export function registerActivityReportRoutes(app: Express, ctx: ChatContext) {
     const [lengths, people, office] = await Promise.all([
       pool.query(`SELECT count(*)::int AS days, COALESCE(sum(hrs),0)::float8 AS hours, count(*) FILTER (WHERE hrs<24)::int AS short_days, count(*) FILTER (WHERE hrs>24)::int AS long_days
         FROM (SELECT extract(epoch FROM (((d::date+1)::timestamp AT TIME ZONE 'Africa/Cairo') - (d::date::timestamp AT TIME ZONE 'Africa/Cairo')))/3600 AS hrs FROM generate_series($1::date, $2::date-1, interval '1 day') d) x`, [range.start, range.endExclusive]),
-      pool.query(`SELECT e.uid, e.full_name, e.job_title, e.role, e.secretariat_id,
+      pool.query(`SELECT e.uid, e.full_name, e.job_title, e.role, e.secretariat_id, e.status,
           count(d.local_day) FILTER (WHERE d.active_seconds + d.idle_seconds > 0)::int AS days_observed,
           COALESCE(sum(d.active_seconds),0)::bigint AS active_seconds, COALESCE(sum(d.idle_seconds),0)::bigint AS idle_seconds
         FROM employees e LEFT JOIN app_activity_days d ON d.employee_uid=e.uid AND d.local_day >= $1 AND d.local_day < $2
-        WHERE (e.status='active' AND e.role<>'member') OR e.uid=$3 GROUP BY e.uid, e.full_name, e.job_title, e.role, e.secretariat_id ORDER BY e.full_name`, [range.start, range.endExclusive, me.uid]),
+        WHERE (e.status='active' AND e.role<>'member') OR e.uid=$3
+          -- a disabled (not deleted) employee stays in the periods in which they were measured, so a month already handed over does not change
+          OR (e.status<>'active' AND e.role<>'member' AND d.active_seconds + d.idle_seconds > 0)
+        GROUP BY e.uid, e.full_name, e.job_title, e.role, e.secretariat_id, e.status ORDER BY e.full_name`, [range.start, range.endExclusive, me.uid]),
       pool.query(`SELECT office_name FROM office_settings LIMIT 1`),
     ]);
     const visible = people.rows.filter((r) => canSeePresence(me, scope, { uid: r.uid, role: r.role, secretariatId: r.secretariat_id }));
@@ -59,7 +62,7 @@ export function registerActivityReportRoutes(app: Express, ctx: ChatContext) {
       const active = Number(r.active_seconds), idle = Number(r.idle_seconds), observed = r.days_observed > 0;
       const fl = rangeBy.get(r.uid);
       return {
-        uid: r.uid as string, fullName: r.full_name as string, jobTitle: r.job_title as string, roleLabel: ROLE_LABELS_AR[r.role as keyof typeof ROLE_LABELS_AR] ?? (r.role as string), isSelf: r.uid === me.uid,
+        uid: r.uid as string, fullName: r.full_name as string, jobTitle: r.job_title as string, roleLabel: ROLE_LABELS_AR[r.role as keyof typeof ROLE_LABELS_AR] ?? (r.role as string), isSelf: r.uid === me.uid, disabled: r.status !== 'active',
         observed, daysObserved: r.days_observed as number, activeSeconds: active, idleSeconds: idle, averageActiveSecondsPerObservedDay: observed ? Math.round(active / r.days_observed) : null,
         firstSeenAt: fl?.firstSeen == null ? null : new Date(fl.firstSeen * 1000).toISOString(), lastSeenAt: fl?.lastSeen == null ? null : new Date(fl.lastSeen * 1000).toISOString(),
         missions: canMissions(r.uid) ? (missionBy.get(r.uid) ?? emptyMissions()) : null,
