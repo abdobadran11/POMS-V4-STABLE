@@ -24,6 +24,7 @@ stage_static() {
   node --import tsx tests/e2e/test-missions-math.mts | tail -1 | grep -q "passed" && echo "PASS missions state machine / Cairo time (unit)" || { echo "FAIL missions math"; return 1; }
   node --import tsx tests/e2e/test-presence-math.mts | tail -1 | grep -q "passed" && echo "PASS live presence status and visibility rules (unit)" || { echo "FAIL presence math"; return 1; }
   node --import tsx tests/e2e/test-report-math.mts | tail -1 | grep -q "passed" && echo "PASS report periods (half-open Cairo days, unit)" || { echo "FAIL report math"; return 1; }
+  node --import tsx tests/e2e/test-csv.mts | tail -1 | grep -q "passed" && echo "PASS CSV export keeps text as text (formula guard, unit)" || { echo "FAIL csv unit"; return 1; }
   node tools/dev/verify-vendor.mjs >/dev/null && echo "PASS vendored packages are the reviewed bytes (xlsx)" || { echo "FAIL vendored package check (node tools/dev/verify-vendor.mjs shows why)"; return 1; }
   node tools/release/make-runtime-lock.mjs --check >/dev/null && echo "PASS Windows runtime lock matches package-lock.json (pinned versions)" || { echo "FAIL Windows runtime lock (node tools/release/make-runtime-lock.mjs --check shows why)"; return 1; }
   if command -v pwsh >/dev/null; then

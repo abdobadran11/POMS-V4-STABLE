@@ -3,6 +3,7 @@ import { FileDown, Printer } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 import { Button, Card, Field, Input, Select } from '../../ui';
+import { toCsv } from '../../lib/csv';
 import './activityReport.css';
 type Period='daily'|'weekly'|'monthly'|'yearly';
 type Missions={total:number;pending:number;approved:number;running:number;submitted:number;completed:number;rejected:number;cancelled:number;completedSeconds:number};
@@ -13,7 +14,6 @@ const dayWord=(n:number)=>n===1?'يوم واحد':n<=10?`${n} أيام`:`${n} ي
 export const hm=(s:number)=>`${Math.floor(s/3600)} س ${Math.floor((s%3600)/60)} د`;
 const clock=(v:string|null)=>v?new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date(v)):'—';
 const stamp=(v:string)=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'}).format(new Date(v));
-const csvCell=(v:string|number|null)=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
 export function ActivityReport(){
   const {hasPermission}=useAuth();
   const allowed=hasPermission('presence.self')||hasPermission('presence.team')||hasPermission('presence.all');
@@ -22,7 +22,7 @@ export function ActivityReport(){
   useEffect(()=>{void load('daily','');},[load]);
   const exportCsv=()=>{if(!data)return;const head=['الموظف','الوظيفة','أيام مرصودة','نشاط (ثانية)','خمول (ثانية)','متوسط النشاط لكل يوم مرصود (ثانية)',...(data.totals.missions?['مأموريات','مأموريات مكتملة','زمن المأموريات المكتملة (ثانية)']:[])];
     const lines=[head,...data.employees.map(e=>[e.fullName,e.jobTitle,e.daysObserved,e.observed?e.activeSeconds:'لا قياس',e.observed?e.idleSeconds:'لا قياس',e.averageActiveSecondsPerObservedDay??'',...(data.totals.missions?[e.missions?.total??'',e.missions?.completed??'',e.missions?.completedSeconds??'']:[])])];
-    const blob=new Blob(['﻿'+lines.map(l=>l.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`تقرير-المتابعة-${data.period}-${data.range.start}.csv`;a.click();URL.revokeObjectURL(a.href);};
+    const blob=new Blob([toCsv(lines)],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`تقرير-المتابعة-${data.period}-${data.range.start}.csv`;a.click();URL.revokeObjectURL(a.href);};
   if(!allowed)return <p role="alert" className="p-4">لا تملك صلاحية تقارير المتابعة.</p>;
   const range=data?(data.range.days===1?data.range.start:`${data.range.start} إلى ${data.range.endInclusive}`):'';
   return <section dir="rtl" className="space-y-4 p-4 text-ui-text" aria-label="تقارير المتابعة">
