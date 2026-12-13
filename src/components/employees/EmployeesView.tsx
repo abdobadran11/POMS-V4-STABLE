@@ -503,7 +503,7 @@ export function EmployeesView({
                 subtitle: 'تقرير الصلاحيات والمسميات الوظيفية ومؤشرات الإنجاز',
                 summary: [
                   { label: 'إجمالي الموظفين', value: employees.length },
-                  { label: 'النشطون', value: employees.filter((e) => e.status === 'active').length },
+                  { label: 'الحسابات المفعلة', value: employees.filter((e) => e.status === 'active').length },
                 ],
                 columns: ['الاسم', 'المسمى الوظيفي', 'اسم المستخدم', 'القسم', 'مدة الاتصال القديمة (غير دقيقة)', 'طلبات', 'خطابات', 'طباعة', 'الحالة'],
                 rows: employees.map((e) => [

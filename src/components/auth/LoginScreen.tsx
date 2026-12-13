@@ -234,7 +234,7 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
 
           <div className="mt-4 flex items-start gap-2.5 border-t border-ui-border pt-4 text-xs leading-6 text-ui-muted">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ui-link" aria-hidden="true" />
-            <span>يتم احتساب ساعات العمل الفعلية للموظف وتوثيق كافة العمليات تلقائياً في قاعدة البيانات وسجل التدقيق.</span>
+            <span>يقيس النظام نشاط التطبيق والخمول بصورة تقديرية أثناء الاستخدام، دون تسجيل محتوى الكتابة أو مراقبة التطبيقات الأخرى. تُحفظ العمليات في سجل التدقيق المحلي.</span>
           </div>
           <div className="mt-4 flex flex-col items-center gap-3 border-t border-ui-border pt-3 text-center text-[11px] text-ui-muted"><PWAInstallButton compact /><span>تطوير وتنفيذ: عبده بدران</span></div>
         </div>

@@ -444,7 +444,7 @@ export function RoleDashboard({
     { label: 'الطلبات المفتوحة', value: stats.openRequests, icon: FolderOpen, tone: 'text-[#0F2C59]' },
     { label: 'الطلبات المكتملة', value: stats.completedRequests, icon: CheckCircle2, tone: 'text-emerald-700' },
     { label: 'النواقص', value: stats.missingData, icon: AlertTriangle, tone: 'text-red-700' },
-    { label: 'الموظفون النشطون', value: stats.activeEmployees, icon: UserCheck, tone: 'text-[#0F2C59]' },
+    { label: 'حسابات الموظفين المفعلة', value: stats.activeEmployees, icon: UserCheck, tone: 'text-[#0F2C59]' },
   ];
 
   return (
