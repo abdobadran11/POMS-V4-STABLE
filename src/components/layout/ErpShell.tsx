@@ -142,12 +142,13 @@ export function ErpShell({
   const mainRef = useRef<HTMLElement>(null);
 
   const isSuperAdmin = employee?.role === 'super_admin';
+  const isOwner = employee?.role === 'office_owner';
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const adminAlertsCount = notifications.filter((n) => (n.category === 'admin_edit_alert' || n.category === 'admin_delete_alert') && !n.isRead).length;
 
   const groups = useMemo(
-    () => NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => (item.superAdminOnly ? isSuperAdmin : (item.anyPermission ? item.anyPermission.some((p) => hasPermission(p)) : !item.permission || hasPermission(item.permission)))) })).filter((g) => g.items.length > 0),
-    [isSuperAdmin, hasPermission],
+    () => NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => (item.ownerOnly ? isOwner : item.superAdminOnly ? isSuperAdmin : (item.anyPermission ? item.anyPermission.some((p) => hasPermission(p)) : !item.permission || hasPermission(item.permission)))) })).filter((g) => g.items.length > 0),
+    [isSuperAdmin, isOwner, hasPermission],
   );
   const badges: Partial<Record<AppSection, number>> = {
     ...(pendingReviewCount > 0 ? { citizens360: pendingReviewCount } : {}),

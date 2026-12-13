@@ -11,6 +11,7 @@ import { compressedStatic } from './server/staticCompress.ts';
 import { contentSecurityPolicy } from './server/securityHeaders.ts';
 import { pool } from './src/db/index.ts';
 import { startAutomatedBackupScheduler } from './server/backupService.ts';
+import { startMonitorScheduler } from './server/monitor/routes.ts';
 import { createLanController, httpsPortNum, tlsDirPath } from './server/network/lan.ts';
 import { setRemoteProxy } from './server/system/security.ts';
 import { installCrashGuards } from './server/crashGuards.ts';
@@ -169,6 +170,7 @@ export class ErrorOverlay extends HTMLElement {}
   }
 
   startAutomatedBackupScheduler();
+  startMonitorScheduler();   // idle until the owner initialises and switches the local publisher on; writes local files only
 
   // Opt-in LAN mode (admin toggle, default OFF): private-address listeners are opened/closed at runtime without a restart. See server/network/lan.ts.
   const lan = createLanController({ app, attach: attachRealtime, port: PORT, bindHost: HOST, httpsPort: httpsPortNum(), tlsDir: tlsDirPath(), dbPort: Number(process.env.SQL_PORT) || 5432 });

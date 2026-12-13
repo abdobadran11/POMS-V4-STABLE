@@ -771,6 +771,7 @@ export type AppSection =
   | 'letters'
   | 'employees'
   | 'missions'
+  | 'monitor'
   | 'presence'
   | 'activityReport'
   | 'reports'

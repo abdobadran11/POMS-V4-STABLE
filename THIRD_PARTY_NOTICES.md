@@ -85,3 +85,9 @@ MIT 539 · ISC 39 · Apache-2.0 25 · BSD-2-Clause 16 · BSD-3-Clause 11 · Blue
 2. توليد حزمة إشعارات كاملة بنصوص التراخيص (من `node_modules/*/LICENSE`) عند بناء أي مثبّت، وإرفاقها بالتوزيع.
 3. مراجعة بند MPL-2.0 وCC-BY-4.0 وduck وخطوط OFL حسب ما يُشحن فعلًا.
 4. إقرار الأصول في البند 6.
+
+## POMS Monitor publisher (T06)
+| الحزمة | الإصدار | الترخيص | ملاحظة |
+|---|---|---|---|
+| panva/hpke (HPKE RFC 9180) | 1.1.10 | MIT | ملف واحد مضمّن في `vendor/monitor/hpke-1.1.10.js` ببصمة SHA-256 مثبّتة، نصه في `vendor/monitor/hpke-1.1.10.LICENSE.md` |
+| @noble/ed25519 (نسخة مرجعية للمستهلك، للاختبار فقط) | كما في المستهلك | MIT | في `tests/monitor-consumer-ref/` ولا تُشحن مع البرنامج |

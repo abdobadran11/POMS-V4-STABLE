@@ -162,6 +162,13 @@
       "when": 1797700000000,
       "tag": "0022_request_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0023_monitor_publisher",
+      "breakpoints": true
     }
   ]
 }
