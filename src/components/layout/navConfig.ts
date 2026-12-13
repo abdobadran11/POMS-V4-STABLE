@@ -1,4 +1,4 @@
-import { Archive, BarChart2, Building2, ClipboardList, FileText, LayoutDashboard, MessageCircle, MessageSquare, Printer, Send, ServerCog, Settings, ShieldAlert, ShieldCheck, Trash2, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { Activity, Archive, BarChart2, Building2, ClipboardList, FileText, LayoutDashboard, MessageCircle, MessageSquare, Printer, Send, ServerCog, Settings, ShieldAlert, ShieldCheck, Trash2, UserCog, Users, type LucideIcon } from 'lucide-react';
 import type { AppSection } from '../../types/poms';
 
 export interface NavItemDef { id: AppSection; label: string; icon: LucideIcon; permission?: string; /** visible when ANY of these is granted */ anyPermission?: string[]; superAdminOnly?: boolean }
@@ -17,6 +17,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
     items: [
       { id: 'citizens360', label: 'المواطنون (Citizen 360)', icon: Users, permission: 'c360.view' },
       { id: 'requests', label: 'الطلبات (صادر / وارد)', icon: FileText, permission: 'requests.view' },
+      { id: 'presence', label: 'المتابعة الحية', icon: Activity, anyPermission: ['presence.self','presence.team','presence.all'] },
       { id: 'missions', label: 'المأموريات', icon: ClipboardList, anyPermission: ['missions.use','missions.manage'] },
       { id: 'outgoing', label: 'الصادر', icon: Send, permission: 'archive.view' },
       { id: 'incoming', label: 'الوارد', icon: FileText, permission: 'archive.view' },

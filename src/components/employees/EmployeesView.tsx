@@ -655,6 +655,7 @@ export function EmployeesView({
                     className="w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3 py-2 text-xs"
                   >
                     {isSuperAdmin && <option value="super_admin">{ROLE_LABELS.super_admin}</option>}
+                    {isSuperAdmin && <option value="office_owner">{ROLE_LABELS.office_owner}</option>}
                     <option value="secretary_general">{ROLE_LABELS.secretary_general}</option>
                     <option value="secretariat_leader">{ROLE_LABELS.secretariat_leader}</option>
                     <option value="employee">{ROLE_LABELS.employee}</option>
