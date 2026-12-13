@@ -74,3 +74,17 @@ rc.3 الأساسي وmain لم يظهر لهما تشغيل في هذا الم�
 
 ## تحديث 6 — Full Gate النهائي
 [Run 49038109222](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49038109222) 13/13 jobs success، Full Gate 150837941014 GATE OK (all). قرأ المركز السجل الفعلي وحفظ نسخته محليًا. Artifact gate-all ID 16645475261، 15,137,482 bytes، API expiry 2026-12-19T23:32:43Z، تم تنزيل مرجع الملف عبر GitHub connector؛ لا ادعاء حساب SHA للـZIP المستقل. نتائج مختارة من السجل: C360 180/180، Archive 143/143، Eforms 127/127، A11y 218/218، Lists 116/116، Network 39/39 وChrome 17/17، Backup 39/39 وHardening 45/45، Security API 26/26. راجع التقرير لبقية المجموعات؛ لا جمع للعدادات المكررة. اختبار الصوت SKIP؛ audit معلوماتي؛ لا نتائج Windows حقيقية. لا فشل جديد يستدعي إصلاحًا. قبول الأساس البرمجي فقط.
+
+## تحديث 8 — T02
+| الدليل | نتيجة المركز |
+|---|---|
+| CI 49088371317، source 22882bba | success، 12/12 وظائف؛ full-gate skipped |
+| static | 12/12 activity math، GATE OK |
+| functional | 119/119 API/DB، 20/20 multiuser، 2/2 restart، 17/17 Chrome، 10/10 bootguard |
+| c360 | 180/180، accessibility 218/218، shell 77/77 |
+| backup | 39/39، hardening 45/45، policy 6/6 |
+| اختبار مستقل محلي | 12/12 activity math، 1000/1000 حالات اتحاد فترات/منع التكرار (synthetic) |
+| ملفات الترحيلات | 0019 فقط أضيف، journal 20 وprefix القديم مطابق؛ تحقق ملفات مستقل، دمج DB من تقرير المطور |
+| local/remote tree، الفرق عن SHA المختبر | مطابق، تقرير توثيقي فقط بعد الكود |
+| Full Gate في T02 وWindows | غير منفذين؛ بوابة التحقق النهائي قائمة |
+[تقرير T02](https://github.com/abdobadran11/POMS-V4-STABLE/blob/codex/v4.3-core/docs/T02-ACTIVITY-AR.md)، [Actions](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49088371317). لا جمع للعدادات المكررة. لا اختبار صوت كما في الإعداد السابق.
