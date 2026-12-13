@@ -37,3 +37,9 @@
 - ملاحظات لا تُحسب إنتاجيةً أو أجرًا؛ لا واجهة مدير تفصيلية ولا تقارير (T04/T05).
 - لا إشعارات للموظفين عند الاعتماد في هذه المرحلة (إن لزم: T04).
 - لا اختبار Windows (W01–W13 حاجز T10)، ولا Full Gate مجمّعة في هذه المرحلة.
+
+## الأدلة (13 ديسمبر 2026)
+- المصدر المختبر: `5b8a61fef6a49d096ef34924dd1d3d9c1cec1c61` (tree `aa96f19d435987c7ac8d423d19410c2fb6796586`) على `codex/v4.3-core`، فوق `ec585151` (T02). التزامات T03: 2196f8f, b4614c9, 6cbb7ef, 8f89142, 5b8a61f.
+- [CI Run 49107137288](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49107137288): static والمراحل الإحدى عشرة success (12/12)؛ full-gate skipped حسب شرط push، ليست منفذة. أول تشغيل 49105464879 على 8f89142 فشلت فيه مرحلة backup (RESTRICT)؛ صُحّح في 5b8a61f.
+- محليًا (PostgreSQL معزولة): static GATE OK؛ functional: API/DB 119/119، missions 57/57، pw-functional 17/17، pw-missions (Chrome) 13/13، pw-bootguard 10/10، ws-five 20/20، activity-restart 2/2؛ backup كاملة (core 39/39، hardening 45/45، policy 6/6، keydir 8/8، keys 17/17، credentials 18/18، pw-backup 23/23)؛ security كاملة؛ c360 كاملة (pw-shell 77/77).
+- غير منفذ: Full Gate المجمعة، Windows W01–W13، T04/T05، إشعارات الاعتماد. لا بيانات حقيقية؛ لا دمج ولا نشر.
