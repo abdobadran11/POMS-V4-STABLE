@@ -30,6 +30,8 @@ export function topoOrder(tables, fks) {
 const CHECK_VALUES = { 'cz_categories.kind': 'text', 'cz_events.kind': 'visit', 'dir_orgs.org_kind': 'institution', 'health_availability.state': 'available', 'corr_docs.direction': 'general' };
 
 const valueFor = (table, col, i) => {
+  if (table === 'office_missions' && col.name === 'planned_end') return `2026-01-0${(i % 8) + 1}T11:00:00Z`;
+  if (table === 'office_missions' && col.name === 'actual_end') return `2026-01-0${(i % 8) + 1}T11:00:00Z`;
   const k = `${table}.${col.name}`; if (k in CHECK_VALUES) return CHECK_VALUES[k];
   const tag = `${table}.${col.name}.${i}`;
   if (col.udt.startsWith('_')) return col.udt === '_text' ? [`قيمة-${tag}`, 'b'] : [i + 1];
