@@ -112,6 +112,7 @@ try {
   await A.keyboard.press('Control+k'); await settle(A); check('Ctrl+K still focuses the global search', (await A.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'بحث شامل'); await A.keyboard.press('Escape'); await settle(A);
   const acc = A.getByTestId('account-menu'); check('account chip shows the signed-in name', !!myName && (await acc.getAttribute('title'))?.includes(myName), { myName, title: await acc.getAttribute('title') });
   await acc.click(); await settle(A);
+  check('T02 account menu discloses local activity and unknown/idle policy', await A.getByText('نشاط التطبيق اليوم (توقيت القاهرة)', { exact: true }).isVisible() && await A.getByText(/بعد دقيقتين من عدم التفاعل يبدأ الخمول/).isVisible());
   const items = await A.locator('[role=menuitem]').allInnerTexts(); check('account menu: change password and sign out', items.join('|') === 'تغيير كلمة المرور|تسجيل الخروج', items);
   check('account menu: focus moves to the first item; ArrowDown moves to the next', (await A.evaluate(() => document.activeElement?.textContent)) === 'تغيير كلمة المرور' && (await (async () => { await A.keyboard.press('ArrowDown'); return A.evaluate(() => document.activeElement?.textContent); })()) === 'تسجيل الخروج');
   await A.screenshot({ path: path.join(OUT, 'shell-account-menu.png') });
