@@ -66,11 +66,12 @@ node "$E2E/test-presence.mjs" "http://127.0.0.1:$PORT3" "$PGURL3" "$WORK/state-m
 node "$E2E/pw-presence.mjs" "http://127.0.0.1:$PORT3" "$OUT/screenshots" "$WORK/state-missions.json" > "$OUT/pw-presence.txt" 2>&1 || rc=1
 node "$E2E/test-report.mjs" "http://127.0.0.1:$PORT3" "$PGURL3" "$WORK/state-missions.json" > "$OUT/report.txt" 2>&1 || rc=1
 node "$E2E/pw-report.mjs" "http://127.0.0.1:$PORT3" "$OUT/screenshots" "$WORK/state-missions.json" "$PGURL3" > "$OUT/pw-report.txt" 2>&1 || rc=1
+node "$E2E/test-report-history.mjs" "http://127.0.0.1:$PORT3" "$PGURL3" "$WORK/state-missions.json" > "$OUT/report-history.txt" 2>&1 || rc=1
 node "$E2E/test-demo-seed.mjs" "http://127.0.0.1:$PORT3" "$PGURL3" "$WORK/state-missions.json" > "$OUT/demo-seed.txt" 2>&1 || rc=1
 node "$E2E/pw-bootguard.mjs" "http://127.0.0.1:$PORT" "$OUT/screenshots" > "$OUT/pw-bootguard.txt" 2>&1 || rc=1
 node "$E2E/test-ws-five.mjs" "http://127.0.0.1:$PORT2" "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB2" > "$OUT/ws-five.txt" 2>&1 || rc=1
 bash "$E2E/run-activity-restart.sh" > "$OUT/activity-restart.txt" 2>&1 || rc=1
-for f in functional missions pw-functional pw-missions presence pw-presence report pw-report demo-seed pw-bootguard ws-five activity-restart; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
+for f in functional missions pw-functional pw-missions presence pw-presence report pw-report report-history demo-seed pw-bootguard ws-five activity-restart; do [[ -f "$OUT/$f.txt" ]] && { echo "== $f"; grep -E "^FAIL|passed" "$OUT/$f.txt"; }; done
 cp "$WORK/server.log" "$OUT/server.log" 2>/dev/null
 echo "results: $OUT"
 exit $rc
