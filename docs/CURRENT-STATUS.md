@@ -1,5 +1,19 @@
-# POMS — current status (for a new session; keep short, update when you merge)
-Last update: 2026-12-02 · branch `feature/lan-voice-hardening` → `develop`. `main` and the live system (:3000, DB :5432, app-payload) are untouched. No EXE built.
+# POMS V4 — حالة فرع التطوير
+
+آخر تحديث 2026-12-13 على `codex/v4.3-core`. نقطة الاستلام `c149bd0`، ونسخة Codex السابقة محفوظة في `backup/codex-local-7b92161`.
+
+| المرحلة | حالة الاعتماد |
+|---|---|
+| T01 وT02 | اعتمد المركز الأساس البرمجي وقياس النشاط. اختبارات Windows الفعلية ما زالت معلقة. |
+| T03 المأموريات، T04 المتابعة، T05 التقارير | نفّذها Claude وراجعها Codex. القرار للمركز بعد معالجة الملاحظات أدناه. |
+| T06 عقد Monitor V2 | المراجعة الثالثة وتجربة المستهلك على فرع Monitor المعزول. تجميد العقد والناشر والربط الحي معلّقة. |
+| T09 وT10 | تنتظران الاعتماد. |
+
+[ملاحظات المراجعة والتجربة المستقلة](T03-T05-CODEX-REVIEW-AR.md) · [نتيجة CI للمصدر المختبر في T05](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49125542789)
+
+## سجل 2 ديسمبر وما قبله
+
+السطور التالية سجل تاريخي للفروع والإصدارات المذكورة فيها. الحالة الحالية أعلاه.
 
 ## Done and merged into develop
 - Dev environment (worktrees, dev DB :55433, gate `tools/dev/check.sh`), Smart Archive (DMS), scanner bridge, plugin `poms`, auto-runner, global + voice search.
