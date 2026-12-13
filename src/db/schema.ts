@@ -620,3 +620,22 @@ export const appActivityDays = pgTable('app_activity_days', {
   activeSeconds: integer('active_seconds').notNull().default(0),
   idleSeconds: integer('idle_seconds').notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.employeeUid, t.localDay] })]);
+
+// T03: separate administrative field-work records, not application usage.
+export const officeMissions = pgTable('office_missions', {
+  id: text('id').primaryKey(),
+  employeeUid: text('employee_uid').notNull().references(() => employees.uid, { onDelete: 'restrict' }),
+  createdByUid: text('created_by_uid').notNull(),
+  destination: text('destination').notNull(),
+  purpose: text('purpose').notNull(),
+  plannedStart: timestamp('planned_start', { withTimezone: true }).notNull(),
+  plannedEnd: timestamp('planned_end', { withTimezone: true }).notNull(),
+  actualStart: timestamp('actual_start', { withTimezone: true }),
+  actualEnd: timestamp('actual_end', { withTimezone: true }),
+  status: text('status').notNull().default('pending'),
+  result: text('result').notNull().default(''),
+  decisionReason: text('decision_reason').notNull().default(''),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('office_missions_employee_idx').on(t.employeeUid,t.plannedStart), uniqueIndex('office_missions_one_running_idx').on(t.employeeUid).where(sql`status='running'`)]);

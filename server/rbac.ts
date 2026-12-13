@@ -57,6 +57,8 @@ export interface PermissionDef {
 
 export const ALL_ENTERPRISE_PERMISSIONS: PermissionDef[] = [
   { key: 'dashboard.manager', label: 'لوحة تحكم مدير النظام', group: 'لوحة التحكم', verb: 'view' },
+  { key: 'missions.use', label: 'المأموريات الشخصية', group: 'المأموريات', verb: 'view' },
+  { key: 'missions.manage', label: 'إدارة واعتماد المأموريات', group: 'المأموريات', verb: 'manage' },
   { key: 'citizens.view', label: 'عرض سجل المواطنين', group: 'المواطنون', verb: 'view' },
   { key: 'citizens.create', label: 'تسجيل واستيراد مواطن جديد', group: 'المواطنون', verb: 'create' },
   { key: 'citizens.edit', label: 'تعديل بيانات المواطنين', group: 'المواطنون', verb: 'edit' },
@@ -144,7 +146,7 @@ export const ALL_PERMISSION_KEYS = ALL_ENTERPRISE_PERMISSIONS.map((p) => p.key);
 
 export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
   super_admin: [...ALL_PERMISSION_KEYS],
-  secretary_general: [
+  secretary_general: ['missions.use', 'missions.manage',
     'dashboard.manager',
     'citizens.view',
     'citizens.create',
@@ -183,7 +185,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'chat.groups',
     'chat.announce',
   ],
-  secretariat_leader: [
+  secretariat_leader: ['missions.use', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -206,7 +208,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'reports.view',
     'chat.use',
   ],
-  employee: [
+  employee: ['missions.use', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -226,7 +228,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'whatsapp.open',
     'chat.use',
   ],
-  reception: [
+  reception: ['missions.use', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -237,7 +239,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'ministries.view',
     'chat.use',
   ],
-  followup: [
+  followup: ['missions.use', 
     'citizens.view',
     'citizens.review',
     'citizens.view_id_cards',
@@ -263,7 +265,7 @@ export const ROLE_DEFAULT_PERMS: Record<EmployeeRole, string[]> = {
     'whatsapp.edit',
     'chat.use',
   ],
-  printing: ['requests.view', 'archive.view', 'printing.execute', 'chat.use'],
+  printing: ['missions.use', 'requests.view', 'archive.view', 'printing.execute', 'chat.use'],
   member: ['requests.view', 'ministries.view', 'chat.use'],
 };
 

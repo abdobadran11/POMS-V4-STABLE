@@ -27,6 +27,8 @@ export interface PermissionDefinition {
 
 export const ALL_PERMISSIONS: PermissionDefinition[] = [
   { key: 'dashboard.manager', label: 'لوحة تحكم مدير النظام', group: 'لوحة التحكم' },
+  { key: 'missions.use', label: 'المأموريات الشخصية', group: 'المأموريات' },
+  { key: 'missions.manage', label: 'إدارة واعتماد المأموريات', group: 'المأموريات' },
   { key: 'citizens.view', label: 'عرض سجل المواطنين', group: 'المواطنون' },
   { key: 'citizens.create', label: 'تسجيل واستيراد مواطن جديد', group: 'المواطنون' },
   { key: 'citizens.edit', label: 'تعديل بيانات المواطنين', group: 'المواطنون' },
@@ -96,7 +98,7 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
   super_admin: ALL_PERMISSIONS.map((p) => p.key),
-  secretary_general: [
+  secretary_general: ['missions.use', 'missions.manage',
     'dashboard.manager',
     'citizens.view',
     'citizens.create',
@@ -135,7 +137,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'chat.groups',
     'chat.announce',
   ],
-  secretariat_leader: [
+  secretariat_leader: ['missions.use', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -158,7 +160,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'reports.view',
     'chat.use',
   ],
-  employee: [
+  employee: ['missions.use', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -179,7 +181,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'chat.use',
   ],
   member: ['requests.view', 'ministries.view', 'chat.use'],
-  reception: [
+  reception: ['missions.use', 
     'citizens.view',
     'citizens.create',
     'citizens.edit',
@@ -190,7 +192,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'ministries.view',
     'chat.use',
   ],
-  followup: [
+  followup: ['missions.use', 
     'citizens.view',
     'citizens.review',
     'citizens.view_id_cards',
@@ -216,7 +218,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<EmployeeRole, string[]> = {
     'whatsapp.edit',
     'chat.use',
   ],
-  printing: ['requests.view', 'archive.view', 'archive.download', 'archive.print', 'printing.execute', 'chat.use'],
+  printing: ['missions.use', 'requests.view', 'archive.view', 'archive.download', 'archive.print', 'printing.execute', 'chat.use'],
 };
 
 export const CITIZEN_REVIEW_STATUSES = [
@@ -761,6 +763,7 @@ export type AppSection =
   | 'archive'
   | 'letters'
   | 'employees'
+  | 'missions'
   | 'reports'
   | 'trash'
   | 'whatsapp'
