@@ -28,7 +28,7 @@
 | `presence.audit` (مالك المكتب، مدير النظام) | سجل من اطّلع |
 - لا يرى أحد حسابًا مرتبته أعلى منه (الأمين العام لا يرى المالك ولا مدير النظام)؛ **المالك وحده** يرى الجميع حتى مدير النظام. لا باراميتر استعلام يوسّع النطاق (يُتجاهل). عضو `member` أو حساب بلا صلاحية: 403.
 - أمين أمانة بلا أمانة محددة يرى نفسه فقط مع تنبيه. تنبيه: الحسابات التي تُنشأ بلا أمانة ترث أمانة المُنشئ.
-- **اللوحة التنفيذية الحالية** (`/api/dashboard/executive`) تطبّق القاعدة نفسها على حقول النشاط (`today_*`, `online`, `app_activity_state`, `last_activity_at`)؛ خارج النطاق تُحجب القيم. حسابات `dashboard.manager` القائمة تُمنح `presence.all` بالترحيل كي لا يتغير ما كانت تراه (إلا مالك/مدير النظام فلا يراهما الأمين العام الآن).
+- **اللوحة التنفيذية الحالية** (`/api/dashboard/executive`) تطبّق القاعدة نفسها على حقول النشاط (`today_*`, `online`, `app_activity_state`, `last_activity_at`)؛ خارج النطاق تُحجب القيم. الترحيل لا يوسّع الحسابات المخصصة (قرار المالك 2026-12-13): `presence.all` يُمنح فقط لحسابات `dashboard.manager` ذات الأدوار الإدارية (الأمين العام، مالك المكتب، مدير النظام)، وأمين الأمانة يحصل على `presence.team`، وأي حساب آخر (حتى لو يحمل `dashboard.manager`) يبقى على `presence.self`. ما زال المالك/مدير النظام محجوبَين عن الأمين العام.
 
 ## حساب مالك المكتب
 دور جديد `office_owner` («مالك المكتب»، مستوى 90 بين مدير النظام 100 والأمين العام 80): افتراضيًا لوحة المدير، المتابعة الحية للجميع وسجل الاطلاع، المأموريات، التقارير وعرض الطلبات والمواطنين والوزارات والدردشة. **لا** `employees.manage` ولا `settings.manage` ولا `backups.manage`. لا يُنشئه أو يعدّله إلا مدير النظام (القاعدة القائمة: لا منح لدور مساوٍ أو أعلى)؛ يظهر خيار الدور لمدير النظام فقط في شاشة الموظفين. حسابات المدير والموظف والمالك مستقلة.
@@ -37,7 +37,7 @@
 الاطلاع على بيانات غير صاحب الحساب يُسجَّل في `audit_logs` (module=presence، النطاق وعدد المعروضين، IP وUA) **مرة كل 10 دقائق لكل مستخدم** لا عند كل تحديث؛ الاطلاع على النفس لا يُسجَّل. `GET /api/presence/access-log` (صلاحية `presence.audit`) آخر 100 سجل؛ تبويب «من اطّلع على المتابعة» في الشاشة.
 
 ## الملفات والهجرة
-`drizzle/0021_presence.sql` (+journal؛ بعد 0020، لا تعديل لما سبق): يُكمل صلاحيات الحسابات القائمة (self للجميع عدا member، all لمن لديه dashboard.manager، team لأمناء الأمانات) + فهرس `audit_logs(module, created_at desc)`؛ idempotent. · `server/presenceMath.ts` · `server/presence.ts` · `server/activity.ts` (+`liveTabCount`) · `server/dashboard.ts` · rbac.ts/types/poms.ts/storage.ts (الدور والصلاحيات) · `src/components/presence/PresenceView.tsx` (قسم «المتابعة الحية»، RTL، أهداف لمس 44px، تحديث كل 20 ث والشاشة ظاهرة) · EmployeesView وnavConfig وApp.
+`drizzle/0021_presence.sql` (+journal؛ بعد 0020، لا تعديل لما سبق): يُكمل صلاحيات الحسابات القائمة (self للجميع عدا member، all لمن لديه dashboard.manager من الأدوار الإدارية فقط، team لأمناء الأمانات؛ عُدّل 0021 في مكانه بقرار المالك لأنه لم يُطبَّق إلا على قواعد تطوير مؤقتة وrc.3 ينتهي عند 0018) + فهرس `audit_logs(module, created_at desc)`؛ idempotent. · `server/presenceMath.ts` · `server/presence.ts` · `server/activity.ts` (+`liveTabCount`) · `server/dashboard.ts` · rbac.ts/types/poms.ts/storage.ts (الدور والصلاحيات) · `src/components/presence/PresenceView.tsx` (قسم «المتابعة الحية»، RTL، أهداف لمس 44px، تحديث كل 20 ث والشاشة ظاهرة) · EmployeesView وnavConfig وApp.
 اختبارات: `test-presence-math.mts` (14، في static) · `test-presence.mjs` (API/DB) · `pw-presence.mjs` (Chrome، 13) في مرحلة functional على خادمها الثالث (حد الدخول مرفوع لهذا الخادم المؤقت فقط)؛ pw-shell يتوقع 21 عنصرًا.
 
 ## حدود وبواقٍ

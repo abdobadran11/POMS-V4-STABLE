@@ -101,9 +101,9 @@ await pg.query(`UPDATE employees SET permissions='["dashboard.manager","chat.use
 await pg.query(`UPDATE employees SET permissions='["chat.use"]'::jsonb WHERE uid IN ($1,$2)`, [lead.uid, mem.uid]);
 for (let pass = 0; pass < 2; pass++) for (const stmt of file) await pg.query(stmt);
 const perms = async (u) => (await sql(`SELECT permissions FROM employees WHERE uid=$1`, [u.uid]))[0].permissions;
-check('an existing manager-dashboard account keeps seeing everyone (presence.all) and can see itself', (await perms(mgr)).includes('presence.all') && (await perms(mgr)).includes('presence.self'));
+check('a plain employee that held dashboard.manager does NOT become a viewer of everyone: only presence.self (owner decision 2026-12-13)', !(await perms(mgr)).includes('presence.all') && (await perms(mgr)).includes('presence.self'));
 check('an existing plain employee gets only presence.self, a leader gets presence.team, a member gets nothing', JSON.stringify((await perms(nop)).filter((p) => p.startsWith('presence.'))) === '["presence.self"]' && (await perms(lead)).includes('presence.team') && !(await perms(lead)).includes('presence.all') && !(await perms(mem)).some((p) => p.startsWith('presence.')));
-check('running the back-fill twice never duplicates a permission', (await perms(mgr)).filter((p) => p === 'presence.all').length === 1 && (await perms(nop)).filter((p) => p === 'presence.self').length === 1);
+check('running the back-fill twice never duplicates a permission', (await perms(mgr)).filter((p) => p === 'presence.self').length === 1 && (await perms(nop)).filter((p) => p === 'presence.self').length === 1);
 
 await pg.end();
 const n = results.filter(Boolean).length; console.log(`\n${n}/${results.length} passed`); process.exit(n === results.length ? 0 : 1);
