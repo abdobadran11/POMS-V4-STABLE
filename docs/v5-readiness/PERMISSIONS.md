@@ -7,21 +7,25 @@ Permission keys are `<area>.<action>`. A role has a default set; an administrato
 
 | Role | Label | Level | Default permissions |
 |---|---|---|---|
-| `super_admin` | مدير النظام (Super Admin) | 100 | 82 |
-| `secretary_general` | الأمين العام | 80 | 37 |
-| `secretariat_leader` | أمين أمانة | 60 | 21 |
-| `employee` | موظف | 40 | 18 |
-| `reception` | موظف استقبال | 40 | 9 |
-| `followup` | موظف متابعة | 40 | 24 |
-| `printing` | موظف طباعة | 40 | 4 |
+| `super_admin` | مدير النظام (Super Admin) | 100 | 84 |
+| `secretary_general` | الأمين العام | 80 | 39 |
+| `secretariat_leader` | أمين أمانة | 60 | 22 |
+| `employee` | موظف | 40 | 19 |
+| `reception` | موظف استقبال | 40 | 10 |
+| `followup` | موظف متابعة | 40 | 25 |
+| `printing` | موظف طباعة | 40 | 5 |
 | `member` | عضو | 20 | 3 |
 
 A user can only manage accounts of a LOWER level than their own (`assertCanManageTargetUser`).
 
-## Catalogue (82 keys) and the routes that enforce each
+## Catalogue (84 keys) and the routes that enforce each
 
 ### لوحة التحكم
 - `dashboard.manager` (view): لوحة تحكم مدير النظام — routes: GET /api/dashboard/executive, GET /api/letter-copy-register/:code, POST /api/letter-issues/:id/cancel, GET /api/letter-issues/:id/copies, GET /api/letter-issues/:id/copies/:code
+
+### المأموريات
+- `missions.use` (view): المأموريات الشخصية — enforced inside handlers / not a route gate
+- `missions.manage` (manage): إدارة واعتماد المأموريات — enforced inside handlers / not a route gate
 
 ### المواطنون
 - `citizens.view` (view): عرض سجل المواطنين — routes: GET /api/c360/card/:regno, GET /api/c360/citizens/:id, GET /api/c360/citizens/:id/documents, GET /api/c360/citizens/:id/events, POST /api/c360/citizens/:id/events, GET /api/c360/citizens/:id/family … (+26)
@@ -134,11 +138,11 @@ A user can only manage accounts of a LOWER level than their own (`assertCanManag
 
 ## Default permissions per role
 
-- `super_admin`: `dashboard.manager`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.delete`, `citizens.export`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `requests.approve`, `requests.delete`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.delete`, `archive.download`, `archive.download_original`, `archive.print`, `archive.edit`, `archive.move`, `archive.restore`, `archive.export`, `archive.scan`, `archive.folders`, `archive.confidential`, `archive.admin`, `letters.design`, `letters.templates`, `printing.execute`, `employees.manage`, `secretariats.manage`, `reports.view`, `reports.export`, `trash.restore`, `backups.manage`, `settings.manage`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `whatsapp.delete`, `whatsapp.templates`, `chat.use`, `chat.groups`, `chat.announce`, `chat.review`, `chat.export`, `c360.view`, `c360.edit`, `c360.sensitive`, `c360.stats`, `c360.export`, `c360.settings`, `directory.view`, `directory.manage`, `directory.import`, `directory.export`, `health.view`, `health.manage`, `health.availability`, `system.view`, `system.manage`, `remote.access`, `chat.settings`, `eforms.graduates.view`, `eforms.graduates.review`, `eforms.graduates.export`, `eforms.complaints.view`, `eforms.complaints.review`, `eforms.complaints.convert`, `eforms.complaints.export`, `eforms.memberships.view`, `eforms.memberships.review`, `eforms.memberships.export`, `eforms.custom.view`, `eforms.custom.review`, `eforms.custom.export`, `eforms.manage`
-- `secretary_general`: `dashboard.manager`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.export`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `requests.approve`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `letters.design`, `letters.templates`, `printing.execute`, `employees.manage`, `secretariats.manage`, `reports.view`, `reports.export`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `whatsapp.templates`, `chat.use`, `chat.groups`, `chat.announce`
-- `secretariat_leader`: `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `ministries.view`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `letters.design`, `reports.view`, `chat.use`
-- `employee`: `citizens.view`, `citizens.create`, `citizens.edit`, `requests.view`, `requests.create`, `requests.update`, `ministries.view`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `whatsapp.view`, `whatsapp.open`, `chat.use`
-- `reception`: `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `ministries.view`, `chat.use`
-- `followup`: `citizens.view`, `citizens.review`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `letters.design`, `reports.view`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `chat.use`
-- `printing`: `requests.view`, `archive.view`, `printing.execute`, `chat.use`
+- `super_admin`: `dashboard.manager`, `missions.use`, `missions.manage`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.delete`, `citizens.export`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `requests.approve`, `requests.delete`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.delete`, `archive.download`, `archive.download_original`, `archive.print`, `archive.edit`, `archive.move`, `archive.restore`, `archive.export`, `archive.scan`, `archive.folders`, `archive.confidential`, `archive.admin`, `letters.design`, `letters.templates`, `printing.execute`, `employees.manage`, `secretariats.manage`, `reports.view`, `reports.export`, `trash.restore`, `backups.manage`, `settings.manage`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `whatsapp.delete`, `whatsapp.templates`, `chat.use`, `chat.groups`, `chat.announce`, `chat.review`, `chat.export`, `c360.view`, `c360.edit`, `c360.sensitive`, `c360.stats`, `c360.export`, `c360.settings`, `directory.view`, `directory.manage`, `directory.import`, `directory.export`, `health.view`, `health.manage`, `health.availability`, `system.view`, `system.manage`, `remote.access`, `chat.settings`, `eforms.graduates.view`, `eforms.graduates.review`, `eforms.graduates.export`, `eforms.complaints.view`, `eforms.complaints.review`, `eforms.complaints.convert`, `eforms.complaints.export`, `eforms.memberships.view`, `eforms.memberships.review`, `eforms.memberships.export`, `eforms.custom.view`, `eforms.custom.review`, `eforms.custom.export`, `eforms.manage`
+- `secretary_general`: `missions.use`, `missions.manage`, `dashboard.manager`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.export`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `requests.approve`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `letters.design`, `letters.templates`, `printing.execute`, `employees.manage`, `secretariats.manage`, `reports.view`, `reports.export`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `whatsapp.templates`, `chat.use`, `chat.groups`, `chat.announce`
+- `secretariat_leader`: `missions.use`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `ministries.view`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `letters.design`, `reports.view`, `chat.use`
+- `employee`: `missions.use`, `citizens.view`, `citizens.create`, `citizens.edit`, `requests.view`, `requests.create`, `requests.update`, `ministries.view`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `whatsapp.view`, `whatsapp.open`, `chat.use`
+- `reception`: `missions.use`, `citizens.view`, `citizens.create`, `citizens.edit`, `citizens.review`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `ministries.view`, `chat.use`
+- `followup`: `missions.use`, `citizens.view`, `citizens.review`, `citizens.view_id_cards`, `requests.view`, `requests.create`, `requests.update`, `requests.assign`, `ministries.view`, `ministries.manage`, `archive.view`, `archive.upload`, `archive.download`, `archive.print`, `archive.edit`, `archive.move`, `archive.folders`, `archive.scan`, `letters.design`, `reports.view`, `whatsapp.view`, `whatsapp.open`, `whatsapp.create`, `whatsapp.edit`, `chat.use`
+- `printing`: `missions.use`, `requests.view`, `archive.view`, `printing.execute`, `chat.use`
 - `member`: `requests.view`, `ministries.view`, `chat.use`
