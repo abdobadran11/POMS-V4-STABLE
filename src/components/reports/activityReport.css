@@ -1,0 +1,10 @@
+/* T05: A4 portrait, repeating table header, no row split across pages; the application shell (menu, top bar) already carries .no-print. */
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  .activity-report { color: #000 !important; font-size: 11pt; }
+  .activity-report table { width: 100%; border-collapse: collapse; }
+  .activity-report thead { display: table-header-group; }
+  .activity-report tr { break-inside: avoid; }
+  .activity-report th, .activity-report td { border: 1px solid #444; padding: 3px 6px; text-align: right; }
+  .activity-report .report-card { break-inside: avoid; }
+}

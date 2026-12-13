@@ -6,7 +6,7 @@ import { Badge, Button, Card, type Tone } from '../../ui';
 type Status='working'|'idle'|'unconfirmed'|'left'|'absent';
 type Person={uid:string;fullName:string;jobTitle:string;roleLabel:string;isSelf:boolean;status:Status;liveTabs:number;connected:boolean;firstSeenAt:string|null;lastSeenAt:string|null;activeSeconds:number;idleSeconds:number};
 type Data={generatedAt:string;day:string;scope:'all'|'team'|'self';scopeLabel:string;teamWithoutSecretariat:boolean;canAudit:boolean;summary:Record<Status,number>;employees:Person[]};
-type Entry={actorName:string;details:string;createdAt:string};
+type Entry={actorName:string;action:string;details:string;createdAt:string};
 const label:Record<Status,string>={working:'يعمل الآن',idle:'خامل',unconfirmed:'قيد التأكيد',left:'غادر / غير متصل',absent:'لم يُرصد اليوم'};
 const tone:Record<Status,Tone>={working:'success',idle:'warn',unconfirmed:'info',left:'neutral',absent:'neutral'};
 const icon={working:CheckCircle2,idle:Coffee,unconfirmed:CircleHelp,left:LogOut,absent:UserX};
@@ -40,7 +40,7 @@ export function PresenceView(){
       {!people.length&&<p className="text-ui-muted">لا يوجد موظفون في نطاقك.</p>}
       <p className="text-xs text-ui-muted">آخر تحديث: {stamp(data.generatedAt)} · يتجدد كل 20 ثانية والشاشة ظاهرة.</p>
     </>}
-    {tab==='audit'&&<Card className="space-y-2 p-4"><h2 className="font-bold">من اطّلع على المتابعة الحية</h2><p className="text-sm text-ui-muted">يُسجَّل الاطلاع على بيانات غير بيانات صاحب الحساب مرة كل 10 دقائق لكل مستخدم.</p>
-      {log&&!log.length&&<p className="text-ui-muted">لا توجد سجلات.</p>}<ul className="space-y-2">{log?.map((x,i)=><li key={i} className="border-b border-ui-border pb-2 text-sm"><span className="font-semibold">{x.actorName}</span> · {stamp(x.createdAt)}<br/>{x.details}</li>)}</ul></Card>}
+    {tab==='audit'&&<Card className="space-y-2 p-4"><h2 className="font-bold">من اطّلع على المتابعة الحية</h2><p className="text-sm text-ui-muted">يُسجَّل الاطلاع (على الشاشة أو على تقرير المتابعة) على بيانات غير بيانات صاحب الحساب مرة كل 10 دقائق لكل مستخدم ولكل نوع.</p>
+      {log&&!log.length&&<p className="text-ui-muted">لا توجد سجلات.</p>}<ul className="space-y-2">{log?.map((x,i)=><li key={i} className="border-b border-ui-border pb-2 text-sm"><span className="font-semibold">{x.actorName}</span> · {stamp(x.createdAt)}<br/>{x.action} — {x.details}</li>)}</ul></Card>}
   </section>;
 }

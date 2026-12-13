@@ -772,6 +772,7 @@ export type AppSection =
   | 'employees'
   | 'missions'
   | 'presence'
+  | 'activityReport'
   | 'reports'
   | 'trash'
   | 'whatsapp'

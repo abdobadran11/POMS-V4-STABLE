@@ -26,6 +26,7 @@ const ChatWindow = lazy(() => import('./components/chat/ChatWindow').then((m) =>
 const CitizensHub = lazy(() => import('./components/c360/CitizensHub').then((m) => ({ default: m.CitizensHub })));
 const ArchiveHub = lazy(() => import('./components/archive/smart/ArchiveHub').then((m) => ({ default: m.ArchiveHub })));
 const LetterBuilderView = lazy(() => import('./components/letters/LetterBuilderView').then((m) => ({ default: m.LetterBuilderView })));
+const ActivityReport = lazy(() => import('./components/reports/ActivityReport').then(m=>({default:m.ActivityReport})));
 const PresenceView = lazy(() => import('./components/presence/PresenceView').then(m=>({default:m.PresenceView})));
 const MissionsView = lazy(() => import('./components/missions/MissionsView').then(m=>({default:m.MissionsView})));
 const EmployeesView = lazy(() => import('./components/employees/EmployeesView').then((m) => ({ default: m.EmployeesView })));
@@ -64,6 +65,7 @@ const VALID_SECTIONS: AppSection[] = [
   'employees',
   'missions',
   'presence',
+  'activityReport',
   'reports',
   'trash',
   'whatsapp',
@@ -405,6 +407,7 @@ function PomsAppContent() {
 
       {activeSection === 'missions' && <MissionsView />}
       {activeSection === 'presence' && <PresenceView />}
+      {activeSection === 'activityReport' && <ActivityReport />}
       {activeSection === 'employees' && (
         <EmployeesView
           employees={data.employees}
