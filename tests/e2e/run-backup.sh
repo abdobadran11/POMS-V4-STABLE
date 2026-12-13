@@ -25,7 +25,7 @@ start_server() { # code-dir port db office [ENV=VALUE ...]   (NOKEY=1 starts it 
     psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE DATABASE $db OWNER poms_app" >/dev/null 2>&1; migrate "$db" || { echo "migration failed ($db)"; return 1; }
   fi
   (cd "$dir" && exec env PORT=$port HOST=127.0.0.1 NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$db \
-    OFFICE_STORAGE_DIR="$office" POMS_DISABLE_AUTOMATED_BACKUP=true APP_URL=http://localhost:$port "${keyenv[@]}" SESSION_SECRET="$BKKEY-s" POMS_LOGIN_RATE_MAX=500 "$@" npx tsx server.ts >"$WORK/server-$port.log" 2>&1) &
+    OFFICE_STORAGE_DIR="$office" POMS_DISABLE_AUTOMATED_BACKUP=true POMS_DISABLE_REQUEST_ARCHIVE_WORKER=true APP_URL=http://localhost:$port "${keyenv[@]}" SESSION_SECRET="$BKKEY-s" POMS_LOGIN_RATE_MAX=500 "$@" npx tsx server.ts >"$WORK/server-$port.log" 2>&1) &
   PIDS+=($!); for _ in $(seq 1 60); do curl -sf -o /dev/null "http://127.0.0.1:$port/api/health" && return 0; sleep 1; done
   echo "server $port did not start"; tail -20 "$WORK/server-$port.log"; return 1
 }

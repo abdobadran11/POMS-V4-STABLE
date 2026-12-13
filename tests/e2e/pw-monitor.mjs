@@ -13,7 +13,9 @@ const boss = (await api('POST', '/api/auth/login', { username: admin.user, passw
 const mk = async (u, role) => { const password = pw(); await api('POST', '/api/employees', { username: u, password, fullName: `موظف ${u}`, jobTitle: 'موظف', department: 'عام', role, status: 'active' }, boss); return { u, password }; };
 const sfx = crypto.randomBytes(3).toString('hex'); const owner = await mk('pw_mon_owner_' + sfx, 'office_owner'); const worker = await mk('pw_mon_worker_' + sfx, 'employee');
 // a clean slate for the panel: an earlier suite on this server left its state, and its anchor next to the signing key must go with it (a leftover anchor would rightly halt a brand-new state)
-await pg.query('TRUNCATE monitor_enroll_sessions, monitor_devices, monitor_publisher_state, monitor_events RESTART IDENTITY CASCADE'); fs.rmSync(path.join(KEYDIR, 'monitor', 'monitor-anchor.json'), { force: true }); fs.rmSync(path.join(MONOUT, 'snapshot.json'), { force: true });
+for (let i = 0; ; i++) {   // the server's publisher tick (every second here) can hold row locks on these tables while TRUNCATE wants the exclusive lock: PostgreSQL then aborts one side with 40P01 (deadlock). Only the test truncates, so retrying is the right answer.
+    try { await pg.query('TRUNCATE monitor_enroll_sessions, monitor_devices, monitor_publisher_state, monitor_events RESTART IDENTITY CASCADE'); break; } catch (e) { if (e.code !== '40P01' || i >= 8) throw e; await new Promise((r) => setTimeout(r, 400 + 300 * i)); }
+  } fs.rmSync(path.join(KEYDIR, 'monitor', 'monitor-anchor.json'), { force: true }); fs.rmSync(path.join(MONOUT, 'snapshot.json'), { force: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] }); const errors = [];
 async function open(user, viewport = { width: 1280, height: 900 }, hash = 'monitor') {
   const ctx = await browser.newContext({ viewport, locale: 'ar-EG', acceptDownloads: true }); const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200))); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 200)); });
@@ -50,6 +52,7 @@ try {
   const codeBox = page.getByLabel(/رمز التأكيد/); await codeBox.fill(acc.code === '00000000' ? '00000001' : '00000000'); await page.getByRole('button', { name: 'تأكيد وتفعيل' }).click();
   await page.getByText('المحاولات المتبقية: 2').first().waitFor({ timeout: 15000 }).then(() => check('a wrong code shows the attempts left (2)', true), () => check('a wrong code shows the attempts left (2)', false, 'message not shown'));
   await codeBox.fill(acc.code); await page.getByRole('button', { name: 'تأكيد وتفعيل' }).click(); await page.getByText('تم تفعيل الجهاز').waitFor({ timeout: 20000 });
+  await page.getByText('هاتف المالك التجريبي').first().waitFor({ timeout: 15000 }).catch(() => {});   // message first, device list refresh right after
   check('the right code activates the device: it appears as active with its fingerprint, and the first snapshot exists', await page.getByText('هاتف المالك التجريبي').count() >= 1 && await page.getByText('فعّال', { exact: true }).count() >= 1 && fs.existsSync(path.join(MONOUT, 'snapshot.json')));
   const first = await step(phone, new Uint8Array(fs.readFileSync(path.join(MONOUT, 'snapshot.json'))), Date.now() + 1000); check('the real consumer opens the snapshot the panel produced', first.action === 'ok', first);
   await shot(page, 'monitor-3-active');
@@ -64,6 +67,7 @@ try {
   await page.getByRole('button', { name: 'إبطال', exact: true }).click(); const confirmBtn = page.getByRole('button', { name: 'تأكيد الإبطال' });
   check('the last device cannot be revoked until the owner ticks the explicit understanding', await confirmBtn.isDisabled() && await page.getByText(/آخر جهاز فعّال/).count() >= 1);
   await shot(page, 'monitor-4-revoke'); await page.getByLabel(/أفهم أن العرض سيتوقف/).check(); await confirmBtn.click(); await page.getByText('تم إبطال الجهاز').waitFor({ timeout: 20000 });
+  await page.getByText(/أُصدر 1 من 29/).first().waitFor({ timeout: 15000 }).catch(() => {});   // same ordering: message first, status refresh right after
   check('the panel shows the terminal series (1 of 29) and the phone is ended', await page.getByText(/أُصدر 1 من 29/).count() === 1 && (await step(phone, new Uint8Array(fs.readFileSync(path.join(MONOUT, 'snapshot.json'))), Date.now() + 2000)).action === 'ended');
   await shot(page, 'monitor-5-terminal');
 
@@ -72,6 +76,7 @@ try {
   check('a halt is shown as an alert with a plain explanation and a deliberate action', await page.getByRole('alert').filter({ hasText: 'استُعيدت من نسخة قديمة' }).count() >= 1 && await page.getByRole('button', { name: 'تشغيل النشر المحلي' }).isDisabled().catch(() => true));
   await shot(page, 'monitor-6-halted'); await page.getByRole('button', { name: 'مصالحة بجيل جديد…' }).click(); const go = page.getByRole('button', { name: 'تنفيذ المصالحة' }); check('reconciliation needs the exact word typed', await go.isDisabled());
   await page.getByLabel(/اكتب NEW-EPOCH/).fill('NEW-EPOCH'); await go.click(); await page.getByText('تمت المصالحة بجيل جديد').waitFor({ timeout: 20000 });
+  await page.getByText('جاهز: لا أجهزة بعد').first().waitFor({ timeout: 15000 }).catch(() => {});   // the success message shows before the panel's own status refresh lands (run() awaits refresh afterwards): wait for the status, then assert
   check('after the reconciliation the publisher is ready again with no devices and no old output', await page.getByText('جاهز: لا أجهزة بعد').count() === 1 && !fs.existsSync(path.join(MONOUT, 'snapshot.json')));
   await o.ctx.close();
 

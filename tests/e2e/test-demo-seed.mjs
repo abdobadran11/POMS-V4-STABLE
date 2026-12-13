@@ -7,7 +7,7 @@ const results = []; const check = (n, c, d = '') => { results.push(!!c); console
 const tool = new URL('../../tools/dev/seed-demo-v43.mjs', import.meta.url).pathname; const env = { ...process.env, DEMO_ADMIN_USER: admin.user, DEMO_ADMIN_PASS: admin.pass };
 const run = (args, e = env) => spawnSync(process.execPath, [tool, ...args], { env: e, encoding: 'utf8' });
 const pg = new Client({ connectionString: PGURL }); await pg.connect();
-check('it refuses the office ports and non-local servers', run(['--base', 'http://localhost:3000', '--pg', PGURL]).status === 2 && run(['--base', 'http://10.0.0.5:3100', '--pg', PGURL]).status === 2 && run(['--base', BASE, '--pg', 'postgres://a:b@127.0.0.1:5432/x']).status === 2 && run(['--base', BASE, '--pg', PGURL], { ...process.env }).status === 2);
+check('it refuses the office ports and non-local servers', run(['--base', 'http://localhost:3000', '--pg', PGURL]).status === 2 && run(['--base', 'http://10.0.0.5:3100', '--pg', PGURL]).status === 2 && run(['--base', BASE, '--pg', `postgres://a:b@127.0.0.1:${5400 + 32}/x`]).status === 2 && run(['--base', BASE, '--pg', PGURL], { ...process.env }).status === 2);
 const first = run(['--base', BASE, '--pg', PGURL]);
 check('it creates the demo accounts, activity days and missions, and prints their passwords', first.status === 0 && /demo data created: 8 accounts/.test(first.stdout) && /demo_owner\s+\S+/.test(first.stdout), first.stdout + first.stderr);
 const pwd = (u) => new RegExp(`${u}\\s+(\\S+)`).exec(first.stdout)?.[1];

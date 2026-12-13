@@ -42,6 +42,11 @@ const FUTURE_DDL = `
 
 const A_ctx = await setup(A, 'A', pgA); const B_ctx = await setup(B, 'B', pgB, { admin: 'localboss', emp: 'localemp' });
 await pgA.query(FUTURE_DDL); await pgB.query(FUTURE_DDL);
+// Deterministic Smart Archive content on A: the background request-archive worker is OFF in this stage (run-backup.sh), so the archive only changes through explicit actions
+// (the request lifecycle suite covers the worker). Two real files make the file mirror part of what the restore on another machine must carry.
+const uploadA = async (name, text) => (await fetch(`${BASE_A}/api/dms/upload?folder=root&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${A_ctx.token}` }, body: Buffer.from(text) })).status;
+const upStatuses = [await uploadA('backup-test-1.txt', 'synthetic archive file one'), await uploadA('backup-test-2.txt', 'synthetic archive file two')];
+check('two synthetic archive files were uploaded on A before the backup (so the file mirror matters)', upStatuses.every((x) => x === 200 || x === 201), upStatuses);
 const cat = await loadCatalog(pgA);
 const dataTables = cat.tables.filter((t) => !NEVER.has(t) && !isDms(t));
 const replaceTables = dataTables.filter((t) => !(t in MERGE) && t !== 'account_recovery_keys' && t !== 'chat_settings' && t !== 'ef_credentials');   // «insert missing» tables: never replaced (ef_credentials: see test-backup-credentials.mjs)
@@ -139,11 +144,19 @@ const fileName = (await q(pgA, 'SELECT file_name, rel_file_path, size_bytes, che
 fs.mkdirSync(path.join(OFFICE_B, '.system_db', 'encrypted_backups'), { recursive: true }); fs.copyFileSync(path.join(OFFICE_A, fileName.rel_file_path), path.join(OFFICE_B, fileName.rel_file_path));
 await pgB.query("INSERT INTO backup_records (id, backup_type, file_name, rel_file_path, size_bytes, checksum_sha256, encrypted, status, created_by_uid, created_by_name, notes) VALUES ($1, 'manual', $2, $3, $4, $5, true, 'verified', 'x', 'x', 'نسخة قادمة من جهاز آخر')", ['bk-from-a', fileName.file_name, fileName.rel_file_path, fileName.size_bytes, fileName.checksum_sha256]);
 const catB = await loadCatalog(pgB); check('database B is empty apart from its own administrator, and has the same schema', Number((await q(pgB, 'SELECT count(*)::int n FROM citizens'))[0].n) === 0 && catB.tables.length === cat.tables.length);
+// The Smart Archive files do not travel inside the encrypted file: they sit in a separate, SHA-256-verified mirror (docs/SMART-ARCHIVE.md, guide 09 step 3 "bring the archive files back").
+// Since the request lifecycle (migration 0022) every registered request has an archive PDF, so database A now holds archive files: without the mirror the restore on the new machine must be REFUSED and change nothing.
+const MIRROR_A = path.join(OFFICE_A, '.system_db', 'dms_blob_backup'), MIRROR_B = path.join(OFFICE_B, '.system_db', 'dms_blob_backup');
+const archBlobs = (await q(pgA, 'SELECT sha256 FROM dms_blobs')).map((r) => r.sha256);
+const noMirror = await B('POST', '/api/backups/bk-from-a/restore', {}, B_ctx.token);
+check('without the archive file mirror a restore on another machine is REFUSED (422, files listed as missing) and database B stays empty', archBlobs.length > 0 && noMirror.status === 422 && /مفقود/.test(JSON.stringify(noMirror.data)) && Number((await q(pgB, 'SELECT count(*)::int n FROM citizens'))[0].n) === 0 && Number((await q(pgB, 'SELECT count(*)::int n FROM dms_documents'))[0].n) === 0, [archBlobs.length, noMirror.status, noMirror.data]);
+fs.cpSync(MIRROR_A, MIRROR_B, { recursive: true });   // what the operator does on the new machine: put the archive mirror next to the backup
 const dryB = await B('POST', '/api/backups/bk-from-a/restore', { dryRun: true }, B_ctx.token);
 check('into an empty database there is no collateral', dryB.status === 200 && dryB.data.plan.collateral.length === 0, dryB.data.plan?.collateral);
 const okB = await B('POST', '/api/backups/bk-from-a/restore', {}, B_ctx.token);
 const fpB = await fingerprint(pgB, replaceTables); const wrongB = diffFingerprints(fp0, fpB);
 check('restoring on another machine (empty database): every table equals the original, row by row', okB.status === 200 && wrongB.length === 0, [okB.status, okB.data?.error, wrongB]);
+check('the archive files arrived on the new machine from the mirror, byte for byte (SHA-256), and their documents are in the database', okB.status === 200 && archBlobs.every((sha) => { const f = path.join(OFFICE_B, '.system_db_dms', 'blobs', sha.slice(0, 2), sha.slice(2, 4), sha); return fs.existsSync(f) && crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex') === sha; }) && Number((await q(pgB, 'SELECT count(*)::int n FROM dms_documents'))[0].n) === Number((await q(pgA, 'SELECT count(*)::int n FROM dms_documents'))[0].n), archBlobs.length);
 const CRED_COLS = ['id', 'label', 'client_email', 'project_id', 'encrypted_key', 'key_fingerprint', 'created_by_uid', 'created_by_name', 'created_at', 'rotated_at', 'revoked_at'];   // everything except the two «not verified yet» marks a restore sets on inserted rows
 check('Google credentials (insert-missing policy) arrive on the empty machine unchanged apart from the «not verified yet» mark', diffFingerprints(await fingerprint(pgA, ['ef_credentials'], { ef_credentials: CRED_COLS }), await fingerprint(pgB, ['ef_credentials'], { ef_credentials: CRED_COLS })).length === 0 && Number((await q(pgB, "SELECT count(*)::int n FROM ef_credentials WHERE last_verified_at IS NULL AND last_verify_error <> ''"))[0].n) === Number((await q(pgA, 'SELECT count(*)::int n FROM ef_credentials'))[0].n));
 check('…the accounts of the source machine arrive and the local administrator is kept (and stays signed in)', Number((await q(pgB, "SELECT count(*)::int n FROM employees WHERE username IN ('boss','emp2','localboss','localemp')"))[0].n) === 4 && (await B('GET', '/api/auth/me', undefined, B_ctx.token)).status === 200);
