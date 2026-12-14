@@ -24,6 +24,7 @@ import { registerDirectoryRoutes } from './directory/routes.ts';
 import { registerSpreadsheetRoutes } from './spreadsheets.ts';
 import { registerHealthRoutes } from './directory/health.ts';
 import { registerLetterIssues } from './directory/letter-issues.ts';
+import { registerPrintRoutes } from './print/routes.ts';
 import { registerCorrRoutes } from './directory/corr.ts';
 import { kickArchiveStructure, requestStep, resumeCitizenFolder, resumeRequestFile, suspendCitizenFolder, suspendRequestFile, syncCitizen, syncMinistry, registerArchiveStructureRoutes } from './archive/index.ts';
 import { archiveRequest, kickRequestArchive, reconcileRequestArchives, requestArchiveStatus, suspendRequestArchive } from './requestArchive.ts';
@@ -5696,6 +5697,7 @@ export function createPomsApp() {
   registerHealthRoutes(app, chatCtx);
   registerCorrRoutes(app, chatCtx);
   registerLetterIssues(app, chatCtx);
+  registerPrintRoutes(app, chatCtx);
   registerNetworkRoutes(app, chatCtx, { tlsDir: tlsDirPath(), port: PORT, httpsPort: httpsPortNum() });
   registerSystemRoutes(app, chatCtx, { port: PORT });
   const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);

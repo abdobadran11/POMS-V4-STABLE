@@ -12,7 +12,7 @@ import zlib from 'node:zlib';
 const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'poms-budget-'));
 const BUDGET = { entryRawKB: 650, entryGzipKB: 190, initialRawKB: 720 };
-const HEAVY = { excel: /node_modules\/xlsx\//, word: /node_modules\/docx\//, charts: /node_modules\/(recharts|victory-vendor|d3-[a-z-]+|es-toolkit|decimal\.js-light)\//, qr: /node_modules\/qrcode\//, pptx: /node_modules\/pptx-preview\//, pdf: /node_modules\/pdfjs-dist\// };
+const HEAVY = { editor: /vendor\/tiptap\//, excel: /node_modules\/xlsx\//, word: /node_modules\/docx\//, charts: /node_modules\/(recharts|victory-vendor|d3-[a-z-]+|es-toolkit|decimal\.js-light)\//, qr: /node_modules\/qrcode\//, pptx: /node_modules\/pptx-preview\//, pdf: /node_modules\/pdfjs-dist\// };
 let fails = 0, total = 0; const check = (n, c, d = '') => { total++; if (!c) fails++; console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
 try {
   execFileSync('npx', ['vite', 'build', '--sourcemap', '--outDir', OUT], { cwd: APP, stdio: 'pipe' });
@@ -29,6 +29,8 @@ try {
   const initialRaw = initial.reduce((a, f) => a + raw(f), 0);
   console.log(`entry ${raw(entry).toFixed(0)} kB (gzip ${gz(entry).toFixed(0)}), start-up total ${initialRaw.toFixed(0)} kB in ${initial.length} chunk(s); ${all.length} JS chunks overall`);
   check(`entry chunk ≤ ${BUDGET.entryRawKB} kB`, raw(entry) <= BUDGET.entryRawKB, raw(entry)); check(`entry chunk ≤ ${BUDGET.entryGzipKB} kB gzip`, gz(entry) <= BUDGET.entryGzipKB, gz(entry)); check(`everything loaded at start-up ≤ ${BUDGET.initialRawKB} kB`, initialRaw <= BUDGET.initialRawKB, initialRaw);
+  const editorChunk = all.find((f) => sources(f).some((s) => /vendor\/tiptap\//.test(s))); // print centre: the A4 editor loads only when a document is opened; its size is documented in docs/PRINT-CENTER-AR.md
+  if (editorChunk) { console.log(`print editor chunk ${path.basename(editorChunk)}: ${raw(editorChunk).toFixed(0)} kB (gzip ${gz(editorChunk).toFixed(0)})`); check('the print editor chunk stays under 520 kB (160 kB gzip)', raw(editorChunk) <= 520 && gz(editorChunk) <= 160, [raw(editorChunk), gz(editorChunk)]); }
   check('the design-system preview page (#ui-kit) is not shipped', !all.some((f) => /UiKit/i.test(f)) && !all.some((f) => sources(f).some((s) => /src\/ui\/UiKit/.test(s))));
 } catch (e) { fails++; console.log('FAIL exception ' + String(e.stderr ?? e).slice(0, 500)); }
 fs.rmSync(OUT, { recursive: true, force: true });

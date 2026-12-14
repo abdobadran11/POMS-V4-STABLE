@@ -33,3 +33,20 @@
 | Suite used | DHKEM(P-256, HKDF-SHA256) 0x0010 / HKDF-SHA256 0x0001 / AES-256-GCM 0x0002, mode Base — nothing else is reachable from `server/monitor/hpke.ts` |
 | Packaging | imported by relative path, so the esbuild server bundle (Windows) inlines it; no runtime lock change |
 | Not available | an independent security review of the library (contract D-08 stays a blocker for real data) |
+
+## tiptap/poms-editor-3.35.2.js (TipTap 3.35.2 + ProseMirror) — the print centre's A4 editor
+| | |
+|---|---|
+| Why vendored | The print centre's editor must work with NO network (CDN or registry), under the strict CSP (no `eval`), and be rebuilt identically on any machine. The exact bytes are pinned like SheetJS / hpke: one ESM file in Git, checked by the static gate. TipTap is a thin layer over ProseMirror; together they are about 20 small MIT packages that are not otherwise in the project. |
+| What it is | `esbuild` bundle (ESM, not minified, ASCII only) of `vendor/tiptap/build/entry.js`, which re-exports only the symbols the editor uses (`Editor`, `Node`, the formatting / list / table / image / history extensions). Built from the exact versions pinned in `vendor/tiptap/build/package-lock.json` (npm `integrity` hashes) with `esbuild` 0.28.2. Rebuilding gives the same bytes (checked 2026-12-14). |
+| SHA-256 | `0b5b2e2ec3126a8bb8bd22cd0d18f1baf24000804274f35c9ce1381710ee9299` (`vendor/SHA256SUMS`), 883,576 bytes (the lazy `A4Editor` chunk of the app is about 425 KB minified / 130 KB gzip together with the editor code) |
+| Packages inside | `@tiptap/core`, `@tiptap/pm`, `@tiptap/extension-{bold,document,hard-break,heading,image,italic,list,paragraph,table,text,text-align,text-style,underline}`, `@tiptap/extensions`, `prosemirror-{changeset,commands,dropcursor,gapcursor,history,inputrules,keymap,model,schema-list,state,tables,transform,view}`, `orderedmap`, `rope-sequence`, `w3c-keyname` — all MIT; licence texts in `vendor/tiptap/LICENSES.md`; listed in `THIRD_PARTY_NOTICES.md` |
+| Checked | no network access, no `eval` / `new Function` (`verify-vendor.mjs` scans every vendored `.js` on each static gate), no install scripts (the build uses `--ignore-scripts`) |
+| Types | `vendor/tiptap/poms-editor-3.35.2.d.ts` (hand-written, only the symbols the editor uses) |
+| Not on the server | the server never loads it: documents are validated by `src/lib/printDoc.ts` (a whitelist) and drawn by `server/print/render.ts`, so `windows/runtime` (the server's pinned packages) is unchanged. The Windows build bundles the editor into `dist/` with Vite from this file. |
+
+### Rebuild (to prove the bytes, or to update)
+```bash
+cd vendor/tiptap/build && npm ci --ignore-scripts && node build.mjs /tmp/poms-editor.js && sha256sum /tmp/poms-editor.js    # must equal vendor/SHA256SUMS
+```
+To update TipTap: change the versions in `build/package.json`, `npm install --ignore-scripts`, rebuild, repeat the checks above, replace the file name, `SHA256SUMS`, `THIRD_PARTY_NOTICES.md` and the import in `src/components/print/editorExtensions.ts` / `A4Editor.tsx`, then run `bash tools/cloud/gate.sh print`.

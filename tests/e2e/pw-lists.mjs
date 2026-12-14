@@ -189,7 +189,7 @@ try {
   // ---------------------------------------------------------------- print layout is unchanged: chrome hidden, content kept
   await open('dashboard'); await page.emulateMedia({ media: 'print' });
   const pr = await page.evaluate(() => ({ aside: getComputedStyle(document.querySelector('aside')).display, header: getComputedStyle(document.querySelector('header')).display, main: getComputedStyle(document.querySelector('main')).display }));
-  check('print: sidebar and top bar are hidden, the page content stays', pr.aside === 'none' && pr.header === 'none' && pr.main !== 'none', pr); await open('letters'); await page.emulateMedia({ media: 'print' });
+  check('print: sidebar and top bar are hidden, the page content stays', pr.aside === 'none' && pr.header === 'none' && pr.main !== 'none', pr); await page.evaluate(() => localStorage.setItem('poms_show_legacy_ui', '1')); await open('letters'); await page.getByRole('tab', { name: 'الخطابات القديمة' }).click().catch(() => undefined); await nap(500); await page.emulateMedia({ media: 'print' });
   check('print: the letter sheet is still printed', (await page.locator('.print-sheet').first().isVisible().catch(() => false)) || (await page.locator('.print-sheet').count()) > 0); await page.emulateMedia({ media: 'screen' });
 
   // ---------------------------------------------------------------- typing latency on a throttled CPU, list with thousands of records

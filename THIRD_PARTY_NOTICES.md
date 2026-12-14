@@ -90,4 +90,6 @@ MIT 539 · ISC 39 · Apache-2.0 25 · BSD-2-Clause 16 · BSD-3-Clause 11 · Blue
 | الحزمة | الإصدار | الترخيص | ملاحظة |
 |---|---|---|---|
 | panva/hpke (HPKE RFC 9180) | 1.1.10 | MIT | ملف واحد مضمّن في `vendor/monitor/hpke-1.1.10.js` ببصمة SHA-256 مثبّتة، نصه في `vendor/monitor/hpke-1.1.10.LICENSE.md` |
+| @tiptap/* و prosemirror-* (محرر صفحة الطباعة A4) | 3.35.2 / ProseMirror (انظر `vendor/tiptap/LICENSES.md`) | MIT | ملف واحد مضمّن في `vendor/tiptap/poms-editor-3.35.2.js` ببصمة SHA-256 مثبّتة، نصوص التراخيص في `vendor/tiptap/LICENSES.md` |
+| Cairo (خط، ملفات woff2 تُستعمل أيضًا في PDF الطباعة) و DejaVu Sans | كما في `public/fonts` | OFL / Bitstream Vera | `server/dms/fonts/`, `public/fonts/` (نص الترخيص بجانب الخطوط) |
 | @noble/ed25519 (نسخة مرجعية للمستهلك، للاختبار فقط) | كما في المستهلك | MIT | في `tests/monitor-consumer-ref/` ولا تُشحن مع البرنامج |

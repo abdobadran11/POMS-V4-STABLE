@@ -20,4 +20,6 @@ for (const [f, h] of Object.entries(sums).filter(([f]) => !f.endsWith('.tgz'))) 
   const file = path.join(vendor, f); if (!fs.existsSync(file)) { bad.push(`${f}: listed in vendor/SHA256SUMS but missing`); continue; }
   const got = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); if (got !== h) bad.push(`${f}: SHA-256 ${got} is not the reviewed one (${h})`); else ok(`${f} matches vendor/SHA256SUMS`);
 }
+// vendored browser bundles must not contain eval / new Function (the app's CSP forbids them) or network calls
+for (const f of Object.keys(sums).filter((x) => x.endsWith('.js') && x.startsWith('tiptap/'))) { const src = fs.readFileSync(path.join(vendor, f), 'utf8'); for (const [re, what] of [[/(?<![\w.$])eval\s*\(/, 'eval('], [/new\s+Function\s*\(/, 'new Function('], [/\bXMLHttpRequest\b|\bfetch\s*\(|\bWebSocket\b/, 'a network call']]) if (re.test(src)) bad.push(`${f}: contains ${what}`); else ok(`${f} has no ${what}`); }
 if (bad.length) { for (const b of bad) console.error(`FAIL  ${b}`); process.exit(1); }

@@ -25,6 +25,7 @@ const RequestsView = lazy(() => import('./components/requests/RequestsView').the
 const ChatWindow = lazy(() => import('./components/chat/ChatWindow').then((m) => ({ default: m.ChatWindow })));
 const CitizensHub = lazy(() => import('./components/c360/CitizensHub').then((m) => ({ default: m.CitizensHub })));
 const ArchiveHub = lazy(() => import('./components/archive/smart/ArchiveHub').then((m) => ({ default: m.ArchiveHub })));
+const PrintCenter = lazy(() => import('./components/print/PrintCenter').then((m) => ({ default: m.PrintCenter })));
 const LetterBuilderView = lazy(() => import('./components/letters/LetterBuilderView').then((m) => ({ default: m.LetterBuilderView })));
 const ActivityReport = lazy(() => import('./components/reports/ActivityReport').then(m=>({default:m.ActivityReport})));
 const PresenceView = lazy(() => import('./components/presence/PresenceView').then(m=>({default:m.PresenceView})));
@@ -49,6 +50,7 @@ import { AppSection } from './types/poms';
 import { PROFILE_TABS, type ProfileTab } from './components/c360/CitizenProfile';
 import type { FollowUpFilter } from './components/c360/followUp';
 import { DashWidgets } from './components/c360/DashWidgets';
+import { useShowLegacyLetters } from './components/print/legacySwitch';
 
 const VALID_SECTIONS: AppSection[] = [
   'dashboard',
@@ -110,6 +112,7 @@ function EnsureChatData({ ensure }: { ensure: (keys: HeavyKey[]) => Promise<void
 function PomsAppContent() {
   const { employee, loading, hasPermission } = useAuth();
   const data = usePomsData();
+  const showLegacyLetters = useShowLegacyLetters(); // INTEGRATION POINT: becomes useUiFlags().showLegacyUi (see components/print/legacySwitch.ts)
 
   const [isPublicPortal, setIsPublicPortal] = useState<boolean>(() =>
     window.location.pathname.startsWith('/register')
@@ -151,7 +154,7 @@ function PomsAppContent() {
 
   useEffect(() => { if (employee && !isPublicPortal) prefetchLikelyScreens(); }, [employee, isPublicPortal]);
   const ensureData = data.ensure;
-  useEffect(() => { const keys = NEEDS[activeSection]; if (employee && keys) void ensureData(keys); }, [activeSection, employee, ensureData]);
+  useEffect(() => { const keys = activeSection === 'letters' && !showLegacyLetters ? undefined : NEEDS[activeSection]; if (employee && keys) void ensureData(keys); }, [activeSection, employee, ensureData, showLegacyLetters]);
 
   useEffect(() => {
     if (employee && !isPublicPortal) {
@@ -402,14 +405,18 @@ function PomsAppContent() {
       )}
 
       {activeSection === 'letters' && (
-        <LetterBuilderView
-          requests={data.requests}
-          ministryLinks={data.requestMinistries}
-          citizens={data.citizens}
-          templates={data.letterTemplates}
-          printedDocs={data.printedDocs}
-          officeSettings={data.officeSettings}
-          onRefresh={data.refresh}
+        <PrintCenter
+          legacy={showLegacyLetters ? (
+            <LetterBuilderView
+              requests={data.requests}
+              ministryLinks={data.requestMinistries}
+              citizens={data.citizens}
+              templates={data.letterTemplates}
+              printedDocs={data.printedDocs}
+              officeSettings={data.officeSettings}
+              onRefresh={data.refresh}
+            />
+          ) : undefined}
         />
       )}
 

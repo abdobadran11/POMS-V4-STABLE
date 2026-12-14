@@ -61,7 +61,7 @@ try {
   }
   // ---- surfaces that must stay light in dark mode
   await page.evaluate(() => localStorage.setItem('poms_theme', 'dark'));
-  await go('letters'); const sheet = page.locator('.print-sheet').first();
+  await page.evaluate(() => localStorage.setItem('poms_show_legacy_ui', '1')); await go('letters'); await page.getByRole('tab', { name: 'الخطابات القديمة' }).click().catch(() => undefined); await settle(page); const sheet = page.locator('.print-sheet').first();
   if (await sheet.count()) { const st = await sheet.evaluate((e) => { const c = getComputedStyle(e); return { bg: c.backgroundColor, color: c.color }; }); check('letter paper stays white with dark ink in dark mode', st.bg === 'rgb(255, 255, 255)' && st.color !== 'rgb(255, 255, 255)', st); await sheet.screenshot({ path: path.join(OUT, 'theme-letter-dark.png') }).catch(() => undefined); }
   else check('letter preview paper present', false, 'no .print-sheet on the letters screen');
   // QR code: the citizen card QR sits on a light frame (quiet zone) in dark mode
