@@ -1,32 +1,90 @@
-DRAFT — NOT APPROVED. A legal review by the owner is required before this text is adopted. / مسودة غير معتمدة — تتطلب مراجعة المالك قبل الاعتماد.
+POMS — Software License and Copyright Notice
+ترخيص البرنامج وإشعار حقوق الطبع والنشر
+Version 1.0 — 14 December 2026 / الإصدار 1.0 — 14 ديسمبر 2026
 
-POMS Enterprise — Proprietary License (draft)
+Copyright © 2025–2026 Abdelrahman Ibrahim Badran (known as "Abdo Badran")
+حقوق الطبع والنشر © 2025–2026 عبدالرحمن إبراهيم بدران (المعروف بـ «عبده بدران»)
+All rights reserved. / جميع الحقوق محفوظة.
 
-Copyright (c) 2025-2026 Abdo Badran (عبده بدران). All rights reserved.
+Contact / للتواصل: 01120151119  (Egypt / مصر)
 
-1. Ownership. The software "POMS Enterprise" (also "POMS V4"), including its source code, user interface, documentation, designs, database schema and tooling written for it
-   (together, the "Software"), is the exclusive property of the copyright holder named above. No title or ownership is transferred by any copy, installation or use.
+NOTE: This is a general professional license text. It is recommended that a licensed lawyer reviews it before it is relied on in a dispute.
+تنبيه: نص ترخيص عام مهنيّ؛ يُوصى بمراجعته من محامٍ مرخّص قبل الاعتماد عليه في أي نزاع.
 
-2. No license by default. No right to use, copy, modify, merge, publish, distribute, sublicense, sell, host as a service, reverse engineer or create derivative works
-   is granted, except under a separate written agreement signed by the copyright holder. Access to this repository, or to a trial build, does not grant such a right.
+=========================================================================================
+ENGLISH
+=========================================================================================
+1. Ownership. "POMS" (also "POMS V4", "POMS Enterprise", "POMS Monitor"), including its source code, user interface, designs, database schema,
+   documentation, installers, tooling and tests (together, the "Software"), is the intellectual property of the copyright holder named above.
+   No title or ownership passes to anyone by copying, installing or using the Software.
 
-3. Limited trial use (to be confirmed by the owner). [DECISION NEEDED: whether, and under which conditions, an office may run a trial build; for how long; on how many devices.]
+2. No license by default. No right is granted to use, copy, modify, merge, publish, distribute, sublicense, sell, rent, host as a service,
+   reverse engineer, or create derivative works, except as expressly granted in section 3 or in a separate written agreement signed by the
+   copyright holder. Access to a repository, trial build or demo does not grant any right.
 
-4. Third-party components. The Software includes or depends on third-party components that remain under their own licenses; see THIRD_PARTY_NOTICES.md.
-   Nothing in this license restricts rights granted to you by those licenses for those components.
+3. Office use license. The copyright holder grants "Office of MP Mohamed Kleib" (مكتب النائب محمد كليب), and only that office, a non-exclusive,
+   non-transferable, non-sublicensable license to install and use the Software on the office's own computers for its internal work.
+   The license continues until the parties agree otherwise in writing or it is terminated under section 9.
 
-5. Data. The Software does not contain, and the copyright holder does not own, the data an office enters into it (citizen files, requests, archives, messages). That data
-   belongs to the office that entered it and stays on the office's own machines; no data is sent to the copyright holder.
+4. Restrictions. Without the copyright holder's prior written permission you must not: (a) copy or distribute the Software or parts of it;
+   (b) give it to, install it for, or run it for any other office, person or organisation; (c) sell, rent, or offer it as a hosted service;
+   (d) reverse engineer, decompile or extract the source of any compiled build; (e) remove, hide or alter the copyright notices, the
+   "About" screen, the credits or the footer; (f) publish the source code, design or documentation.
 
-6. No warranty. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE
-   AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+5. Customisations. Changes, additions or customisations made to the Software, whether requested by the licensee or not, belong to the
+   copyright holder unless a written agreement says otherwise.
 
-7. Governing law and venue. [DECISION NEEDED: jurisdiction — to be set by the owner with legal advice.]
+6. Third-party components. The Software uses third-party components that remain under their own licenses (see THIRD_PARTY_NOTICES.md).
+   Nothing here restricts rights those licenses give you for those components. Fonts, photographs, logos and names of public persons and
+   institutions belong to their respective owners.
 
-8. Contact. [DECISION NEEDED: owner's official contact address for licensing requests.]
+7. Data. The data an office enters (citizens, requests, archives, messages, reports) belongs to that office, stays on its own machines,
+   and is never sent to the copyright holder by the Software. Monitor publishing to the internet is disabled unless the owner turns it on.
 
----------------------------------------------------------------------------------------------------------------------------------------
-نص عربي مختصر (للمراجعة): البرنامج «POMS Enterprise» بما فيه الشيفرة والواجهة والتوثيق ملك حصري لعبده بدران، جميع الحقوق محفوظة. لا يُمنح أي حق في الاستخدام
-أو النسخ أو التعديل أو التوزيع أو الاستضافة كخدمة إلا باتفاق خطي موقّع من المالك. المكوّنات الخارجية تبقى تحت رخصها (انظر THIRD_PARTY_NOTICES.md).
-بيانات المكتب (المواطنون والطلبات والأرشيف والمراسلات) ملك للمكتب ولا تُرسَل لأي جهة. البرنامج مقدّم «كما هو» دون أي ضمان.
-البنود 3 و7 و8 قرارات مطلوبة من المالك قبل الاعتماد.
+8. No warranty; limitation of liability. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT
+   LIABLE FOR ANY INDIRECT OR CONSEQUENTIAL LOSS, OR FOR LOSS OF DATA; THE OFFICE IS RESPONSIBLE FOR KEEPING BACKUPS.
+
+9. Termination. The license ends automatically if the licensee breaches section 4. On termination the Software must be uninstalled; the
+   office keeps its own data.
+
+10. Governing law. Egyptian law applies, including Law No. 82 of 2002 on the Protection of Intellectual Property Rights. The competent
+    Egyptian courts have jurisdiction, unless the parties agree in writing to another venue.
+
+11. Contact. Licensing requests and notices: Abdelrahman Ibrahim Badran (Abdo Badran) — 01120151119.
+
+=========================================================================================
+العربية
+=========================================================================================
+١. الملكية. برنامج «POMS» (ويُسمّى أيضًا POMS V4 وPOMS Enterprise ومراقب المكتب POMS Monitor) بما فيه الشيفرة المصدرية والواجهة والتصميمات
+   ومخطط قاعدة البيانات والتوثيق وحزم التثبيت والأدوات والاختبارات (ويُسمّى «البرنامج») ملكية فكرية لصاحب حقوق الطبع والنشر المذكور أعلاه.
+   لا تنتقل ملكية أي جزء منه لأحد بالنسخ أو التثبيت أو الاستخدام.
+
+٢. لا ترخيص افتراضي. لا يُمنح أي حق في استعمال البرنامج أو نسخه أو تعديله أو دمجه أو نشره أو توزيعه أو ترخيصه من الباطن أو بيعه أو تأجيره أو
+   استضافته كخدمة أو هندسته عكسيًا أو إنشاء أعمال مشتقة منه، إلا ما نصّ عليه البند ٣ أو اتفاق كتابي موقّع من صاحب الحقوق. والاطلاع على المستودع أو
+   النسخة التجريبية لا يمنح أي حق.
+
+٣. ترخيص استخدام المكتب. يمنح صاحب الحقوق «مكتب النائب محمد كليب» وحده ترخيصًا غير حصري وغير قابل للتحويل أو للترخيص من الباطن بتثبيت البرنامج
+   واستخدامه على أجهزة المكتب نفسه في أعماله الداخلية. يستمر الترخيص حتى يتفق الطرفان كتابةً على غير ذلك أو يُنهى وفق البند ٩.
+
+٤. القيود. دون إذن كتابي مسبق من صاحب الحقوق لا يجوز: (أ) نسخ البرنامج أو أجزاء منه أو توزيعه؛ (ب) تسليمه أو تثبيته أو تشغيله لأي مكتب أو شخص أو جهة
+   أخرى؛ (ج) بيعه أو تأجيره أو تقديمه كخدمة مستضافة؛ (د) الهندسة العكسية أو فك أي نسخة مترجمة أو استخراج مصدرها؛ (هـ) إزالة إشعارات الحقوق أو شاشة
+   «حول البرنامج» أو بيانات المطوّر أو تذييل الصفحة أو إخفاؤها أو تعديلها؛ (و) نشر الشيفرة أو التصميم أو التوثيق.
+
+٥. التخصيصات. التعديلات والإضافات والتخصيصات على البرنامج، سواء طلبها المرخَّص له أو لم يطلبها، ملك لصاحب الحقوق ما لم ينص اتفاق كتابي على غير ذلك.
+
+٦. المكوّنات الخارجية. يستخدم البرنامج مكوّنات من أطراف أخرى تبقى تحت رخصها (انظر THIRD_PARTY_NOTICES.md)، ولا يقيّد هذا الترخيص حقوقك فيها بموجب تلك الرخص.
+   الخطوط والصور والشعارات وأسماء الشخصيات والمؤسسات العامة لأصحابها.
+
+٧. البيانات. البيانات التي يدخلها المكتب (المواطنون، الطلبات، الأرشيف، المراسلات، التقارير) ملك للمكتب وتبقى على أجهزته ولا يرسلها البرنامج لصاحب الحقوق.
+   نشر المونيتور على الإنترنت معطّل ما لم يفعّله المالك.
+
+٨. عدم الضمان وتحديد المسؤولية. يُقدَّم البرنامج «كما هو» دون ضمان من أي نوع، صريحًا أو ضمنيًا، بما في ذلك الصلاحية للتسويق أو لغرض معيّن أو عدم الانتهاك.
+   وبالقدر الذي يسمح به القانون لا يتحمل صاحب الحقوق أي خسارة غير مباشرة أو تبعية أو فقدان بيانات؛ والمكتب مسؤول عن الاحتفاظ بنسخ احتياطية.
+
+٩. الإنهاء. ينتهي الترخيص تلقائيًا عند مخالفة المرخَّص له للبند ٤، ويجب عندئذ إزالة البرنامج، وتبقى بيانات المكتب ملكًا له.
+
+١٠. القانون الواجب التطبيق. يسري القانون المصري، ومنه القانون رقم ٨٢ لسنة ٢٠٠٢ بشأن حماية حقوق الملكية الفكرية، وتختص المحاكم المصرية المختصة ما لم يتفق
+    الطرفان كتابةً على غير ذلك.
+
+١١. التواصل. طلبات الترخيص والإخطارات: عبدالرحمن إبراهيم بدران (عبده بدران) — 01120151119.
