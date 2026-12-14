@@ -33,8 +33,8 @@ export async function syncCitizen(citizenId: string): Promise<CitizenFolders | n
     const root = await ensureRoot(ARCHIVE_ROOTS.citizens);
     const folder = await mappedFolder('citizen', c.id, root, citizenFolderName(c));
     const requests = await sub(folder, SUB.requests); const papers = await sub(folder, SUB.papers);
-    const fp = c.fp; const item = (await getItem('citizen', c.id))!;
-    if (item.fingerprint !== fp || !item.document_id || item.status !== 'archived') {
+    const fp = c.fp; const item = (await getItem('citizen', c.id))!; const card = await getItem('citizen-card', c.id);
+    if (item.fingerprint !== fp || !card?.document_id || item.status !== 'archived') {
       injectedFault('citizen-card');
       const pdf = await renderPdf({
         heading: 'بطاقة بيانات مواطن', subtitle: 'وثيقة آلية يحدّثها النظام عند تعديل البيانات — النسخ القديمة محفوظة', footer: `${c.registration_number} · ${c.national_id}`,
@@ -48,7 +48,7 @@ export async function syncCitizen(citizenId: string): Promise<CitizenFolders | n
         ],
       });
       const doc = await storeAutoDoc({ kind: 'citizen-card', ref: c.id, folder, name: SUB.cardCitizen, title: `بطاقة بيانات ${c.full_name}`, pdf, fingerprint: fp, docType: 'بطاقة بيانات', category: 'مواطن', note: `إصدار البيانات ${c.version}` });
-      await markArchived('citizen', c.id, { folderId: folder.id, documentId: doc.documentId, fingerprint: fp, version: doc.version });
+      await markArchived('citizen', c.id, { folderId: folder.id, fingerprint: fp, version: doc.version });
       if (doc.created) await audit('إنشاء مجلد مواطن في الأرشيف', 'citizen', c.id, `${citizenFolderName(c)} ← ${doc.archiveNo}`);
       else if (doc.changed) await audit('تحديث بطاقة مواطن في الأرشيف', 'citizen', c.id, `${c.registration_number} إصدار ${doc.version}`);
     } else await markArchived('citizen', c.id, { folderId: folder.id });
@@ -67,8 +67,8 @@ export async function syncMinistry(ministryId: string): Promise<MinistryFolders 
     const folder = await mappedFolder('ministry', m.id, root, m.name);
     const sentTo = await sub(folder, SUB.sentTo); const receivedFrom = await sub(folder, SUB.receivedFrom);
     const outRoot = await mappedFolder('ministry-out', m.id, await ensureRoot(ARCHIVE_ROOTS.outgoing), m.name);
-    const fp = m.fp; const item = (await getItem('ministry', m.id))!;
-    if (item.fingerprint !== fp || !item.document_id || item.status !== 'archived') {
+    const fp = m.fp; const item = (await getItem('ministry', m.id))!; const card = await getItem('ministry-card', m.id);
+    if (item.fingerprint !== fp || !card?.document_id || item.status !== 'archived') {
       injectedFault('ministry-card');
       const pdf = await renderPdf({
         heading: 'بطاقة جهة', subtitle: 'وثيقة آلية يحدّثها النظام عند تعديل بيانات الجهة — النسخ القديمة محفوظة', footer: `${m.code}`,
@@ -80,7 +80,7 @@ export async function syncMinistry(ministryId: string): Promise<MinistryFolders 
         ],
       });
       const doc = await storeAutoDoc({ kind: 'ministry-card', ref: m.id, folder, name: SUB.cardMinistry, title: `بطاقة جهة ${m.name}`, pdf, fingerprint: fp, docType: 'بطاقة جهة', category: 'جهة', ministryId: m.id, note: `إصدار البيانات ${m.version}` });
-      await markArchived('ministry', m.id, { folderId: folder.id, documentId: doc.documentId, fingerprint: fp, version: doc.version });
+      await markArchived('ministry', m.id, { folderId: folder.id, fingerprint: fp, version: doc.version });
       if (doc.created) await audit('إنشاء مجلد جهة في الأرشيف', 'ministry', m.id, `${m.name} ← ${doc.archiveNo}`);
       else if (doc.changed) await audit('تحديث بطاقة جهة في الأرشيف', 'ministry', m.id, `${m.name} إصدار ${doc.version}`);
     } else await markArchived('ministry', m.id, { folderId: folder.id });

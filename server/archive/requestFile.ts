@@ -215,7 +215,7 @@ async function syncNow(requestId: string, opts: SyncOpts): Promise<RequestFileRe
       if (final.changed) await audit('إصدار ملخص ختامي لطلب', 'request', r.id, `${r.request_number} ← ${final.archiveNo}`, opts.actor);
       await linkToRecord(final.documentId, 'request', r.id, r.request_number);
     }
-    await markArchived('request', r.id, { folderId: fileFolder.id, documentId: log.documentId, fingerprint: logFp, version: log.version });
+    await markArchived('request', r.id, { folderId: fileFolder.id, fingerprint: logFp, version: log.version });
     return { folderId: fileFolder.id, logDocumentId: log.documentId, steps: steps.length, version: log.version };
   });
   return res.ok ? { status: 'archived', ...res.value } : { status: 'failed', error: res.error };

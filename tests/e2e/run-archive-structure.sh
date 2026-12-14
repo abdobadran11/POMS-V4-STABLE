@@ -15,7 +15,7 @@ PGPORT=55671
 mkdir -p "$OUT/screenshots"
 PIDS=()
 ONLY="${AS_ONLY:-all}"   # AS_ONLY=api|boot|perf|backup runs one part
-want() { [[ $ONLY == all || $ONLY == $1 ]]; }
+want() { [[ $ONLY == all || $ONLY == $1 || ($1 == api && $ONLY == backup) ]]; }
 
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 kill_ports() { local p pid; for p in 3671 3672 3673 3674 3675; do for pid in $(ss -ltnp 2>/dev/null | grep ":$p " | grep -o "pid=[0-9]*" | cut -d= -f2); do [[ "$(readlink /proc/$pid/cwd 2>/dev/null)" == "$APP"* ]] && kill "$pid" 2>/dev/null; done; done; }
@@ -34,7 +34,8 @@ url() { echo "postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$1"; }
 start_server() { # port db [ENV=VALUE ...]   (office folder: $WORK/office-<db>)
   local port=$1 db=$2; shift 2
   if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/"; then echo "port $port is already in use (stale test server?): refusing to run"; exit 2; fi
-  psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1 || { psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE DATABASE $db OWNER poms_app" >/dev/null 2>&1; migrate_db "$db" || return 1; }
+  psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1 || psql -qw -h 127.0.0.1 -p $PGPORT -U postgres -c "CREATE DATABASE $db OWNER poms_app" >/dev/null 2>&1
+  migrate_db "$db" || { echo "migration failed ($db)"; return 1; }   # a legacy database gets migration 0024 (and anything newer) here, exactly like an office upgrade
   (cd "$APP" && exec env PORT=$port HOST=127.0.0.1 NODE_ENV=development DISABLE_HMR=true SQL_HOST=127.0.0.1 SQL_PORT=$PGPORT \
     SQL_USER=poms_app SQL_PASSWORD=$APPPW SQL_DB_NAME=$db OFFICE_STORAGE_DIR="$WORK/office-$db" POMS_DISABLE_AUTOMATED_BACKUP=true BACKUP_ENCRYPTION_KEY="$BKKEY" SESSION_SECRET="$BKKEY-s" \
     APP_URL=http://localhost:$port POMS_LOGIN_RATE_MAX=500 "$@" npx tsx server.ts >>"$WORK/server-$port.log" 2>&1) &
