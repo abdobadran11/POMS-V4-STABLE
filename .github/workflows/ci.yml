@@ -80,6 +80,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: bash tools/cloud/setup.sh
+      - name: Firefox (the dashboard suite checks every role in Chrome and Firefox; WebKit stays optional)
+        run: npx playwright-core install --with-deps firefox
       - name: Full gate (tests/e2e/run-all.sh)
         run: bash tools/cloud/gate.sh all
         env:
