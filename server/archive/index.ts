@@ -55,8 +55,8 @@ export function runArchiveBackfill(opts: { batch?: number; maxRounds?: number; p
 let kicked = false;
 /** After a citizen / ministry / e-form change made outside the main routes: the sweep runs within a couple of seconds. */
 export function kickArchiveStructure() {
-  if (kicked || !archiveEnabled()) return; kicked = true;
-  setTimeout(() => { kicked = false; void runArchiveBackfill({ batch: 50, maxRounds: 4, daily: false }).catch((e) => console.warn('[Archive structure] sweep failed:', (e as Error)?.message ?? e)); }, 1500).unref();
+  if (kicked || !archiveEnabled() || process.env.POMS_DISABLE_ARCHIVE_STRUCTURE_WORKER === 'true') return; kicked = true;
+  setTimeout(() => { kicked = false; void runArchiveBackfill({ batch: 25, maxRounds: 4, pauseMs: 150, daily: false }).catch((e) => console.warn('[Archive structure] sweep failed:', (e as Error)?.message ?? e)); }, 1500).unref();
 }
 
 let timer: NodeJS.Timeout | undefined;
