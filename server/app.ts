@@ -8,6 +8,7 @@ import express from 'express';
 import type http from 'node:http';
 import { attachChatRealtime, registerChatRoutes, type ChatContext } from './chat.ts';
 import { registerDashboardRoutes } from './dashboard.ts';
+import { registerHomeRoutes } from './home.ts';
 import { registerDmsRoutes } from './dms/routes.ts';
 import { registerSearchRoutes } from './search/routes.ts';
 import { registerVoiceRoutes } from './voice/routes.ts';
@@ -5682,6 +5683,7 @@ export function createPomsApp() {
   };
   registerChatRoutes(app, chatCtx);
   registerDashboardRoutes(app, chatCtx);
+  registerHomeRoutes(app, chatCtx);
   registerMissionRoutes(app, chatCtx);
   registerPresenceRoutes(app, chatCtx);
   registerActivityReportRoutes(app, chatCtx);
