@@ -8,9 +8,9 @@ Conventions that every client (including V5 modules) must follow: JSON bodies; h
 | Method | Path | Auth | Permissions | Request schema | Source |
 |---|---|---|---|---|---|
 | POST | `/api/archive` | requireAuth | `archive.upload` |  | server/app.ts:3982 |
-| GET | `/api/archive-structure/day-figures` | requireAuth |  |  | server/archive/index.ts:102 |
-| POST | `/api/archive-structure/run` | requireAuth | `archive.admin` |  | server/archive/index.ts:92 |
-| GET | `/api/archive-structure/status` | requireAuth | `archive.admin` |  | server/archive/index.ts:90 |
+| GET | `/api/archive-structure/day-figures` | requireAuth |  |  | server/archive/index.ts:104 |
+| POST | `/api/archive-structure/run` | requireAuth | `archive.admin` |  | server/archive/index.ts:94 |
+| GET | `/api/archive-structure/status` | requireAuth | `archive.admin` |  | server/archive/index.ts:92 |
 | DELETE | `/api/archive/:id` | requireAuth | `archive.delete` |  | server/app.ts:4232 |
 | GET | `/api/archive/:id/file` | requireAuth | `archive.view` |  | server/app.ts:4208 |
 | POST | `/api/archive/legacy` | requireAuth | `archive.upload` |  | server/app.ts:4095 |
