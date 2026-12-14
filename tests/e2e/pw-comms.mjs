@@ -109,7 +109,7 @@ try {
 
   // ================================================================== letters + printing
   const letter = async (page, { ref, title }) => { const lab = (t) => page.getByText(t, { exact: true }).locator('..').locator('input, textarea').first(); await lab('الرقم المرجعي').fill(ref); await lab('عنوان الخطاب').fill(title); };
-  { const { ctx, page } = await pageFor(sPrn); await open(page, 'letters'); await page.getByText('منظومة الخطابات الرسمية والطباعة').waitFor({ timeout: 15000 });
+  { const { ctx, page } = await pageFor(sPrn); await open(page, 'letters'); await page.getByRole('heading', { name: 'الخطابات والطباعة' }).waitFor({ timeout: 15000 });
     const title = `خطاب اختبار الواجهة ${SFX}`; const ref = `PW-${SFX}`; await letter(page, { ref, title });
     check('letters: the live sheet follows the form (reference and title)', await eventually(async () => { const t = await page.locator('.print-sheet').first().innerText(); return t.includes(ref) && t.includes(title); }));
     // print-media snapshot of the sheet (compared before/after the conversion)
@@ -122,7 +122,7 @@ try {
     await page.emulateMedia({ media: 'screen' }); await letter(page, { ref, title });
     const frameText = eventually(async () => { const t = await page.evaluate(() => document.querySelector('#poms-pdf-print-frame')?.contentDocument?.body?.innerText || ''); return t.includes(title) && t.includes(ref) ? t : false; }, 8000); await page.getByRole('button', { name: /تصدير PDF \/ طباعة/ }).click();
     check('letters: "Export PDF / print" renders the letter (reference and title) in the print frame and confirms', !!(await frameText) && await toast(page, /نافذة حفظ وطباعة/));
-    const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null); await page.getByRole('button', { name: 'تصدير DOCX' }).click(); const d = await dl; check('letters: DOCX export downloads a .docx named after the reference', !!d && /\.docx$/.test(d.suggestedFilename()) && d.suggestedFilename().includes(ref));
+    const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null); await page.getByRole('button', { name: 'تصدير ملف Word' }).click(); const d = await dl; check('letters: DOCX export downloads a .docx named after the reference', !!d && /\.docx$/.test(d.suggestedFilename()) && d.suggestedFilename().includes(ref));
     await page.getByRole('button', { name: /اعتماد وإرسال للطباعة/ }).click();
     check('letters: approving sends the letter to the print queue and records it', await toast(page, /قائمة انتظار الطباعة/) && await eventually(async () => (await sql(`SELECT count(*)::int n FROM printed_docs WHERE title = $1`, [title]))[0].n === 1));
     await page.getByRole('tab', { name: /قائمة الطباعة/ }).click(); await page.getByText(ref).first().waitFor({ timeout: 15000 });
@@ -135,7 +135,7 @@ try {
     await page.getByRole('tab', { name: 'مصمم الخطابات' }).click(); await page.getByRole('tab', { name: /القوالب/ }).click(); await page.getByPlaceholder('مثال: خطاب تزكية لوزارة الصحة').fill(`قالب اختبار الواجهة ${SFX}`); await page.getByRole('button', { name: 'حفظ كقالب جديد' }).click();
     check('letters: saving the current letter as a template stores it', await toast(page, /تم حفظ القالب/) && (await sql(`SELECT count(*)::int n FROM letter_templates WHERE name = $1`, [`قالب اختبار الواجهة ${SFX}`]))[0].n === 1);
     await ctx.close(); }
-  { const { ctx, page } = await pageFor(sDes); await open(page, 'letters'); await page.getByText('منظومة الخطابات الرسمية والطباعة').waitFor({ timeout: 15000 });
+  { const { ctx, page } = await pageFor(sDes); await open(page, 'letters'); await page.getByRole('heading', { name: 'الخطابات والطباعة' }).waitFor({ timeout: 15000 });
     check('letters (no printing / templates permission): the designer sees the builder and queue but no templates tab', (await page.getByRole('tab', { name: /القوالب/ }).count()) === 0);
     await page.getByRole('tab', { name: /قائمة الطباعة/ }).click(); const some = page.locator('tr').filter({ hasText: `PW-${SFX}` }).first(); await some.waitFor({ timeout: 15000 });
     check('letters (no printing.execute): the queue offers no print button', (await some.getByRole('button', { name: /طباعة/ }).count()) === 0);

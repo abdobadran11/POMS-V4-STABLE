@@ -88,8 +88,10 @@ try {
   await admin.shot(path.join(OUT, 'dashboard-desktop.png'));
 
   await emp.go(BASE + '/#messenger');
-  await until(emp, `return document.body.innerText.includes('مخصصة للعمل')`);
-  check('employees see the work-use / review notice', await emp.evaluate(`return document.body.innerText.includes('مخصصة للعمل')`));
+  await until(emp, `return !!document.querySelector('[data-testid=info-hint]')`);
+  await emp.evaluate(`document.querySelector('[data-testid=info-hint]').click(); await new Promise((r) => setTimeout(r, 400)); return true;`);
+  await until(emp, `return (document.querySelector('dialog[open]')?.textContent || '').includes('مخصصة للعمل')`);
+  check('employees see the work-use / review notice (behind the ⓘ beside the chat)', await emp.evaluate(`return (document.querySelector('dialog[open]')?.textContent || '').includes('مخصصة للعمل')`));
   const unreadBefore = await admin.evaluate(`const b = document.querySelector('button[aria-label="الدردشة الداخلية"] span'); return b ? Number(b.textContent) : 0;`);
   await emp.evaluate(`
     document.querySelector('button[aria-label="محادثة جديدة"]').click();
