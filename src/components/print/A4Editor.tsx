@@ -82,12 +82,21 @@ export const A4Editor = forwardRef<A4EditorHandle, Props>(function A4Editor({ in
   const inTable = on('table'); const imageSelected = on('image');
   const off = !editable;
 
-  /** A page break belongs between blocks of the page, never inside a table cell (the PDF ignores it there): inside a table it goes right after the table. */
+  /** A page break lives BETWEEN the blocks of the page. In a paragraph it splits the paragraph at the caret (what follows starts the next page); in a list, a table or another container it goes right after that top-level block
+   *  (the PDF ignores a break inside a table cell). Done with one direct transaction so every engine behaves the same. */
   function insertBreak() {
     const ed = editorRef.current; if (!ed) return; setMenu('');
-    const { $from } = ed.state.selection;
-    for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'table') { ed.chain().focus().insertContentAt($from.after(d), { type: 'pageBreak' }).run(); return; }
-    ed.chain().focus().insertPageBreak().run();
+    ed.chain().focus().command(({ state, tr }: { state: any; tr: any }) => {
+      const { $from } = state.selection; const type = state.schema.nodes.pageBreak;
+      let at: number;
+      if ($from.depth === 1 && $from.parent.isTextblock) { tr.split($from.pos); at = $from.pos + 1; }
+      else at = $from.depth >= 1 ? $from.after(1) : state.selection.to;
+      tr.insert(at, type.create());
+      if (at + 1 >= tr.doc.content.size) tr.insert(at + 1, state.schema.nodes.paragraph.create()); // never leave the break as the last thing on the page: there must be a line to type on after it
+      const Sel = state.selection.constructor as any;
+      tr.setSelection(Sel.near(tr.doc.resolve(Math.min(at + 1, tr.doc.content.size)), 1));
+      return true;
+    }).run();
   }
 
   async function addImage(f: File | undefined) {

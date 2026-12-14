@@ -65,7 +65,7 @@ async function suite(name, type, launchOpts = {}) {
     await page.keyboard.press('Control+End'); await page.keyboard.press('Enter'); await T('tb-fields').click(); await T('field-ministry_name').click();
     check(tag('a field is inserted from the menu with one click'), (await prose().locator('.print-field[data-field=ministry_name]').count()) >= 1);
     await T('tb-pagebreak').click(); await page.keyboard.type('صفحة ثانية');
-    check(tag('a page break is inserted'), (await prose().locator('.print-page-break').count()) === 1, (await prose().innerHTML()).slice(-700));
+    check(tag('a page break is inserted'), (await prose().locator('.print-page-break').count()) === 1, { count: await prose().locator('.print-page-break').count(), tail: (await prose().innerHTML()).slice(-300) });
     const h1 = await prose().innerHTML(); await T('tb-undo').click(); const h2 = await prose().innerHTML(); await T('tb-redo').click();
     check(tag('undo / redo'), h1 !== h2 && (await prose().innerHTML()).includes('صفحة ثانية'));
     await T('tb-table').click(); await page.keyboard.type('خلية'); await T('tb-table-menu').click(); await page.getByRole('menuitem', { name: 'إضافة عمود' }).click();
