@@ -1,0 +1,28 @@
+import { Info } from 'lucide-react';
+import { useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { useUiFlags } from '../../context/UiFlagsContext';
+import { Button, Card } from '../../ui';
+import { AboutDialog } from '../layout/AboutDialog';
+
+/** «وظائف قديمة»: one switch (system administrator only). Off = the older screens are hidden from menus and tabs; nothing is deleted and old direct links open the newer screen. */
+export function LegacySwitchCard() {
+  const { employee } = useAuth(); const { showLegacyUi, setShowLegacyUi } = useUiFlags(); const { showToast } = useToast(); const [busy, setBusy] = useState(false);
+  if (employee?.role !== 'super_admin') return null;
+  const toggle = async () => { if (busy) return; setBusy(true); try { await setShowLegacyUi(!showLegacyUi); showToast(!showLegacyUi ? 'ظهرت الشاشات القديمة للمكتب كله.' : 'اختفت الشاشات القديمة. بياناتها محفوظة ولم يُحذف شيء.', 'success'); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر تغيير الإعداد. أعد المحاولة.', 'error'); } finally { setBusy(false); } };
+  return (
+    <Card className="space-y-3 p-5" data-testid="legacy-card">
+      <h2 className="text-base font-bold text-ui-link">وظائف قديمة</h2>
+      <label className="flex min-h-11 items-center gap-3 text-base font-semibold">
+        <input type="checkbox" role="switch" data-testid="legacy-switch" className="size-5" checked={showLegacyUi} disabled={busy} onChange={() => void toggle()} />
+        إظهار الشاشات القديمة (الأرشيف التقليدي، سجل المواطنين التقليدي، اختصارات الرئيسية)
+      </label>
+    </Card>
+  );
+}
+
+export function AboutButton() {
+  const [open, setOpen] = useState(false);
+  return (<><Button variant="secondary" icon={<Info className="size-4" aria-hidden="true" />} data-testid="settings-about" onClick={() => setOpen(true)}>حول البرنامج</Button><AboutDialog open={open} onClose={() => setOpen(false)} /></>);
+}

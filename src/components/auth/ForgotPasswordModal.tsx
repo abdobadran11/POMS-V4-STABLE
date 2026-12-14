@@ -213,7 +213,7 @@ export function ForgotPasswordModal({ initialUsername = '', onClose }: ForgotPas
               <KeyRound className="w-4 h-4" />
               {submitting ? 'جارٍ التحقق...' : 'تعيين كلمة المرور الجديدة'}
             </button>
-            <p className="text-[11px] text-slate-500 leading-5">
+            <p className="text-sm text-slate-500 leading-5">
               ضاع المفتاح أيضاً؟ من جهاز السيرفر نفسه افتح «لوحة التحكم» من قائمة ابدأ واختر R (Reset administrator
               password) لإنشاء كلمة مرور مؤقتة.
             </p>

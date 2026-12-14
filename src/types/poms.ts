@@ -10,7 +10,7 @@ export type EmployeeRole =
   | 'printing';
 
 export const ROLE_LABELS: Record<EmployeeRole, string> = {
-  super_admin: 'مدير النظام (Super Admin)',
+  super_admin: 'مدير النظام',
   office_owner: 'مالك المكتب',
   secretary_general: 'الأمين العام',
   secretariat_leader: 'أمين أمانة',
@@ -780,4 +780,5 @@ export type AppSection =
   | 'messenger'
   | 'chat_review'
   | 'eforms'
-  | 'settings';
+  | 'settings'
+  | 'more';

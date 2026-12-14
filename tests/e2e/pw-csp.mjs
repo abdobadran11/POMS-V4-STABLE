@@ -39,7 +39,7 @@ try {
 
   await page.goto(BASE + '/'); await page.locator('#main-content').waitFor({ timeout: 30000 }); await settle(page);
   const labels = await page.evaluate(() => [...document.querySelectorAll('aside[aria-label="القائمة الجانبية"] nav button')].map((b) => b.innerText.replace(/\s+/g, ' ').trim().replace(/\s*\d+$/, '')));
-  check(`the application shell renders (${labels.length} sidebar entries)`, labels.length >= 15, labels);
+  check(`the application shell renders (${labels.length} sidebar entries)`, labels.length === 8, labels);
   let visited = 0; const failedNav = [];
   for (const label of labels) {
     try { await page.locator('aside[aria-label="القائمة الجانبية"] nav button', { hasText: label }).first().click({ timeout: 8000 }); await settle(page); await page.locator('#main-content').waitFor({ timeout: 15000 }); visited++; }

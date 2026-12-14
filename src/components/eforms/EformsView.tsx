@@ -5,6 +5,7 @@ import { Badge, Button, Card, EmptyState, KpiCard, PageHeader, Skeleton, Tabs, t
 import { EformsInbox } from './EformsInbox';
 import { EformsManage } from './EformsManage';
 import { fmtAgo, type EfOverview, type EfTypeOverview } from './types';
+import { numLocale } from '../../lib/locale';
 
 type TabId = string; // 'overview' | 'manage' | a type id
 
@@ -30,7 +31,7 @@ export function EformsView() {
 
   return (
     <div className="space-y-5" dir="rtl" data-testid="eforms-view">
-      <PageHeader title="الاستمارات الإلكترونية" description="ردود نماذج Google المرتبطة بـPOMS للقراءة فقط، تُراجَع هنا دون الدخول إلى أي حساب Google." />
+      <PageHeader title="الاستمارات الإلكترونية" info="ردود نماذج Google للقراءة فقط، تُراجَع هنا دون الدخول إلى أي حساب Google." />
       <Tabs<TabId> label="أقسام الاستمارات" items={items} value={active} onChange={setTab} idBase="eforms" />
       {active === 'overview' && <Overview ov={ov} onOpen={setTab} />}
       {type && <EformsInbox key={type.id} type={type} version={version} onChanged={changed} />}
@@ -45,10 +46,10 @@ function Overview({ ov, onOpen }: { ov: EfOverview; onOpen: (id: string) => void
     <div className="space-y-5">
       {!none && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="eforms-kpis">
-          <KpiCard label="إجمالي الوارد" value={t.total.toLocaleString('en-US')} icon={Inbox} />
-          <KpiCard label="جديد" value={t.new.toLocaleString('en-US')} tone="info" icon={ClipboardList} />
-          <KpiCard label="قيد المراجعة" value={t.in_review.toLocaleString('en-US')} tone="warn" icon={Search} />
-          <KpiCard label="معتمد" value={t.approved.toLocaleString('en-US')} tone="success" icon={CheckCircle2} />
+          <KpiCard label="إجمالي الوارد" value={t.total.toLocaleString(numLocale())} icon={Inbox} />
+          <KpiCard label="جديد" value={t.new.toLocaleString(numLocale())} tone="info" icon={ClipboardList} />
+          <KpiCard label="قيد المراجعة" value={t.in_review.toLocaleString(numLocale())} tone="warn" icon={Search} />
+          <KpiCard label="معتمد" value={t.approved.toLocaleString(numLocale())} tone="success" icon={CheckCircle2} />
           <KpiCard label="آخر مزامنة" value={<span className="text-base">{fmtAgo(t.lastSyncAt)}</span>} icon={Clock} />
         </div>
       )}
@@ -67,7 +68,7 @@ function SectionCard({ t, onOpen }: { t: EfTypeOverview; onOpen: () => void }) {
       <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-base font-bold">{t.label}</h2><Badge tone={conn.tone} icon={conn.tone === 'danger' ? AlertTriangle : conn.tone === 'success' ? CheckCircle2 : undefined}>{conn.text}</Badge></div>
       {t.counts ? (
         <dl className="grid grid-cols-4 gap-2 text-center">
-          {([['الإجمالي', t.counts.total], ['جديد', t.counts.new], ['قيد المراجعة', t.counts.in_review], ['معتمد', t.counts.approved]] as const).map(([l, n]) => <div key={l} className="rounded-ui-sm bg-ui-surface-2 p-2"><dd className="font-mono-num text-lg font-extrabold">{n.toLocaleString('en-US')}</dd><dt className="text-xs text-ui-muted">{l}</dt></div>)}
+          {([['الإجمالي', t.counts.total], ['جديد', t.counts.new], ['قيد المراجعة', t.counts.in_review], ['معتمد', t.counts.approved]] as const).map(([l, n]) => <div key={l} className="rounded-ui-sm bg-ui-surface-2 p-2"><dd className="font-mono-num text-lg font-extrabold">{n.toLocaleString(numLocale())}</dd><dt className="text-xs text-ui-muted">{l}</dt></div>)}
         </dl>
       ) : <p className="text-xs text-ui-muted">لا تملك صلاحية عرض سجلات هذا القسم — حالة الاتصال فقط.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ui-muted"><span>آخر مزامنة ناجحة: {fmtAgo(t.lastSyncAt)}</span>

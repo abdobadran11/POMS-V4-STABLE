@@ -66,7 +66,7 @@ try {
   const brand = await admin.evaluate(`return { title: document.title, icon: !!document.querySelector('link[href="/app-icon.ico"]') };`);
   check('window title shows the program name', brand.title === 'نظام إدارة مكتب النائب محمد كليب — POMS V4 Enterprise', brand);
   check('page uses the MP photo icon', brand.icon);
-  check('developer credit kept', await admin.evaluate(`return document.body.innerText.includes('تطوير وتنفيذ: عبده بدران');`));
+  check('developer credit kept', await admin.evaluate(`return document.body.innerText.includes('© ٢٠٢٦ عبده بدران — جميع الحقوق محفوظة');`));
   check('admin login', (await admin.evaluate(login('boss', st.admin))) === 200);
   await emp.go(BASE + '/');
   check('employee login', (await emp.evaluate(login('emp_a', st.a))) === 200);
@@ -88,8 +88,10 @@ try {
   await admin.shot(path.join(OUT, 'dashboard-desktop.png'));
 
   await emp.go(BASE + '/#messenger');
-  await until(emp, `return document.body.innerText.includes('مخصصة للعمل')`);
-  check('employees see the work-use / review notice', await emp.evaluate(`return document.body.innerText.includes('مخصصة للعمل')`));
+  await until(emp, `return !!document.querySelector('[data-testid=info-hint]')`);
+  await emp.evaluate(`document.querySelector('[data-testid=info-hint]').click(); await new Promise((r) => setTimeout(r, 400)); return true;`);
+  await until(emp, `return (document.querySelector('dialog[open]')?.textContent || '').includes('مخصصة للعمل')`);
+  check('employees see the work-use / review notice (behind the ⓘ beside the chat)', await emp.evaluate(`return (document.querySelector('dialog[open]')?.textContent || '').includes('مخصصة للعمل')`));
   const unreadBefore = await admin.evaluate(`const b = document.querySelector('button[aria-label="الدردشة الداخلية"] span'); return b ? Number(b.textContent) : 0;`);
   await emp.evaluate(`
     document.querySelector('button[aria-label="محادثة جديدة"]').click();

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, CircleHelp, Coffee, LogOut, UserX } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { Badge, Button, Card, type Tone } from '../../ui';
+import { Badge, Button, Card, InfoHint, type Tone } from '../../ui';
+import { numLocale } from '../../lib/locale';
 type Status='working'|'idle'|'unconfirmed'|'left'|'absent';
 type Person={uid:string;fullName:string;jobTitle:string;roleLabel:string;isSelf:boolean;status:Status;liveTabs:number;connected:boolean;firstSeenAt:string|null;lastSeenAt:string|null;activeSeconds:number;idleSeconds:number};
 type Data={generatedAt:string;day:string;scope:'all'|'team'|'self';scopeLabel:string;teamWithoutSecretariat:boolean;canAudit:boolean;summary:Record<Status,number>;employees:Person[]};
@@ -11,8 +12,8 @@ const label:Record<Status,string>={working:'يعمل الآن',idle:'خامل',u
 const tone:Record<Status,Tone>={working:'success',idle:'warn',unconfirmed:'info',left:'neutral',absent:'neutral'};
 const icon={working:CheckCircle2,idle:Coffee,unconfirmed:CircleHelp,left:LogOut,absent:UserX};
 const order:Status[]=['working','idle','unconfirmed','left','absent'];
-const clock=(v:string|null)=>v?new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date(v)):'—';
-const stamp=(v:string)=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'}).format(new Date(v));
+const clock=(v:string|null)=>v?new Intl.DateTimeFormat(numLocale(),{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date(v)):'—';
+const stamp=(v:string)=>new Intl.DateTimeFormat(numLocale(),{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'}).format(new Date(v));
 const minutes=(s:number)=>Math.floor(s/60)+' د';
 export function PresenceView(){
   const {hasPermission}=useAuth();
@@ -24,8 +25,7 @@ export function PresenceView(){
   if(!allowed)return <p role="alert" className="p-4">لا تملك صلاحية المتابعة الحية.</p>;
   const people=[...(data?.employees??[])].sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||a.fullName.localeCompare(b.fullName,'ar'));
   return <section dir="rtl" className="space-y-4 p-4 text-ui-text" aria-label="المتابعة الحية">
-    <header className="flex flex-wrap items-center justify-between gap-2"><div><h1 className="text-xl font-bold">المتابعة الحية</h1><p className="text-sm text-ui-muted">{data?`النطاق: ${data.scopeLabel} · توقيت القاهرة · ${data.day}`:'جارٍ التحميل…'}</p></div><Button className="min-h-11" variant="secondary" onClick={()=>void refresh()}>تحديث</Button></header>
-    <p className="rounded-ui-sm border border-ui-border bg-ui-surface-2 p-3 text-sm" role="note">تقدير مبني على ما يرسله التطبيق نفسه فقط (فتح التطبيق وتفاعل المستخدم داخله). لا يراقب أي برنامج آخر ولا لوحة المفاتيح ولا الموقع، وقد يظهر القارئ لمستند دون تفاعل خاملًا. ليس سجل حضور رسميًا ولا أساسًا لتقييم أو خصم.</p>
+    <header className="flex flex-wrap items-center justify-between gap-2"><div><div className="flex items-center gap-1"><h1 className="text-xl font-bold">المتابعة الحية</h1><InfoHint title="المتابعة الحية"><p>تقدير مبني على ما يرسله التطبيق نفسه فقط (فتح التطبيق وتفاعل المستخدم داخله). لا يراقب أي برنامج آخر ولا لوحة المفاتيح ولا الموقع، وقد يظهر القارئ لمستند دون تفاعل خاملًا. ليس سجل حضور رسميًا ولا أساسًا لتقييم أو خصم.</p></InfoHint></div><p className="text-sm text-ui-muted">{data?`النطاق: ${data.scopeLabel} · توقيت القاهرة · ${data.day}`:'جارٍ التحميل…'}</p></div><Button className="min-h-11" variant="secondary" onClick={()=>void refresh()}>تحديث</Button></header>
     {error&&<p role="alert" className="text-ui-danger">{error}</p>}
     {data?.teamWithoutSecretariat&&<p role="status" className="text-ui-warn">لم تُحدَّد أمانة لحسابك، فتظهر بياناتك فقط.</p>}
     {data?.canAudit&&<div role="tablist" aria-label="أقسام المتابعة" className="flex gap-2"><Button className="min-h-11" role="tab" aria-selected={tab==='today'} variant={tab==='today'?'primary':'secondary'} onClick={()=>setTab('today')}>الحضور اليوم</Button><Button className="min-h-11" role="tab" aria-selected={tab==='audit'} variant={tab==='audit'?'primary':'secondary'} onClick={()=>setTab('audit')}>من اطّلع على المتابعة</Button></div>}

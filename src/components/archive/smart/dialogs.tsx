@@ -14,7 +14,7 @@ export function PromptDialog({ title, label, initial = '', onOk, onClose }: { ti
   return (
     <Modal open onClose={onClose} title={title}>
       <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) onOk(v.trim()); }}>
-        <label className="text-[13px] text-ui-muted">{label}</label>
+        <label className="text-sm text-ui-muted">{label}</label>
         <Input className="mt-1" autoFocus value={v} onChange={(e) => setV(e.target.value)} onFocus={(e) => e.target.select()} maxLength={200} />
         <div className="flex gap-2 mt-4 justify-end"><Button variant="secondary" size="sm" onClick={onClose}>إلغاء</Button><Button type="submit" variant="primary" size="sm" disabled={!v.trim()}>موافق</Button></div>
       </form>
@@ -26,11 +26,11 @@ export function FolderPicker({ tree, title, onPick, onClose }: { tree: TreeFolde
   const [cur, setCur] = useState<string | null>(null);
   const byParent = useMemo(() => { const m = new Map<string | null, TreeFolder[]>(); for (const f of tree) m.set(f.parent_id, [...(m.get(f.parent_id) ?? []), f]); return m; }, [tree]);
   const node = (f: TreeFolder, d: number): React.ReactNode => (
-    <div key={f.id}><div className={`${itemClass(cur === f.id)} flex items-center gap-1 py-1 text-[13px] cursor-pointer`} style={{ paddingInlineStart: 6 + d * 16 }} onClick={() => setCur(f.id)}><Folder size={14} className="text-ui-accent" />{f.name}</div>{(byParent.get(f.id) ?? []).map((k) => node(k, d + 1))}</div>);
+    <div key={f.id}><div className={`${itemClass(cur === f.id)} flex items-center gap-1 py-1 text-sm cursor-pointer`} style={{ paddingInlineStart: 6 + d * 16 }} onClick={() => setCur(f.id)}><Folder size={14} className="text-ui-accent" />{f.name}</div>{(byParent.get(f.id) ?? []).map((k) => node(k, d + 1))}</div>);
   return (
     <Modal open onClose={onClose} title={title}>
       <div className="rounded-ui-md border border-ui-border bg-ui-surface p-1 overflow-auto" style={{ maxHeight: 320 }}>
-        <div className={`${itemClass(cur === null)} flex items-center gap-1 py-1 px-1.5 text-[13px] cursor-pointer`} onClick={() => setCur(null)}><Folder size={14} />الأرشيف (الجذر)</div>
+        <div className={`${itemClass(cur === null)} flex items-center gap-1 py-1 px-1.5 text-sm cursor-pointer`} onClick={() => setCur(null)}><Folder size={14} />الأرشيف (الجذر)</div>
         {(byParent.get(null) ?? []).map((f) => node(f, 1))}
       </div>
       <div className="flex gap-2 mt-4 justify-end"><Button variant="secondary" size="sm" onClick={onClose}>إلغاء</Button><Button variant="primary" size="sm" onClick={() => onPick(cur)}>اختيار</Button></div>
@@ -49,9 +49,9 @@ export function AclDialog({ folderId, name, onClose }: { folderId: string; name:
   const save = async () => { try { await dms.put('acl', { folderId, entries }); showToast('تم حفظ الصلاحيات', 'success'); onClose(); } catch (e) { showToast(e instanceof Error ? e.message : 'تعذر الحفظ', 'error'); } };
   return (
     <Modal open onClose={onClose} title={`صلاحيات المجلد: ${name}`}>
-      <p className="text-[12px] text-ui-muted mb-2">عند إضافة أي قاعدة يصبح المجلد (وما بداخله) مقصوراً على المذكورين فقط، ومدير الأرشيف يرى الكل. بدون قواعد: يتبع المجلد صلاحيات الأرشيف العامة.</p>
+      <p className="text-sm text-ui-muted mb-2">عند إضافة أي قاعدة يصبح المجلد (وما بداخله) مقصوراً على المذكورين فقط، ومدير الأرشيف يرى الكل. بدون قواعد: يتبع المجلد صلاحيات الأرشيف العامة.</p>
       {entries.map((e, i) => (
-        <div key={i} className="flex items-center gap-2 py-1 text-[13px]"><Badge>{e.subjectType === 'role' ? 'دور' : 'مستخدم'}</Badge><span className="flex-1 truncate" dir="ltr">{e.subject}</span>
+        <div key={i} className="flex items-center gap-2 py-1 text-sm"><Badge>{e.subjectType === 'role' ? 'دور' : 'مستخدم'}</Badge><span className="flex-1 truncate" dir="ltr">{e.subject}</span>
           <Select style={{ width: 90 }} value={e.level} onChange={(ev) => setEntries(entries.map((x, j) => (j === i ? { ...x, level: ev.target.value as 'view' | 'edit' } : x)))}><option value="view">اطلاع</option><option value="edit">تعديل</option></Select>
           <IconButton label="حذف" variant="secondary" size="sm" onClick={() => setEntries(entries.filter((_, j) => j !== i))}><X size={13} /></IconButton></div>))}
       <div className="flex gap-2 mt-3">

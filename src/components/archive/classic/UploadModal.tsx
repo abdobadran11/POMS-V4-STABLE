@@ -115,11 +115,11 @@ export function UploadModal({ ministries, canUpload, onClose, onRefresh }: { min
         <Field label="الملف (PDF / Word / صورة / فيديو MP4/WEBM حتى 20MB)" required>
           {(p) => (<>
             <input {...p} type="file" required accept=".pdf,.doc,.docx,image/*,video/mp4,video/webm" onChange={(e) => void handleFilePick(e)} className="w-full text-xs text-ui-muted" />
-            {fileObj && <p className="flex items-center gap-1 text-[11px] text-ui-success"><FileText className="size-3.5" /><span>تم اختيار: {fileObj.fileName}</span></p>}
+            {fileObj && <p className="flex items-center gap-1 text-sm text-ui-success"><FileText className="size-3.5" /><span>تم اختيار: {fileObj.fileName}</span></p>}
           </>)}
         </Field>
         <Field label="ملاحظات">{(p) => <Input {...p} type="text" value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
-        <div className="rounded-ui-sm border border-ui-border bg-ui-surface-2 p-3 text-[11px] text-ui-muted">
+        <div className="rounded-ui-sm border border-ui-border bg-ui-surface-2 p-3 text-sm text-ui-muted">
           سيُحفظ الملف تلقائياً في:
           <span className="mt-1 block font-bold text-ui-link">
             مجلد_المكتب / الأرشيف / {ministryName.trim() || 'عام'} / {requestType} / {monthFolder} / {requestNumber.trim() || 'بدون-رقم'}

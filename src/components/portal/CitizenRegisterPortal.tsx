@@ -202,7 +202,7 @@ export function CitizenRegisterPortal({ onBackToLogin }: CitizenRegisterPortalPr
                   {confirmation.reference}
                 </p>
               </div>
-              <p className="text-[11px] text-ui-muted mt-3">احتفظ بهذا الرقم عند مراجعة المكتب. لحمايتك لا تُعرض هنا أي بيانات مسجّلة سابقًا.</p>
+              <p className="text-sm text-ui-muted mt-3">احتفظ بهذا الرقم عند مراجعة المكتب. لحمايتك لا تُعرض هنا أي بيانات مسجّلة سابقًا.</p>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3">

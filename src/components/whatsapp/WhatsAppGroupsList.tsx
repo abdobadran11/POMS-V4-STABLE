@@ -90,8 +90,8 @@ export function WhatsAppGroupsList({ groups, emptyText, hideTarget, context }: W
                 {g.purpose ? ` · ${g.purpose}` : ''}
                 {g.requestType ? ` · طلبات ${g.requestType}` : ''}
               </p>
-              {g.description && <p className="text-[11px] text-ui-muted">{g.description}</p>}
-              <p className="text-[10px] text-ui-muted">
+              {g.description && <p className="text-sm text-ui-muted">{g.description}</p>}
+              <p className="text-sm text-ui-muted">
                 أضافها {g.createdByName || '—'} · {g.createdAt ? formatDateTimeDMY(g.createdAt) : '—'}
                 {g.updatedAt ? ` · آخر تعديل ${formatDateTimeDMY(g.updatedAt)}` : ''}
               </p>

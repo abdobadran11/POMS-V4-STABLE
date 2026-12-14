@@ -5,6 +5,8 @@ import { apiRequest, downloadAuthorizedFile } from '../../lib/api';
 import { listUrl, useServerList } from '../../lib/serverList';
 import { Badge, Button, Combobox, DataTable, Drawer, EmptyState, Field, Input, Select, Textarea, type Column, type ComboOption } from '../../ui';
 import { EF_STATUS_LABEL, EF_STATUS_TONE, fmtDateTime, type EfColumn, type EfDetail, type EfList, type EfRow, type EfStatus, type EfTypeOverview } from './types';
+import { numLocale } from '../../lib/locale';
+import { DateField } from '../common/DateField';
 
 interface Props { type: EfTypeOverview; version: number; onChanged: () => void }
 
@@ -61,11 +63,11 @@ export function EformsInbox({ type, version, onChanged }: Props) {
             <option value="">الكل</option><option value="ok">وافق</option><option value="no">لم يوافق</option><option value="unknown">غير محددة</option>
           </Select>
         )}</Field>
-        <Field label="من تاريخ">{(p) => <Input {...p} type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPg((s) => ({ ...s, page: 1 })); }} />}</Field>
-        <Field label="إلى تاريخ">{(p) => <Input {...p} type="date" value={to} onChange={(e) => { setTo(e.target.value); setPg((s) => ({ ...s, page: 1 })); }} />}</Field>
+        <Field label="من تاريخ">{(p) => <DateField {...p} value={from} onChange={(e) => { setFrom(e.target.value); setPg((s) => ({ ...s, page: 1 })); }} />}</Field>
+        <Field label="إلى تاريخ">{(p) => <DateField {...p} value={to} onChange={(e) => { setTo(e.target.value); setPg((s) => ({ ...s, page: 1 })); }} />}</Field>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-ui-muted" aria-live="polite">{list.total.toLocaleString('en-US')} سجلًا مطابقًا</p>
+        <p className="text-sm text-ui-muted" aria-live="polite">{list.total.toLocaleString(numLocale())} سجلًا مطابقًا</p>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={refresh} data-testid="eforms-reload"><RefreshCw className="size-4" aria-hidden="true" />تحديث</Button>
           {type.canExport && <Button variant="secondary" onClick={() => void exportCsv()} data-testid="eforms-export"><Download className="size-4" aria-hidden="true" />تصدير CSV</Button>}

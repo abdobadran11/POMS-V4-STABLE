@@ -151,8 +151,7 @@ export function TrashView({ dataVersion, initialSearchQuery, onRefresh }: TrashV
         <div className="flex items-start gap-3.5">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-ui-lg border border-ui-border bg-ui-danger-soft text-ui-danger"><Trash2 className="size-5" aria-hidden="true" /></div>
           <div>
-            <h2 className="text-base font-bold text-ui-link">سلة المهملات الخاصة بمدير المكتب</h2>
-            <p className="mt-1 text-xs text-ui-muted">جميع السجلات أو الملفات التي يحذفها الموظفون تُحفظ هنا تلقائياً دون مسح فعلي؛ يمكنك استعادتها أو حذفها نهائياً.</p>
+            <h2 className="text-xl font-extrabold text-ui-text">سلة المهملات</h2>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -171,7 +170,7 @@ export function TrashView({ dataVersion, initialSearchQuery, onRefresh }: TrashV
             return (
               <button key={tab.id} type="button" aria-pressed={active} onClick={() => setFilterType(tab.id)} className={`ui-focus flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-ui-sm px-3 py-1.5 text-xs font-semibold transition-colors ${active ? 'bg-ui-brand text-ui-on-brand' : 'text-ui-muted hover:bg-ui-surface hover:text-ui-text'}`}>
                 <span>{tab.label}</span>
-                <span className="font-mono-num text-[11px] tabular-nums opacity-80">{counts[tab.id] || 0}</span>
+                <span className="font-mono-num text-sm tabular-nums opacity-80">{counts[tab.id] || 0}</span>
               </button>
             );
           })}

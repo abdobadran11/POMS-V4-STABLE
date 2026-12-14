@@ -27,7 +27,7 @@ const detailsTitle = (page) => page.locator('h3').filter({ hasText: /REQ-\d{4}-\
 const closeDetails = async (page) => { await page.keyboard.press('Escape'); await page.waitForTimeout(300); if (await detailsTitle(page).count()) await page.locator('button:has(svg.lucide-x)').last().click().catch(() => undefined); await page.waitForTimeout(300); };
 const registerFromUi = async (page, { direction, type, title, desc, citizen }) => {
   await go(page, 'requests'); await page.getByRole('button', { name: /تسجيل طلب \/ شكوى جديدة/ }).first().click(); const F = page.getByTestId('request-form'); await F.waitFor({ timeout: 15000 });
-  await F.locator('select[name=direction]').selectOption(direction); await F.locator('select[name=requestType]').selectOption(type).catch(() => undefined);
+  await F.locator('select[name=direction]').selectOption(direction); await F.locator('summary', { hasText: 'خيارات إضافية' }).click(); await F.locator('select[name=requestType]').selectOption(type);
   const combo = F.locator('input[role=combobox]'); await combo.fill(citizen.nationalId); await page.waitForTimeout(900); await page.keyboard.press('ArrowDown').catch(() => {}); await page.keyboard.press('Enter');
   await F.locator('input[name=title]').fill(title); await F.locator('textarea[name=description]').fill(desc);
   await shot(page, `life-form-${direction === 'وارد' ? 'in' : 'out'}.png`);

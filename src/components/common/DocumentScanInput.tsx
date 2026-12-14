@@ -174,21 +174,21 @@ export function DocumentScanInput({
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 text-xs font-bold text-[#0F2C59]">
             <span>{label}</span>
-            <span className="text-[11px] font-normal text-slate-500">({optionalLabel})</span>
+            <span className="text-sm font-normal text-slate-500">({optionalLabel})</span>
             {value.length > 0 && (
-              <span className="text-[11px] font-mono-num text-emerald-700 font-semibold">
+              <span className="text-sm font-mono-num text-emerald-700 font-semibold">
                 · {value.length} / {maxFiles}
               </span>
             )}
           </div>
-          {helperText && <p className="text-[11px] text-slate-500 leading-relaxed">{helperText}</p>}
+          {helperText && <p className="text-sm text-slate-500 leading-relaxed">{helperText}</p>}
         </div>
 
         {value.length > 0 && (
           <button
             type="button"
             onClick={() => onChange([])}
-            className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+            className="text-sm font-semibold text-red-600 hover:underline cursor-pointer whitespace-nowrap shrink-0"
           >
             مسح الكل
           </button>
@@ -246,7 +246,7 @@ export function DocumentScanInput({
                 <p className="text-xs font-semibold text-slate-900 truncate" title={item.fileName}>
                   {item.fileName}
                 </p>
-                <p className="text-[11px] text-slate-500 font-mono-num">
+                <p className="text-sm text-slate-500 font-mono-num">
                   صفحة {idx + 1} · {item.fileFormat === 'pdf' ? 'PDF' : 'صورة'} · {formatBytesLabel(item.fileSize)}
                 </p>
               </div>
@@ -283,7 +283,7 @@ export function DocumentScanInput({
               <div>
                 <p className="text-sm font-bold text-[#0F2C59]">تصوير {label}</p>
                 {capturedInSession > 0 && (
-                  <p className="text-[11px] text-emerald-700 font-mono-num mt-0.5">
+                  <p className="text-sm text-emerald-700 font-mono-num mt-0.5">
                     تم التقاط {capturedInSession} صورة في هذه الجلسة
                   </p>
                 )}

@@ -6,6 +6,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { createRequire }
 import { settle } from './lib/settle.mjs'; import { a11yScan, touchTargets, tabWalk, squeezed } from './lib/a11y.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+import { enableLegacyUi } from './lib/legacy.mjs'; await enableLegacyUi(BASE, JSON.parse(fs.readFileSync(STATE, 'utf8')).user, JSON.parse(fs.readFileSync(STATE, 'utf8')).pass);
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 700)}` : ''}`); };
 const SCREENS = [['dashboard', 'لوحة التحكم'], ['citizens360', 'Citizen 360'], ['citizens', 'السجل التقليدي'], ['requests', 'الطلبات'], ['ministries', 'الوزارات'], ['directory', 'الدليل'], ['health', 'الصحة'], ['outgoing', 'الصادر'], ['incoming', 'الوارد'], ['archive', 'الأرشيف'], ['letters', 'الخطابات'], ['messenger', 'الدردشة الداخلية'], ['chat_review', 'سجل المراسلات'], ['eforms', 'الاستمارات الإلكترونية'], ['employees', 'الموظفون'], ['reports', 'التقارير'], ['settings', 'الإعدادات'], ['system', 'النظام'], ['whatsapp', 'واتساب'], ['trash', 'سلة المهملات']];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] }); const external = []; const errors = [];

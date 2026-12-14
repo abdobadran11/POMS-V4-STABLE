@@ -13,6 +13,7 @@ import { registerSearchRoutes } from './search/routes.ts';
 import { registerVoiceRoutes } from './voice/routes.ts';
 import { registerNetworkRoutes } from './network/routes.ts';
 import { registerSystemRoutes } from './system/routes.ts';
+import { registerUiFlagRoutes } from './uiFlags.ts';
 import { bindSession, enforceSession, idempotency, loginGate, logLogin, originOf, remoteGuard } from './system/security.ts';
 import { versionInfo } from './system/version.ts';
 import { compressJsonResponses } from './staticCompress.ts';
@@ -5698,6 +5699,7 @@ export function createPomsApp() {
   registerLetterIssues(app, chatCtx);
   registerNetworkRoutes(app, chatCtx, { tlsDir: tlsDirPath(), port: PORT, httpsPort: httpsPortNum() });
   registerSystemRoutes(app, chatCtx, { port: PORT });
+  registerUiFlagRoutes(app, chatCtx);
   const attachRealtime = (server: http.Server) => attachChatRealtime(server, chatCtx);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

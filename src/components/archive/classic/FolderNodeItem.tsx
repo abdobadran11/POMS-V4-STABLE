@@ -27,7 +27,7 @@ export function FolderNodeItem({
             <FolderOpen className="w-4 h-4 text-ui-accent shrink-0" />
             <span>{node.name}</span>
           </span>
-          <span className="text-[11px] font-mono-num text-ui-muted">
+          <span className="text-sm font-mono-num text-ui-muted">
             {node.children ? `${node.children.length} عنصر` : 'فارغ'}
           </span>
         </button>
@@ -58,7 +58,7 @@ export function FolderNodeItem({
       </span>
       <div className="flex items-center gap-3 shrink-0">
         {node.size !== undefined && (
-          <span className="text-[11px] font-mono-num text-ui-muted">
+          <span className="text-sm font-mono-num text-ui-muted">
             {Math.max(1, Math.round(node.size / 1024))} KB
           </span>
         )}

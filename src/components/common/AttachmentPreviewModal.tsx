@@ -41,7 +41,7 @@ export function AttachmentPreviewModal({ preview, onClose }: AttachmentPreviewMo
           <div className="min-w-0">
             <p className="text-sm font-bold text-[#0F2C59] truncate">{preview.title}</p>
             {preview.subtitle && (
-              <p className="text-[11px] text-slate-500 truncate mt-0.5">{preview.subtitle}</p>
+              <p className="text-sm text-slate-500 truncate mt-0.5">{preview.subtitle}</p>
             )}
           </div>
 

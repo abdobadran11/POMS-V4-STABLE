@@ -24,7 +24,10 @@ import { apiRequest } from '../../lib/api';
 import { listUrl, type ListParams } from '../../lib/serverList';
 import { AppSection, Employee, Ministry, REQUEST_STATUSES, RequestRecord } from '../../types/poms';
 import { formatBytesLabel, formatDateDMY, formatDateTimeDMY } from '../../utils/formatters';
+import { useUiFlags } from '../../context/UiFlagsContext';
 import { useChat } from '../chat/ChatContext';
+import { numLocale } from '../../lib/locale';
+import { DateField } from '../common/DateField';
 
 interface DashboardData {
   generatedAt: string;
@@ -87,6 +90,7 @@ interface Props {
 
 export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickCreateRequest, onQuickCreateCitizen, fallback }: Props) {
   const chat = useChat();
+  const { showLegacyUi } = useUiFlags();
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -170,7 +174,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
 
   const k = data.kpis;
   const card = (id: CardId, body: React.ReactNode, wide = false) =>
-    layout.hidden.includes(id) ? null : (
+    layout.hidden.includes(id) || (id === 'quick' && !showLegacyUi) ? null : ( // «اختصارات إدارية» repeats the menu: shown only with the legacy switch
       <section key={id} className={`bg-white border border-slate-200 rounded-xl p-4 space-y-3 ${wide ? 'lg:col-span-2' : ''}`}>
         <h3 className="text-sm font-bold text-[#0F2C59]">{CARD_LABELS[id]}</h3>
         {body}
@@ -179,9 +183,9 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
 
   const tile = (label: string, value: React.ReactNode, sub: string, Icon: typeof Inbox, tone: string, onClick?: () => void) => (
     <button type="button" onClick={onClick} className={`text-right rounded-xl border p-3 ${tone} ${onClick ? 'cursor-pointer hover:shadow-sm' : 'cursor-default'}`}>
-      <span className="flex items-center justify-between"><span className="text-[11px] font-semibold opacity-80">{label}</span><Icon className="w-4 h-4 opacity-70" /></span>
+      <span className="flex items-center justify-between"><span className="text-sm font-semibold opacity-80">{label}</span><Icon className="w-4 h-4 opacity-70" /></span>
       <span className="block text-2xl font-bold font-mono-num mt-1">{value}</span>
-      <span className="block text-[10px] opacity-70">{sub}</span>
+      <span className="block text-sm opacity-70">{sub}</span>
     </button>
   );
 
@@ -230,7 +234,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
         <p className="text-xs text-slate-500">لا توجد طلبات تحتاج تدخلك الآن.</p>
       ) : (
         <div className="divide-y divide-slate-100 text-xs">
-          <p className="text-[11px] text-slate-500 pb-1">طارئة مفتوحة، أو غير مسندة لموظف، أو مفتوحة منذ أكثر من 14 يوماً ({k.needs_manager})</p>
+          <p className="text-sm text-slate-500 pb-1">طارئة مفتوحة، أو غير مسندة لموظف، أو مفتوحة منذ أكثر من 14 يوماً ({k.needs_manager})</p>
           {data.needsManager.map((r) => (
             <div key={r.id} className="py-1.5 flex items-center justify-between gap-2">
               <span className="min-w-0"><b className="font-mono-num">{r.request_number}</b> · <span className="truncate">{r.title}</span></span>
@@ -265,7 +269,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: COLORS[i % COLORS.length] }} />{s.key}</span><b className="font-mono-num">{s.value}</b>
             </button>
           ))}
-          <p className="pt-2 text-[11px] text-slate-500">الأنواع: {data.byType.map((t) => `${t.key} ${t.value}`).join(' · ')}</p>
+          <p className="pt-2 text-sm text-slate-500">الأنواع: {data.byType.map((t) => `${t.key} ${t.value}`).join(' · ')}</p>
         </div>
       </div>
       )
@@ -290,7 +294,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
               const max = Math.max(1, ...data.employees.map((x) => x.open));
               return (
                 <tr key={e.uid}>
-                  <td className="py-1.5 font-semibold">{e.full_name}<span className="block text-[10px] text-slate-500 font-normal">{e.job_title}</span></td>
+                  <td className="py-1.5 font-semibold">{e.full_name}<span className="block text-sm text-slate-500 font-normal">{e.job_title}</span></td>
                   <td><span className={`inline-block w-2 h-2 rounded-full ml-1 ${e.online ? 'bg-emerald-500' : 'bg-slate-300'}`} />{e.online ? 'متصل' : e.last_activity_at ? formatDateTimeDMY(e.last_activity_at) : 'لم يدخل بعد'}</td>
                   <td title="تقدير نشاط التطبيق فقط، بعد دقيقتين دون تفاعل يبدأ الخمول. فترات غير مؤكدة لا تُحتسب.">
                     <span>{e.app_activity_state === 'active' ? 'نشاط مرصود' : e.app_activity_state === 'idle' ? 'خمول مرصود' : 'غير معروف'}</span>
@@ -320,7 +324,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
         {activity.map((a) => (
           <div key={a.id} className="py-1.5">
             <p><b>{a.actor_name}</b> · {a.action}</p>
-            <p className="text-[11px] text-slate-500 truncate">{a.details} · {formatDateTimeDMY(a.created_at)}</p>
+            <p className="text-sm text-slate-500 truncate">{a.details} · {formatDateTimeDMY(a.created_at)}</p>
           </div>
         ))}
       </div>
@@ -335,7 +339,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
           ['إحالات وزارات لم تُرسل', data.counts.dispatch_pending, 'archive'],
         ].map(([label, n, section]) => (
           <button key={String(label)} type="button" onClick={() => onNavigate(section as AppSection)} className="text-right rounded-lg border border-slate-200 p-2.5 hover:bg-slate-50 cursor-pointer">
-            <span className="block text-[11px] text-slate-600">{label}</span>
+            <span className="block text-sm text-slate-600">{label}</span>
             <b className="text-lg font-mono-num">{n}</b>
           </button>
         ))}
@@ -361,8 +365,8 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
     <div className="space-y-4" dir="rtl">
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col lg:flex-row lg:items-end gap-2">
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 flex-1">
-          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs" aria-label="من تاريخ" />
-          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs" aria-label="إلى تاريخ" />
+          <DateField value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs" aria-label="من تاريخ" />
+          <DateField value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs" aria-label="إلى تاريخ" />
           <select value={filters.employeeUid} onChange={(e) => setFilters({ ...filters, employeeUid: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
             <option value="">كل الموظفين</option>
             {employees.map((e) => <option key={e.uid} value={e.uid}>{e.fullName}</option>)}
@@ -377,7 +381,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
           </select>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-[10px] text-slate-500">تحديث {formatDateTimeDMY(data.generatedAt)}</span>
+          <span className="text-sm text-slate-500">تحديث {formatDateTimeDMY(data.generatedAt)}</span>
           <button type="button" onClick={() => void load()} className="p-2 rounded-lg border border-slate-300 cursor-pointer" aria-label="تحديث"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
           <button type="button" onClick={() => setCustomizing(!customizing)} className="p-2 rounded-lg border border-slate-300 cursor-pointer" aria-label="تخصيص البطاقات"><LayoutGrid className="w-4 h-4" /></button>
         </div>
@@ -404,7 +408,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
         <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 overflow-y-auto">
           <div className="bg-white rounded-xl w-full max-w-2xl p-4 space-y-3 my-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0F2C59]">{detail.title} ({detail.total.toLocaleString('en-US')}{detail.total > detail.rows.length ? ` — يُعرض أحدث ${detail.rows.length}` : ''})</h3>
+              <h3 className="text-sm font-bold text-[#0F2C59]">{detail.title} ({detail.total.toLocaleString(numLocale())}{detail.total > detail.rows.length ? ` — يُعرض أحدث ${detail.rows.length}` : ''})</h3>
               <button type="button" onClick={() => setDetail(null)} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button>
             </div>
             <div className="max-h-[65vh] overflow-y-auto divide-y divide-slate-100 text-xs">
