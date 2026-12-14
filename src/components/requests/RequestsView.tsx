@@ -646,9 +646,10 @@ export function RequestsView({
               <FileText className="w-7 h-7" />
             </div>
             <h3 className="text-base font-bold text-slate-900 mb-1.5">لا توجد طلبات مطابقة</h3>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
-              عند تسجيل المواطنين لطلباتهم عبر البوابة أو استقبال الطلبات في المكتب ستظهر كافة معاملات الصادر والوارد هنا.
+            <p className="text-sm text-slate-500 max-w-md mx-auto">
+              لم نجد طلبات بهذه الشروط. غيّر البحث أو سجّل طلبًا جديدًا.
             </p>
+            {canCreate && <button type="button" onClick={() => { resetErrors(); setShowCreateModal(true); }} className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F2C59] text-white text-sm font-semibold hover:bg-[#0A1E3D] cursor-pointer"><Plus className="w-4 h-4" /><span>تسجيل طلب جديد</span></button>}
           </div>
         ) : (
           <DataTable<RequestRow>

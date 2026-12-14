@@ -36,7 +36,7 @@ try {
   const o = await open(owner); const page = o.page;
   await page.getByRole('heading', { name: 'مراقب المكتب (المونيتور)' }).waitFor({ timeout: 30000 });
   check('RTL page; the notice says live availability is disabled and nothing is uploaded', await page.locator('section[dir=rtl]').count() === 1 && (await page.getByTestId('live-state').innerText()) === 'معطّلة' && await page.getByText('لا ترفع شيئًا إلى الإنترنت').count() === 1);
-  check('a sidebar entry exists for the owner', await page.locator('nav').getByText('مراقب المكتب (المونيتور)').count() >= 1);
+  await page.locator('aside nav').getByRole('button', { name: 'المزيد', exact: true }).click(); check('a «المزيد» card exists for the owner', await page.getByTestId('more-monitor').count() === 1); await page.getByTestId('more-monitor').click(); await page.getByRole('heading', { name: 'مراقب المكتب (المونيتور)' }).waitFor({ timeout: 30000 });
   await shot(page, 'monitor-1-start');
   await page.getByRole('button', { name: 'تهيئة المونيتور' }).click(); await page.getByText('جاهز: لا أجهزة بعد').waitFor({ timeout: 15000 });
   check('after initialisation: state "جاهز", the local switch is off', await page.getByText('جاهز: لا أجهزة بعد').count() === 1 && await page.getByText('النشر المحلي متوقف').count() === 1);
