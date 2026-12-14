@@ -83,7 +83,7 @@ export function WhatsAppSendDialog({ targets: initialTargets, request, context, 
           {g.isDefault && <Badge tone="warn" icon={Star}>افتراضية</Badge>}
           {general && <Badge>مجموعة عامة</Badge>}
         </p>
-        <p className="text-[11px] text-ui-muted">
+        <p className="text-sm text-ui-muted">
           {g.purpose || 'بدون غرض محدد'}
           {g.requestType ? ` · طلبات ${g.requestType}` : ''}
         </p>
@@ -92,7 +92,7 @@ export function WhatsAppSendDialog({ targets: initialTargets, request, context, 
         {perms.canOpen && g.inviteUrl ? (
           <Button size="sm" icon={<ExternalLink className="size-3.5" aria-hidden="true" />} onClick={() => void openGroup(t, g)}>فتح المجموعة</Button>
         ) : (
-          <span className="text-[11px] text-ui-muted">لا تملك صلاحية فتح المجموعات</span>
+          <span className="text-sm text-ui-muted">لا تملك صلاحية فتح المجموعات</span>
         )}
       </div>
     </div>
@@ -120,7 +120,7 @@ export function WhatsAppSendDialog({ targets: initialTargets, request, context, 
                   <div>
                     <h4 className="text-sm font-bold text-ui-link">{t.ministryName}</h4>
                     {t.link && (
-                      <p className="mt-0.5 text-[11px] text-ui-muted">
+                      <p className="mt-0.5 text-sm text-ui-muted">
                         الحالة لدى الوزارة: <b>{DISPATCH_STATUS_LABELS[t.link.dispatchStatus] || t.link.dispatchStatus}</b>
                         {' · '}رقم الصادر: <b className="font-mono-num">{t.link.ministryRequestNumber}</b>
                         {t.link.sentAt ? ` · بتاريخ ${formatDateDMY(t.link.sentAt)}` : ''}
@@ -156,7 +156,7 @@ export function WhatsAppSendDialog({ targets: initialTargets, request, context, 
           })}
         </div>
 
-        <p className="border-t border-ui-border pt-3 text-[11px] text-ui-muted">
+        <p className="border-t border-ui-border pt-3 text-sm text-ui-muted">
           النظام لا يرسل أي رسالة تلقائياً: يفتح المجموعة وينسخ النص، وأنت تلصقه وتضغط إرسال في واتساب.
         </p>
       </div>

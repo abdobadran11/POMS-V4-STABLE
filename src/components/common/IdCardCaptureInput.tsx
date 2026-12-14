@@ -116,7 +116,7 @@ export function IdCardCaptureInput({
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="text-[11px] text-red-600 hover:underline cursor-pointer"
+            className="text-sm text-red-600 hover:underline cursor-pointer"
           >
             إزالة الصورة
           </button>
@@ -130,7 +130,7 @@ export function IdCardCaptureInput({
             alt={label}
             className="w-full h-36 object-contain rounded-lg border border-slate-200 bg-white"
           />
-          <p className="text-[11px] text-slate-500 truncate">{value.fileName}</p>
+          <p className="text-sm text-slate-500 truncate">{value.fileName}</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2 pt-1">

@@ -106,3 +106,4 @@ The V4 look (navy `--ui-brand`, gold `--ui-accent`, Cairo for text, IBM Plex Mon
 - useFieldErrors
 - Combobox
 - useDiscardGuard, useDirty
+- InfoHint

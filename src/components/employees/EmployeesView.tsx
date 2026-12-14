@@ -369,9 +369,9 @@ export function EmployeesView({
         <>
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-bold text-ui-text">{emp.fullName}</span>
-            <span className="px-2 py-0.5 rounded bg-[#C5A253]/20 text-ui-link text-[11px] font-bold">{emp.jobTitle}</span>
+            <span className="px-2 py-0.5 rounded bg-[#C5A253]/20 text-ui-link text-sm font-bold">{emp.jobTitle}</span>
           </div>
-          <span className="text-[11px] text-ui-muted mt-0.5 block">الصلاحيات الممنوحة: {emp.permissions.length} صلاحية</span>
+          <span className="text-sm text-ui-muted mt-0.5 block">الصلاحيات الممنوحة: {emp.permissions.length} صلاحية</span>
         </>
       ),
     },
@@ -380,8 +380,8 @@ export function EmployeesView({
       cell: (emp) => (
         <>
           <span className="font-mono-num font-bold text-ui-link">@{emp.username}</span>
-          {emp.phone && <span className="block font-mono-num text-[11px] text-ui-muted">{emp.phone}</span>}
-          {emp.email && <span className="block font-mono-num text-[11px] text-ui-muted" dir="ltr">{emp.email}</span>}
+          {emp.phone && <span className="block font-mono-num text-sm text-ui-muted">{emp.phone}</span>}
+          {emp.email && <span className="block font-mono-num text-sm text-ui-muted" dir="ltr">{emp.email}</span>}
         </>
       ),
     },
@@ -389,17 +389,17 @@ export function EmployeesView({
       id: 'dept', header: 'القسم / الأمانة / الدور', label: 'القسم', sort: (x, y) => x.department.localeCompare(y.department, 'ar'), className: 'text-ui-muted',
       cell: (emp) => {
         const sec = emp.secretariatId ? secretariatMap.get(emp.secretariatId) : undefined;
-        return (<><span className="font-semibold text-ui-text">{emp.department}</span>{sec && <span className="block text-[11px] text-ui-success font-semibold">{sec.name}</span>}<span className="block text-[11px] text-ui-link">{ROLE_LABELS[emp.role] || emp.role}</span></>);
+        return (<><span className="font-semibold text-ui-text">{emp.department}</span>{sec && <span className="block text-sm text-ui-success font-semibold">{sec.name}</span>}<span className="block text-sm text-ui-link">{ROLE_LABELS[emp.role] || emp.role}</span></>);
       },
     },
     { id: 'hours', header: 'مدة الاتصال القديمة (غير دقيقة)', sort: (x, y) => (x.activeSeconds || 0) - (y.activeSeconds || 0), cell: (emp) => (<span className="inline-flex items-center gap-1.5 font-mono-num font-bold text-ui-link"><Clock className="w-3.5 h-3.5 text-[#C5A253]" />{formatActiveHours(emp.activeSeconds)}</span>) },
     {
-      id: 'stats', header: 'إحصائيات النشاط', className: 'text-[11px] text-ui-text space-y-0.5 font-mono-num',
+      id: 'stats', header: 'إحصائيات النشاط', className: 'text-sm text-ui-text space-y-0.5 font-mono-num',
       cell: (emp) => (<><p>شكاوى/طلبات: <strong>{emp.requestsCreatedCount || 0}</strong></p><p>خطابات: <strong>{emp.lettersCreatedCount || 0}</strong> · طباعة: <strong>{emp.printsCount || 0}</strong></p><p>مواطنون مسجلون: <strong>{emp.citizensRegisteredCount || 0}</strong></p></>),
     },
     {
       id: 'last', header: 'آخر دخول / نشاط', sort: (x, y) => String(x.lastLoginAt ?? '').localeCompare(String(y.lastLoginAt ?? '')), className: 'text-ui-muted',
-      cell: (emp) => (<><span className="font-mono-num">{formatDateTimeDMY(emp.lastLoginAt)}</span>{emp.lastActivityLabel && <span className="block text-[11px] text-ui-muted truncate max-w-[160px]">{emp.lastActivityLabel}</span>}</>),
+      cell: (emp) => (<><span className="font-mono-num">{formatDateTimeDMY(emp.lastLoginAt)}</span>{emp.lastActivityLabel && <span className="block text-sm text-ui-muted truncate max-w-[160px]">{emp.lastActivityLabel}</span>}</>),
     },
     { id: 'status', header: 'الحالة', sort: (x, y) => x.status.localeCompare(y.status), cell: (emp) => <StatusTag status={getStatusLabel(emp.status)} /> },
     {
@@ -407,7 +407,7 @@ export function EmployeesView({
       cell: (emp) => (
         <div className="flex items-center gap-1">
           {emp.status === 'active' && (
-            <button type="button" onClick={() => setTaskRecipientUid(emp.uid)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0F2C59]/10 hover:bg-[#0F2C59]/15 text-ui-link text-[11px] font-bold cursor-pointer" title="إرسال إشعار وتكليف عمل للموظف" aria-label={`تكليف ${emp.fullName}`}>
+            <button type="button" onClick={() => setTaskRecipientUid(emp.uid)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0F2C59]/10 hover:bg-[#0F2C59]/15 text-ui-link text-sm font-bold cursor-pointer" title="إرسال إشعار وتكليف عمل للموظف" aria-label={`تكليف ${emp.fullName}`}>
               <Send className="w-3 h-3" /><span>تكليف</span>
             </button>
           )}
@@ -427,7 +427,7 @@ export function EmployeesView({
   ];
 
   const performanceColumns: Column<(typeof performanceRows)[number]>[] = [
-    { id: 'name', header: 'الموظف والمسمى الوظيفي', label: 'الموظف', sort: (x, y) => x.emp.fullName.localeCompare(y.emp.fullName, 'ar'), cell: (row) => (<><p className="font-bold text-ui-text">{row.emp.fullName}</p><p className="text-[11px] text-ui-link font-semibold">{row.emp.jobTitle}</p></>) },
+    { id: 'name', header: 'الموظف والمسمى الوظيفي', label: 'الموظف', sort: (x, y) => x.emp.fullName.localeCompare(y.emp.fullName, 'ar'), cell: (row) => (<><p className="font-bold text-ui-text">{row.emp.fullName}</p><p className="text-sm text-ui-link font-semibold">{row.emp.jobTitle}</p></>) },
     { id: 'hours', header: 'مدة الاتصال القديمة (غير دقيقة)', sort: (x, y) => (x.emp.activeSeconds || 0) - (y.emp.activeSeconds || 0), cell: (row) => <span className="font-mono-num font-bold text-ui-link">{formatActiveHours(row.emp.activeSeconds)}</span> },
     { id: 'received', header: 'الطلبات المسجلة/المسندة', sort: (x, y) => x.received - y.received, cell: (row) => <span className="font-mono-num">{row.received}</span> },
     { id: 'completed', header: 'المكتملة', sort: (x, y) => x.completed - y.completed, cell: (row) => <span className="font-mono-num font-bold text-ui-success">{row.completed}</span> },
@@ -439,8 +439,8 @@ export function EmployeesView({
   ];
 
   const sessionColumns: Column<UserSession>[] = [
-    { id: 'employee', header: 'الموظف', cell: (s) => { const owner = employeeNameByUid.get(s.employeeUid); return (<><p className="font-bold text-ui-text">{owner?.fullName || s.employeeUid}</p>{owner && <p className="text-[11px] font-mono-num text-ui-muted">@{owner.username}</p>}</>); } },
-    { id: 'device', header: 'الجهاز / المتصفح', cell: (s) => (<><span className="font-semibold text-ui-text">{s.deviceName}</span>{s.id === currentSessionId && <span className="mr-2 px-1.5 py-0.5 rounded bg-ui-success-soft text-ui-success text-[10px] font-bold">جلستك الحالية</span>}</>) },
+    { id: 'employee', header: 'الموظف', cell: (s) => { const owner = employeeNameByUid.get(s.employeeUid); return (<><p className="font-bold text-ui-text">{owner?.fullName || s.employeeUid}</p>{owner && <p className="text-sm font-mono-num text-ui-muted">@{owner.username}</p>}</>); } },
+    { id: 'device', header: 'الجهاز / المتصفح', cell: (s) => (<><span className="font-semibold text-ui-text">{s.deviceName}</span>{s.id === currentSessionId && <span className="mr-2 px-1.5 py-0.5 rounded bg-ui-success-soft text-ui-success text-sm font-bold">جلستك الحالية</span>}</>) },
     { id: 'ip', header: 'عنوان IP', cell: (s) => <span className="font-mono-num text-ui-muted" dir="ltr">{s.ipAddress || '—'}</span> },
     { id: 'start', header: 'بداية الجلسة', cell: (s) => <span className="font-mono-num text-ui-muted">{formatDateTimeDMY(s.createdAt)}</span> },
     { id: 'end', header: 'تنتهي في', cell: (s) => <span className="font-mono-num text-ui-muted">{formatDateTimeDMY(s.expiresAt)}</span> },
@@ -675,14 +675,14 @@ export function EmployeesView({
                     <button
                       type="button"
                       onClick={() => setPermissions(ALL_PERMISSIONS.map((p) => p.key))}
-                      className="text-[11px] font-semibold text-ui-link hover:underline cursor-pointer"
+                      className="text-sm font-semibold text-ui-link hover:underline cursor-pointer"
                     >
                       تحديد الكل
                     </button>
                     <button
                       type="button"
                       onClick={() => setPermissions([])}
-                      className="text-[11px] font-semibold text-ui-danger hover:underline cursor-pointer"
+                      className="text-sm font-semibold text-ui-danger hover:underline cursor-pointer"
                     >
                       إلغاء الكل
                     </button>
@@ -692,7 +692,7 @@ export function EmployeesView({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-60 overflow-y-auto pr-1">
                   {permissionGroups.map(([groupName, items]) => (
                     <div key={groupName} className="bg-ui-surface border border-ui-border rounded-ui-sm p-3 space-y-2">
-                      <p className="text-[11px] font-bold text-ui-link border-b border-ui-border pb-1">
+                      <p className="text-sm font-bold text-ui-link border-b border-ui-border pb-1">
                         {groupName}
                       </p>
                       {items.map((perm) => (

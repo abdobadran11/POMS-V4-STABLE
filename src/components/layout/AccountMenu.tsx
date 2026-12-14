@@ -12,7 +12,7 @@ export function AccountMenu({ employee, onChangePassword, onSignOut }: { employe
     <Menu label="قائمة الحساب" trigger={(p) => (
       <button type="button" {...p} data-testid="account-menu" className="ui-focus ui-motion flex items-center gap-2 rounded-ui-sm border border-transparent py-1 ps-1 pe-2 hover:bg-ui-surface-2" title={`${employee.fullName} — ${title}`}>
         <Avatar name={employee.fullName} />
-        <span className="hidden min-w-0 text-start xl:block"><span className="block max-w-36 truncate text-xs font-bold text-ui-text">{employee.fullName}</span><span className="block max-w-36 truncate text-[11px] text-ui-muted">{title}</span></span>
+        <span className="hidden min-w-0 text-start xl:block"><span className="block max-w-36 truncate text-xs font-bold text-ui-text">{employee.fullName}</span><span className="block max-w-36 truncate text-sm text-ui-muted">{title}</span></span>
         <ChevronDown className="hidden size-3.5 text-ui-muted xl:block" aria-hidden="true" />
         <span className="sr-only">قائمة الحساب</span>
       </button>
@@ -21,7 +21,7 @@ export function AccountMenu({ employee, onChangePassword, onSignOut }: { employe
         <>
           <div className="flex items-center gap-3 border-b border-ui-border px-3 pb-3 pt-2">
             <Avatar name={employee.fullName} className="size-10" />
-            <div className="min-w-0"><p className="truncate text-sm font-bold">{employee.fullName}</p><p className="truncate text-xs text-ui-muted">{title}</p><p className="truncate text-[11px] text-ui-muted">{ROLE_LABELS[employee.role]}</p></div>
+            <div className="min-w-0"><p className="truncate text-sm font-bold">{employee.fullName}</p><p className="truncate text-xs text-ui-muted">{title}</p><p className="truncate text-sm text-ui-muted">{ROLE_LABELS[employee.role]}</p></div>
           </div>
           <div className="px-3 py-2 text-xs text-ui-muted border-b border-ui-border" dir="rtl">
             <p className="font-bold text-ui-text">نشاط التطبيق اليوم (توقيت القاهرة)</p>

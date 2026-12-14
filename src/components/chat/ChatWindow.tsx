@@ -161,7 +161,7 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
             <Plus className="w-4 h-4" />
           </IconButton>
         </div>
-        <p className={`text-[10px] ${chat.connected ? 'text-ui-success' : 'text-ui-warn'}`}>
+        <p className={`text-sm ${chat.connected ? 'text-ui-success' : 'text-ui-warn'}`}>
           {chat.connected ? '● متصل' : '● جارٍ إعادة الاتصال... الرسائل تُرسل وتُستكمل تلقائياً'}
         </p>
       </div>
@@ -173,7 +173,7 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
             </button>
             {searchResults.map((m) => (
               <button key={m.id} type="button" onClick={() => { chat.openConversation(m.conversationId); setSearchResults(null); }} className="w-full text-right px-3 py-2 border-b border-ui-border hover:bg-ui-surface-2 cursor-pointer">
-                <p className="text-[11px] text-ui-muted">{m.senderName} · {timeLabel(m.createdAt)}</p>
+                <p className="text-sm text-ui-muted">{m.senderName} · {timeLabel(m.createdAt)}</p>
                 <p className="text-xs text-ui-text line-clamp-2">{m.body}</p>
               </button>
             ))}
@@ -198,13 +198,13 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-ui-text truncate">{chat.conversationTitle(c)}</span>
-                    <span className="text-[10px] text-ui-muted shrink-0">{c.lastMessage ? timeLabel(c.lastMessageAt) : ''}</span>
+                    <span className="text-sm text-ui-muted shrink-0">{c.lastMessage ? timeLabel(c.lastMessageAt) : ''}</span>
                   </span>
                   <span className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-ui-muted truncate">
+                    <span className="text-sm text-ui-muted truncate">
                       {(chat.typing[c.id] || []).length ? 'يكتب الآن...' : c.lastMessage ? `${c.lastMessage.senderName}: ${c.lastMessage.preview}` : TYPE_LABEL[c.type]}
                     </span>
-                    {c.unread > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-ui-success text-ui-surface text-[10px] font-bold flex items-center justify-center shrink-0">{c.unread}</span>}
+                    {c.unread > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-ui-success text-ui-surface text-sm font-bold flex items-center justify-center shrink-0">{c.unread}</span>}
                   </span>
                 </span>
               </button>
@@ -233,7 +233,7 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
           <div className="hidden md:flex flex-1 items-center justify-center text-sm text-ui-muted p-6 text-center">
             <div className="space-y-2 max-w-sm">
               <ShieldAlert className="w-8 h-8 mx-auto text-ui-warn" />
-              <p className="flex items-center justify-center gap-1">اختر محادثة من القائمة أو ابدأ محادثة جديدة.<InfoHint title="الدردشة الداخلية"><p>{chat.settings?.reviewNotice}</p></InfoHint></p>
+              <div className="flex items-center justify-center gap-1">اختر محادثة من القائمة أو ابدأ محادثة جديدة.<InfoHint title="الدردشة الداخلية"><p>{chat.settings?.reviewNotice}</p></InfoHint></div>
             </div>
           </div>
         )
@@ -290,10 +290,10 @@ function Thread({
   }, [conversation.id, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const status = (m: ChatMessage) => {
-    if (m.pending === 'sending') return <span className="text-[10px] text-ui-muted">جارٍ الإرسال</span>;
+    if (m.pending === 'sending') return <span className="text-sm text-ui-muted">جارٍ الإرسال</span>;
     if (m.pending === 'failed') {
       return (
-        <button type="button" onClick={() => m.clientId && void chat.retry(conversation.id, m.clientId)} className="inline-flex items-center gap-0.5 text-[10px] text-ui-danger font-bold cursor-pointer">
+        <button type="button" onClick={() => m.clientId && void chat.retry(conversation.id, m.clientId)} className="inline-flex items-center gap-0.5 text-sm text-ui-danger font-bold cursor-pointer">
           <RotateCcw className="w-3 h-3" /> إعادة الإرسال
         </button>
       );
@@ -419,7 +419,7 @@ function Thread({
         </button>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-ui-text truncate">{chat.conversationTitle(conversation)}</p>
-          <p className="text-[11px] text-ui-muted truncate">
+          <p className="text-sm text-ui-muted truncate">
             {typingNames.length
               ? `${typingNames.join('، ')} يكتب الآن...`
               : conversation.type === 'direct'
@@ -433,14 +433,14 @@ function Thread({
       </div>
 
       {pinned.length > 0 && (
-        <div className="px-3 py-1.5 bg-ui-warn-soft border-b border-ui-warn text-[11px] text-ui-warn flex items-center gap-1.5 truncate">
+        <div className="px-3 py-1.5 bg-ui-warn-soft border-b border-ui-warn text-sm text-ui-warn flex items-center gap-1.5 truncate">
           <Pin className="w-3 h-3 shrink-0" /> مثبتة: {pinned[pinned.length - 1].body.slice(0, 80) || 'مرفق'}
         </div>
       )}
 
       <div role="log" aria-live="polite" aria-relevant="additions" aria-label="رسائل المحادثة" className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-2 bg-ui-bg">
         {list.length >= 60 && (
-          <button type="button" onClick={() => void chat.loadMessages(conversation.id, { before: list.find((m) => m.seq)?.seq })} className="mx-auto block text-[11px] text-ui-link font-bold cursor-pointer">
+          <button type="button" onClick={() => void chat.loadMessages(conversation.id, { before: list.find((m) => m.seq)?.seq })} className="mx-auto block text-sm text-ui-link font-bold cursor-pointer">
             تحميل رسائل أقدم
           </button>
         )}
@@ -452,9 +452,9 @@ function Thread({
           if (m.kind === 'announcement') {
             return (
               <div key={m.id} className="rounded-xl border border-ui-warn bg-ui-warn-soft p-3 space-y-1.5">
-                <p className="text-[11px] font-bold text-ui-warn flex items-center gap-1"><Megaphone className="w-3.5 h-3.5" /> إعلان إداري · {m.senderName} · {timeLabel(m.createdAt)}</p>
+                <p className="text-sm font-bold text-ui-warn flex items-center gap-1"><Megaphone className="w-3.5 h-3.5" /> إعلان إداري · {m.senderName} · {timeLabel(m.createdAt)}</p>
                 <p className="text-sm text-ui-text whitespace-pre-wrap break-words">{m.body}</p>
-                <div className="flex items-center gap-2 text-[11px]">
+                <div className="flex items-center gap-2 text-sm">
                   {m.ackedByMe ? (
                     <span className="text-ui-success font-bold">✓ تم تأكيد الاطلاع</span>
                   ) : (
@@ -468,10 +468,10 @@ function Thread({
           return (
             <div key={m.id} className={`flex ${mine ? 'justify-start' : 'justify-end'}`}>
               <div className={`group relative max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${mine ? 'bg-ui-success-soft rounded-tr-sm' : 'bg-ui-surface rounded-tl-sm'} ${m.isPinned ? 'ring-1 ring-ui-warn' : ''}`}>
-                {!mine && conversation.type !== 'direct' && <p className="text-[11px] font-bold text-ui-link">{m.senderName}</p>}
-                {m.forwardedFromId && <p className="text-[10px] text-ui-muted italic flex items-center gap-1"><Forward className="w-3 h-3" /> رسالة معاد توجيهها</p>}
+                {!mine && conversation.type !== 'direct' && <p className="text-sm font-bold text-ui-link">{m.senderName}</p>}
+                {m.forwardedFromId && <p className="text-sm text-ui-muted italic flex items-center gap-1"><Forward className="w-3 h-3" /> رسالة معاد توجيهها</p>}
                 {quoted && (
-                  <div className="mb-1 border-r-2 border-ui-brand bg-black/5 rounded px-2 py-1 text-[11px] text-ui-muted truncate">
+                  <div className="mb-1 border-r-2 border-ui-brand bg-black/5 rounded px-2 py-1 text-sm text-ui-muted truncate">
                     {quoted.senderName}: {quoted.deletedAt ? 'رسالة محذوفة' : quoted.body.slice(0, 80) || 'مرفق'}
                   </div>
                 )}
@@ -483,13 +483,13 @@ function Thread({
                     {m.attachments.length > 0 && (
                       <div className="mt-1 space-y-1">{m.attachments.map((a) => <AttachmentView key={a.id} messageId={m.id} att={a} />)}</div>
                     )}
-                    {req && <p className="mt-1 text-[11px] text-ui-link flex items-center gap-1"><Link2 className="w-3 h-3" /> الطلب {req.requestNumber} · {req.title}</p>}
+                    {req && <p className="mt-1 text-sm text-ui-link flex items-center gap-1"><Link2 className="w-3 h-3" /> الطلب {req.requestNumber} · {req.title}</p>}
                     {m.archiveDocId && (
-                      <p className="mt-1 text-[11px] text-ui-link flex items-center gap-1"><FileText className="w-3 h-3" /> مستند من الأرشيف: {doc ? doc.fileName : 'غير متاح لك'}</p>
+                      <p className="mt-1 text-sm text-ui-link flex items-center gap-1"><FileText className="w-3 h-3" /> مستند من الأرشيف: {doc ? doc.fileName : 'غير متاح لك'}</p>
                     )}
                   </>
                 )}
-                <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[10px] text-ui-muted">
+                <div className="mt-0.5 flex items-center justify-end gap-1.5 text-sm text-ui-muted">
                   {m.isPinned && <Pin className="w-3 h-3 text-ui-warn" />}
                   {m.editedAt && !m.deletedAt && <span>معدلة</span>}
                   <span>{timeLabel(m.createdAt)}</span>
@@ -534,7 +534,7 @@ function Thread({
       ) : (
         <div className="border-t border-ui-border p-2 space-y-1.5 bg-ui-surface">
           {(replyTo || editing) && (
-            <div className="flex items-center justify-between gap-2 text-[11px] bg-ui-surface-2 rounded-lg px-2 py-1">
+            <div className="flex items-center justify-between gap-2 text-sm bg-ui-surface-2 rounded-lg px-2 py-1">
               <span className="truncate">{editing ? 'تعديل الرسالة' : `رد على ${replyTo!.senderName}: ${replyTo!.body.slice(0, 60)}`}</span>
               <button type="button" onClick={() => { setReplyTo(null); setEditing(null); setText(''); }} className="cursor-pointer" aria-label="إلغاء"><X className="w-3.5 h-3.5" /></button>
             </div>
@@ -542,7 +542,7 @@ function Thread({
           {files.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {files.map((f, i) => (
-                <span key={i} className="inline-flex items-center gap-1 text-[11px] bg-ui-surface-2 rounded px-2 py-0.5">
+                <span key={i} className="inline-flex items-center gap-1 text-sm bg-ui-surface-2 rounded px-2 py-0.5">
                   {f.name}
                   <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} className="cursor-pointer" aria-label="إزالة"><X className="w-3 h-3" /></button>
                 </span>
@@ -698,7 +698,7 @@ function NewConversationModal({
                   onClick={() => (mode === 'direct' ? void chat.openDirectWith(p.uid).then(onClose) : setSelected(selected.includes(p.uid) ? selected.filter((u) => u !== p.uid) : [...selected, p.uid]))}
                   className={`w-full text-right px-2 py-2 flex items-center justify-between gap-2 text-sm cursor-pointer ${selected.includes(p.uid) ? 'bg-ui-success-soft' : 'hover:bg-ui-surface-2'}`}
                 >
-                  <span><span className="font-semibold">{p.fullName}</span> <span className="text-[11px] text-ui-muted">{p.jobTitle}</span></span>
+                  <span><span className="font-semibold">{p.fullName}</span> <span className="text-sm text-ui-muted">{p.jobTitle}</span></span>
                   <span className={`w-2 h-2 rounded-full ${chat.online.has(p.uid) ? 'bg-ui-success' : 'bg-ui-border-strong'}`} />
                 </button>
               ))}

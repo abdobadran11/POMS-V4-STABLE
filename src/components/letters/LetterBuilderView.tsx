@@ -517,7 +517,7 @@ export function LetterBuilderView({
                     key={token}
                     type="button"
                     onClick={() => setBodyTemplate((prev) => `${prev} ${token}`)}
-                    className="px-2 py-1 rounded bg-ui-surface-2 text-[11px] font-mono-num text-ui-link hover:bg-ui-surface-2 cursor-pointer"
+                    className="px-2 py-1 rounded bg-ui-surface-2 text-sm font-mono-num text-ui-link hover:bg-ui-surface-2 cursor-pointer"
                   >
                     {token}
                   </button>
@@ -648,7 +648,7 @@ export function LetterBuilderView({
                     <div className="h-14 border-b border-dashed border-slate-300 mt-2" />
                   </div>
                 </div>
-                <div className="border-t border-slate-200 pt-3 text-center text-[11px] text-slate-500">
+                <div className="border-t border-slate-200 pt-3 text-center text-sm text-slate-500">
                   {footerText}
                 </div>
               </div>

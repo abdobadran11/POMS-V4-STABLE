@@ -37,7 +37,7 @@ function PptxView({ id, blobUrl }: { id: string; blobUrl: string }) {
     return () => { alive = false; };
   }, [id, blobUrl]);
   return (<div className="p-2"><div ref={box} data-testid="pptx-render" style={{ display: state === 'fallback' ? 'none' : 'block' }} />{state === 'loading' && <div className="p-4 text-center text-ui-muted">جارٍ عرض الشرائح…</div>}
-    {state === 'fallback' && <div className="space-y-2"><div className="text-[11px] text-ui-muted">تعذر عرض التصميم، تُعرض نصوص الشرائح.</div>{slides.map((s) => <div key={s.label} className="rounded-ui-md border border-ui-border bg-ui-surface p-3"><Badge>{s.label}</Badge><div className="text-[13px] whitespace-pre-wrap mt-1" dir="auto">{s.text}</div></div>)}</div>}</div>);
+    {state === 'fallback' && <div className="space-y-2"><div className="text-sm text-ui-muted">تعذر عرض التصميم، تُعرض نصوص الشرائح.</div>{slides.map((s) => <div key={s.label} className="rounded-ui-md border border-ui-border bg-ui-surface p-3"><Badge>{s.label}</Badge><div className="text-sm whitespace-pre-wrap mt-1" dir="auto">{s.text}</div></div>)}</div>}</div>);
 }
 
 /** Video with an honest fallback: if this browser cannot decode the codec, say so and keep the download available. */
@@ -97,23 +97,23 @@ export function PreviewPane({ id, onClose, onChanged, onGoFolder }: { id: string
         return preview.as === 'pptx' ? <PptxView id={id} blobUrl={blobUrl} /> : preview.as === 'pdf' ? <iframe title={d.name} src={blobUrl} className="w-full h-full border-0 bg-white" /> : preview.as === 'image' ? <div className="p-2 flex justify-center"><img src={blobUrl} alt={d.name} className="max-w-full" /></div>
           : preview.as === 'audio' ? <div className="p-6"><audio controls src={blobUrl} className="w-full" /></div> : <VideoView url={blobUrl} name={d.name} />;
       case 'html': return <iframe title={d.name} sandbox="" srcDoc={`<meta charset="utf-8"><style>body{font-family:Cairo,Tahoma,sans-serif;padding:16px;line-height:1.8;direction:rtl;background:#fff;color:#111}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}img{max-width:100%}</style>${preview.html}`} className="w-full h-full border-0 bg-white" />;
-      case 'text': return <pre className="p-4 text-[13px] whitespace-pre-wrap break-words" dir="auto">{preview.text || '(لا يوجد نص)'}</pre>;
+      case 'text': return <pre className="p-4 text-sm whitespace-pre-wrap break-words" dir="auto">{preview.text || '(لا يوجد نص)'}</pre>;
       case 'sheets': { const sh = preview.sheets[Math.min(sheet, preview.sheets.length - 1)]; return (
         <div className="p-2"><div className="flex gap-1 flex-wrap mb-2">{preview.sheets.map((s, i) => <Button key={s.name} size="sm" variant={i === sheet ? 'primary' : 'secondary'} aria-pressed={i === sheet} onClick={() => setSheet(i)}>{s.name}</Button>)}</div>
-          <div className="overflow-auto"><table className="text-[12px] border-collapse"><tbody>{sh?.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={i === 0 ? 'font-bold' : ''} style={{ border: '1px solid var(--ui-border)', padding: '3px 8px' }}>{c}</td>)}</tr>)}</tbody></table></div>
-          {sh?.truncated && <div className="text-[12px] text-ui-muted mt-2">عُرضت أول 300 صف فقط. نزّل الملف لرؤية الباقي.</div>}</div>); }
-      case 'slides': return <div className="p-3 space-y-2">{preview.slides.map((s) => <div key={s.label} className="rounded-ui-md border border-ui-border bg-ui-surface p-3"><Badge className="mb-1">{s.label}</Badge><div className="text-[13px] whitespace-pre-wrap" dir="auto">{s.text || '(بدون نص)'}</div></div>)}<div className="text-[11px] text-ui-muted">المعاينة نصية: لا تُعرض التصميمات والصور داخل الشرائح.</div></div>;
-      case 'zip': return <div className="p-3 text-[13px]">{preview.entries.map((e) => <div key={e.name} className="flex gap-2 py-0.5" dir="auto"><span className="flex-1 truncate">{e.dir ? '📁' : '📄'} {e.name}</span>{e.unsafe && <Badge tone="danger">مسار غير آمن</Badge>}<span className="text-ui-muted">{e.dir ? '' : fmtBytes(e.size)}</span></div>)}</div>;
+          <div className="overflow-auto"><table className="text-sm border-collapse"><tbody>{sh?.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={i === 0 ? 'font-bold' : ''} style={{ border: '1px solid var(--ui-border)', padding: '3px 8px' }}>{c}</td>)}</tr>)}</tbody></table></div>
+          {sh?.truncated && <div className="text-sm text-ui-muted mt-2">عُرضت أول 300 صف فقط. نزّل الملف لرؤية الباقي.</div>}</div>); }
+      case 'slides': return <div className="p-3 space-y-2">{preview.slides.map((s) => <div key={s.label} className="rounded-ui-md border border-ui-border bg-ui-surface p-3"><Badge className="mb-1">{s.label}</Badge><div className="text-sm whitespace-pre-wrap" dir="auto">{s.text || '(بدون نص)'}</div></div>)}<div className="text-sm text-ui-muted">المعاينة نصية: لا تُعرض التصميمات والصور داخل الشرائح.</div></div>;
+      case 'zip': return <div className="p-3 text-sm">{preview.entries.map((e) => <div key={e.name} className="flex gap-2 py-0.5" dir="auto"><span className="flex-1 truncate">{e.dir ? '📁' : '📄'} {e.name}</span>{e.unsafe && <Badge tone="danger">مسار غير آمن</Badge>}<span className="text-ui-muted">{e.dir ? '' : fmtBytes(e.size)}</span></div>)}</div>;
       default: return <div className="p-8 text-center text-ui-muted">{preview.reason}<div className="mt-3">{can('archive.download') && d && <Button variant="primary" size="sm" onClick={() => void saveBlob(`documents/${d.id}/content`, d.name)}><Download size={14} />تنزيل الملف</Button>}</div></div>;
     }
   };
   const inp = (label: string, key: keyof NonNullable<typeof edit>, type = 'text') => edit && (
-    <label className="block text-[12px] text-ui-muted mb-2">{label}<Input type={type} className="mt-0.5" disabled={locked || !can('archive.edit')} value={String(edit[key])} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} /></label>);
+    <label className="block text-sm text-ui-muted mb-2">{label}<Input type={type} className="mt-0.5" disabled={locked || !can('archive.edit')} value={String(edit[key])} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} /></label>);
 
   return (
     <aside className="rounded-ui-md border border-ui-border bg-ui-surface flex flex-col min-h-0 fixed inset-0 z-[65] md:static md:inset-auto md:w-[460px] lg:w-[560px] shrink-0" aria-label="معاينة المستند">
       <div className="p-2 flex items-center gap-2 border-b print:hidden" style={{ borderColor: 'var(--ui-border)' }}>
-        <div className="flex-1 min-w-0"><div className="font-bold truncate" dir="auto">{d?.name ?? '…'}</div><div className="text-[11px] text-ui-muted">{d?.archive_no} · v{d?.version} · {d && fmtBytes(d.size)}</div></div>
+        <div className="flex-1 min-w-0"><div className="font-bold truncate" dir="auto">{d?.name ?? '…'}</div><div className="text-sm text-ui-muted">{d?.archive_no} · v{d?.version} · {d && fmtBytes(d.size)}</div></div>
         {d && <IconButton label="مفضلة" variant="secondary" size="sm" onClick={() => void dms.post(`documents/${id}/favorite`).then(() => { void load(); onChanged(); })}><Star size={14} fill={detail && (detail.document as any).favorite ? 'currentColor' : 'none'} /></IconButton>}
         {can('archive.print') && <IconButton label="طباعة" variant="secondary" size="sm" onClick={() => void print()}><Printer size={14} /></IconButton>}
         {can('archive.download') && d && <IconButton label="تنزيل" variant="secondary" size="sm" onClick={() => void saveBlob(`documents/${d.id}/content`, d.name).catch((e) => showToast(e.message, 'error'))}><Download size={14} /></IconButton>}
@@ -123,18 +123,18 @@ export function PreviewPane({ id, onClose, onChanged, onGoFolder }: { id: string
       <div className="flex-1 min-h-0 overflow-auto relative mt-2" style={{ minHeight: 240 }}>
         {tab === 'view' && <div className="h-full relative">{body()}{detail?.watermark && <div className={watermarkClass} data-testid="dms-watermark" aria-hidden>{Array.from({ length: 40 }).map((_, i) => <span key={i}>{detail.watermark}</span>)}</div>}</div>}
         {tab === 'info' && d && edit && (
-          <div className="p-3 text-[13px]">
+          <div className="p-3 text-sm">
             <div className="flex flex-wrap gap-2 mb-3">
               <Badge>{CONF_LABELS[d.confidentiality]}</Badge><Badge>{d.status === 'final' ? 'معتمد' : 'مسودة'}</Badge>
               <Badge>الفهرسة: {INDEX_LABELS[d.index_status] ?? d.index_status}</Badge>{d.source === 'scan' && <Badge>ممسوح ضوئياً</Badge>}
               <Button variant="secondary" size="sm" onClick={() => onGoFolder(d.folder_id)}>📁 {detail?.folderName}</Button></div>
-            {d.index_error && <div className="text-[12px] mb-2" style={{ color: 'var(--ui-warn)' }}>{d.index_error}</div>}
-            {d.summary && <div className="rounded-ui-md border border-ui-border bg-ui-surface p-2 mb-3 text-[12px]" dir="auto"><b>ملخص آلي:</b> {d.summary}</div>}
+            {d.index_error && <div className="text-sm mb-2" style={{ color: 'var(--ui-warn)' }}>{d.index_error}</div>}
+            {d.summary && <div className="rounded-ui-md border border-ui-border bg-ui-surface p-2 mb-3 text-sm" dir="auto"><b>ملخص آلي:</b> {d.summary}</div>}
             {inp('العنوان', 'title')}{inp('الوصف', 'description')}{inp('التصنيف', 'category')}{inp('الكلمات المفتاحية (مفصولة بفاصلة)', 'keywords')}{inp('تاريخ المستند', 'docDate', 'date')}{inp('رقم الصادر/الوارد', 'issueNo')}
-            <label className="block text-[12px] text-ui-muted mb-2">درجة السرية<Select className="mt-0.5" disabled={locked || !can('archive.edit')} value={edit.confidentiality} onChange={(e) => setEdit({ ...edit, confidentiality: Number(e.target.value) })}>{CONF_LABELS.map((l, i) => <option key={l} value={i}>{l}</option>)}</Select></label>
-            <div className="text-[12px] text-ui-muted mb-2">المسؤول: {d.owner_name} · الرفع: {fmtDateTime(d.created_at)} · التعديل: {fmtDateTime(d.updated_at)}{d.source_modified_at && <> · تاريخ الملف الأصلي: {fmtDateTime(d.source_modified_at)}</>}</div>
-            <div className="text-[11px] text-ui-muted mb-2 break-all" dir="ltr">SHA-256: {d.sha256}</div>
-            {detail && detail.links.length > 0 && <div className="mb-3"><b className="text-[12px]">الارتباطات:</b><div className="flex flex-wrap gap-1 mt-1">{detail.links.map((l) => l.target_type === 'request' && can('requests.view')
+            <label className="block text-sm text-ui-muted mb-2">درجة السرية<Select className="mt-0.5" disabled={locked || !can('archive.edit')} value={edit.confidentiality} onChange={(e) => setEdit({ ...edit, confidentiality: Number(e.target.value) })}>{CONF_LABELS.map((l, i) => <option key={l} value={i}>{l}</option>)}</Select></label>
+            <div className="text-sm text-ui-muted mb-2">المسؤول: {d.owner_name} · الرفع: {fmtDateTime(d.created_at)} · التعديل: {fmtDateTime(d.updated_at)}{d.source_modified_at && <> · تاريخ الملف الأصلي: {fmtDateTime(d.source_modified_at)}</>}</div>
+            <div className="text-sm text-ui-muted mb-2 break-all" dir="ltr">SHA-256: {d.sha256}</div>
+            {detail && detail.links.length > 0 && <div className="mb-3"><b className="text-sm">الارتباطات:</b><div className="flex flex-wrap gap-1 mt-1">{detail.links.map((l) => l.target_type === 'request' && can('requests.view')
               ? <Button key={l.id} size="sm" variant="secondary" aria-label={`فتح الطلب ${l.label || l.target_id}`} onClick={() => window.dispatchEvent(new CustomEvent('poms:open-request', { detail: l.target_id }))}>{LINK_LABELS.request}: {l.label || l.target_id} — فتح الطلب</Button>
               : <Badge key={l.id}>{LINK_LABELS[l.target_type] ?? l.target_type}: {l.label || l.target_id}</Badge>)}</div></div>}
             <div className="flex gap-2 flex-wrap">
@@ -148,13 +148,13 @@ export function PreviewPane({ id, onClose, onChanged, onGoFolder }: { id: string
               {detail?.hasSearchable && can('archive.download') && <Button variant="secondary" size="sm" onClick={() => void saveBlob(`documents/${id}/searchable`, `${d.name.replace(/\.pdf$/i, '')} (قابل للبحث).pdf`).catch((e) => showToast(e.message, 'error'))}>تنزيل نسخة قابلة للبحث (OCR)</Button>}
               {can('archive.admin') && <Button variant="secondary" size="sm" onClick={() => void dms.post('reindex', { documentId: id }).then(() => showToast('تمت جدولة إعادة الفهرسة', 'success'))}>إعادة فهرسة</Button>}
             </div>
-            {detail?.official && <p className="text-[12px] text-ui-muted mt-2">المعاينة والتنزيل العادي يعرضان نسخة تحمل كود تتبع.</p>}
-            {d.locked && <div className="text-[12px] text-ui-muted mt-2">المستند معتمد ومحمي من التعديل غير المصرح به.</div>}
+            {detail?.official && <p className="text-sm text-ui-muted mt-2">المعاينة والتنزيل العادي يعرضان نسخة تحمل كود تتبع.</p>}
+            {d.locked && <div className="text-sm text-ui-muted mt-2">المستند معتمد ومحمي من التعديل غير المصرح به.</div>}
           </div>)}
-        {tab === 'text' && <div className="p-3 space-y-2 text-[13px]">{!pages ? 'جارٍ التحميل…' : pages.length === 0 ? <div className="text-ui-muted">{d?.index_status === 'unsupported' ? 'استخراج النص غير متاح لهذه الصيغة.' : d?.index_status === 'failed' ? `فشلت الفهرسة: ${d.index_error}` : 'لا يوجد نص مستخرج.'}</div> : pages.map((p) => <div key={p.page_no}><Badge>{p.label}</Badge><div className="whitespace-pre-wrap mt-1" dir="auto">{p.text}</div></div>)}</div>}
+        {tab === 'text' && <div className="p-3 space-y-2 text-sm">{!pages ? 'جارٍ التحميل…' : pages.length === 0 ? <div className="text-ui-muted">{d?.index_status === 'unsupported' ? 'استخراج النص غير متاح لهذه الصيغة.' : d?.index_status === 'failed' ? `فشلت الفهرسة: ${d.index_error}` : 'لا يوجد نص مستخرج.'}</div> : pages.map((p) => <div key={p.page_no}><Badge>{p.label}</Badge><div className="whitespace-pre-wrap mt-1" dir="auto">{p.text}</div></div>)}</div>}
         {tab === 'versions' && detail && (
-          <div className="p-3 text-[13px] space-y-2">{detail.versions.map((v) => (
-            <div key={v.version} className="rounded-ui-md border border-ui-border bg-ui-surface p-2 flex items-center gap-2"><History size={14} /><div className="flex-1 min-w-0"><b>الإصدار {v.version}</b>{v.version === d?.version && <Badge className="ms-2">الحالي</Badge>}<div className="text-[11px] text-ui-muted truncate">{v.created_by_name} · {fmtDateTime(v.created_at)} · {fmtBytes(v.size)} {v.note && `· ${v.note}`}</div></div>
+          <div className="p-3 text-sm space-y-2">{detail.versions.map((v) => (
+            <div key={v.version} className="rounded-ui-md border border-ui-border bg-ui-surface p-2 flex items-center gap-2"><History size={14} /><div className="flex-1 min-w-0"><b>الإصدار {v.version}</b>{v.version === d?.version && <Badge className="ms-2">الحالي</Badge>}<div className="text-sm text-ui-muted truncate">{v.created_by_name} · {fmtDateTime(v.created_at)} · {fmtBytes(v.size)} {v.note && `· ${v.note}`}</div></div>
               {can('archive.download') && <IconButton label="تنزيل الإصدار" variant="secondary" size="sm" onClick={() => void saveBlob(`documents/${id}/content?version=${v.version}`, v.name)}><Download size={13} /></IconButton>}
               {can('archive.edit') && v.version !== d?.version && <Button variant="secondary" size="sm" disabled={locked} onClick={() => void restoreVersion(v.version)}>استعادة</Button>}</div>))}
             {can('archive.edit') && <><input ref={verInput} type="file" hidden onChange={(e) => { if (e.target.files?.[0]) void newVersion(e.target.files[0]); e.target.value = ''; }} /><Button variant="primary" size="sm" disabled={locked} onClick={() => verInput.current?.click()}>رفع إصدار جديد</Button></>}</div>)}

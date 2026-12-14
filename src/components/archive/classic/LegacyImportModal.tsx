@@ -150,12 +150,12 @@ export function LegacyImportModal({ ministries, canUpload, onClose, onRefresh }:
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-ui-sm border border-ui-brand bg-ui-brand-soft px-4 py-3 text-ui-link transition-colors hover:opacity-90">
             <FolderUp className="size-5 shrink-0" />
-            <div className="text-start"><p className="text-xs font-bold">اختيار مجلد كامل</p><p className="text-[11px] text-ui-muted">يحفظ المجلد وكل مجلداته الفرعية</p></div>
+            <div className="text-start"><p className="text-xs font-bold">اختيار مجلد كامل</p><p className="text-sm text-ui-muted">يحفظ المجلد وكل مجلداته الفرعية</p></div>
             <input ref={legacyFolderInputRef} type="file" multiple disabled={legacyUploading} onChange={(e) => { handleLegacySelection(e.target.files, true); e.target.value = ''; }} className="hidden" />
           </label>
           <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-ui-sm border border-ui-accent bg-ui-warn-soft px-4 py-3 text-ui-text transition-colors hover:opacity-90">
             <Upload className="size-5 shrink-0" />
-            <div className="text-start"><p className="text-xs font-bold">اختيار عدة ملفات قديمة</p><p className="text-[11px] text-ui-muted">PDF · DOC · DOCX · صور · فيديو</p></div>
+            <div className="text-start"><p className="text-xs font-bold">اختيار عدة ملفات قديمة</p><p className="text-sm text-ui-muted">PDF · DOC · DOCX · صور · فيديو</p></div>
             <input type="file" multiple disabled={legacyUploading} accept=".pdf,.doc,.docx,image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={(e) => { handleLegacySelection(e.target.files, false); e.target.value = ''; }} className="hidden" />
           </label>
         </div>
@@ -188,7 +188,7 @@ export function LegacyImportModal({ ministries, canUpload, onClose, onRefresh }:
           {(p) => <Input {...p} type="text" disabled={legacyUploading} value={legacyNotes} onChange={(e) => setLegacyNotes(e.target.value)} placeholder="مثال: أرشيف الطلبات الورقية من 2021 - 2023" />}
         </Field>
 
-        <div className="rounded-ui-sm border border-ui-border bg-ui-surface-2 p-3 text-[11px] text-ui-muted">
+        <div className="rounded-ui-sm border border-ui-border bg-ui-surface-2 p-3 text-sm text-ui-muted">
           سيتم حفظ الملفات والمجلدات بنفس ترتيبها داخل:
           <span className="mt-1 block font-bold text-ui-link">مجلد_المكتب / الأرشيف / الأرشيف_القديم / {legacyBatchName.trim() || 'دفعة_قديمة'} / (المجلدات الفرعية الأصلية)</span>
         </div>
@@ -201,7 +201,7 @@ export function LegacyImportModal({ ministries, canUpload, onClose, onRefresh }:
                 <span>جاهز للرفع: {stagedLegacyFiles.length} ملف ({formatBytesLabel(stagedLegacyFiles.reduce((sum, f) => sum + f.fileSize, 0))})</span>
               </span>
               {!legacyUploading && (
-                <button type="button" onClick={() => { setStagedLegacyFiles([]); setSkippedLegacyReasons([]); }} className="ui-focus cursor-pointer rounded text-[11px] font-semibold text-ui-danger hover:underline">تفريغ القائمة</button>
+                <button type="button" onClick={() => { setStagedLegacyFiles([]); setSkippedLegacyReasons([]); }} className="ui-focus cursor-pointer rounded text-sm font-semibold text-ui-danger hover:underline">تفريغ القائمة</button>
               )}
             </div>
             <div className="max-h-48 divide-y divide-ui-border overflow-y-auto text-xs">
@@ -209,7 +209,7 @@ export function LegacyImportModal({ ministries, canUpload, onClose, onRefresh }:
                 <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-ui-text">{item.fileName}</p>
-                    <p className="truncate text-[11px] text-ui-muted font-mono-num">
+                    <p className="truncate text-sm text-ui-muted font-mono-num">
                       {item.relativeFolderParts.length > 0 ? item.relativeFolderParts.join(' / ') : 'المجلد الرئيسي للدفعة'} · {item.fileFormat.toUpperCase()} · {formatBytesLabel(item.fileSize)}
                     </p>
                   </div>
@@ -223,7 +223,7 @@ export function LegacyImportModal({ ministries, canUpload, onClose, onRefresh }:
         )}
 
         {skippedLegacyReasons.length > 0 && (
-          <div className="space-y-1 rounded-ui-sm bg-ui-warn-soft p-3 text-[11px] text-ui-warn">
+          <div className="space-y-1 rounded-ui-sm bg-ui-warn-soft p-3 text-sm text-ui-warn">
             <p className="flex items-center gap-1.5 font-bold"><AlertCircle className="size-4 shrink-0" /><span>ملفات تم استبعادها ({skippedLegacyReasons.length}):</span></p>
             <ul className="max-h-20 list-disc space-y-0.5 overflow-y-auto ps-5">{skippedLegacyReasons.map((reason, idx) => <li key={idx}>{reason}</li>)}</ul>
           </div>

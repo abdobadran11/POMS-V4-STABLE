@@ -802,7 +802,7 @@ export function CitizensView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {idDocs.front && (
                     <div className="border border-slate-200 rounded-lg p-2 bg-slate-50">
-                      <p className="text-[11px] font-semibold text-slate-600 mb-1.5">الوجه الأمامي</p>
+                      <p className="text-sm font-semibold text-slate-600 mb-1.5">الوجه الأمامي</p>
                       <img
                         src={idDocs.front}
                         alt="صورة البطاقة الأمامية"
@@ -812,7 +812,7 @@ export function CitizensView({
                   )}
                   {idDocs.back && (
                     <div className="border border-slate-200 rounded-lg p-2 bg-slate-50">
-                      <p className="text-[11px] font-semibold text-slate-600 mb-1.5">الوجه الخلفي</p>
+                      <p className="text-sm font-semibold text-slate-600 mb-1.5">الوجه الخلفي</p>
                       <img
                         src={idDocs.back}
                         alt="صورة البطاقة الخلفية"

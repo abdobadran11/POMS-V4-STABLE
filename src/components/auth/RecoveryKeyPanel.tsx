@@ -96,7 +96,7 @@ p{line-height:1.9}</style></head><body>
         <ShieldCheck className="w-5 h-5 text-ui-link" />
         <div>
           <h2 className="text-base font-bold text-ui-link">مفتاح استرداد حساب المدير</h2>
-          <p className="text-[11px] text-ui-muted mt-0.5">
+          <p className="text-sm text-ui-muted mt-0.5">
             يتيح لك تعيين كلمة مرور جديدة من شاشة الدخول إذا نسيتها، بدون الحاجة للإنترنت.
           </p>
         </div>

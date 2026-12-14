@@ -54,7 +54,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             {this.state.message && (
               <div
                 dir="ltr"
-                className="mb-5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-[11px] font-mono-num text-slate-600 break-words"
+                className="mb-5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm font-mono-num text-slate-600 break-words"
               >
                 {this.state.message}
               </div>

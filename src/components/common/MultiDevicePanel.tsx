@@ -200,11 +200,11 @@ export function MultiDevicePanel() {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-ui-link">تثبيت على نظام Windows</h4>
-                  <p className="text-[11px] text-ui-muted">Chrome / Microsoft Edge</p>
+                  <p className="text-sm text-ui-muted">Chrome / Microsoft Edge</p>
                 </div>
               </div>
               {isWindows && (
-                <span className="text-[11px] font-bold text-ui-success">جهازك الحالي</span>
+                <span className="text-sm font-bold text-ui-success">جهازك الحالي</span>
               )}
             </div>
 
@@ -254,11 +254,11 @@ export function MultiDevicePanel() {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-ui-link">تثبيت على هواتف Android</h4>
-                  <p className="text-[11px] text-ui-muted">Android Chrome / Samsung Internet</p>
+                  <p className="text-sm text-ui-muted">Android Chrome / Samsung Internet</p>
                 </div>
               </div>
               {isAndroid && (
-                <span className="text-[11px] font-bold text-ui-success">جهازك الحالي</span>
+                <span className="text-sm font-bold text-ui-success">جهازك الحالي</span>
               )}
             </div>
 
@@ -301,7 +301,7 @@ export function MultiDevicePanel() {
               <button
                 type="button"
                 onClick={() => setGuidePlatform('ios')}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-ui-sm border border-ui-border-strong bg-ui-surface text-ui-text text-[11px] font-semibold cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-ui-sm border border-ui-border-strong bg-ui-surface text-ui-text text-sm font-semibold cursor-pointer"
               >
                 <span>خطوات التثبيت على iPhone / iPad</span>
               </button>
@@ -316,7 +316,7 @@ export function MultiDevicePanel() {
             <span>افتح وثبّت مباشرة على هاتف أندرويد</span>
           </div>
 
-          {lanState.mode === 'isolated' && <div className="w-full rounded-ui-sm bg-ui-warn-soft text-ui-warn text-[11px] p-2 text-right" role="status" data-testid="lan-off-note">وضع الشبكة المحلية متوقف (الوضع الآمن الافتراضي)، لذلك لن يفتح الهاتف هذا الرابط. يفعّله المسؤول من الإعدادات ← الشبكة المحلية{lanState.expected ? ` ثم يعمل العنوان ${lanState.expected}` : ''}.</div>}
+          {lanState.mode === 'isolated' && <div className="w-full rounded-ui-sm bg-ui-warn-soft text-ui-warn text-sm p-2 text-right" role="status" data-testid="lan-off-note">وضع الشبكة المحلية متوقف (الوضع الآمن الافتراضي)، لذلك لن يفتح الهاتف هذا الرابط. يفعّله المسؤول من الإعدادات ← الشبكة المحلية{lanState.expected ? ` ثم يعمل العنوان ${lanState.expected}` : ''}.</div>}
           {qrDataUrl ? (
             <div className="bg-ui-surface p-2.5 rounded-ui-md border border-ui-border">
               <img src={qrDataUrl} alt="رمز QR لفتح وتثبيت التطبيق على أندرويد" className="w-36 h-36" />
@@ -332,7 +332,7 @@ export function MultiDevicePanel() {
               <button
                 type="button"
                 onClick={() => setSelectedUrl(originUrl)}
-                className="text-[11px] font-bold text-ui-link truncate flex items-center gap-1 cursor-pointer"
+                className="text-sm font-bold text-ui-link truncate flex items-center gap-1 cursor-pointer"
               >
                 <Globe className="w-3 h-3 shrink-0" />
                 <span>رابط التطبيق الرئيسي</span>
@@ -340,7 +340,7 @@ export function MultiDevicePanel() {
               <button
                 type="button"
                 onClick={() => void handleCopy(originUrl)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-ui-border text-[10px] font-semibold text-ui-text hover:bg-ui-surface-2 cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-ui-border text-sm font-semibold text-ui-text hover:bg-ui-surface-2 cursor-pointer shrink-0"
               >
                 {copiedUrl === originUrl ? <Check className="w-3 h-3 text-ui-success" /> : <Copy className="w-3 h-3" />}
                 <span>نسخ</span>
@@ -351,14 +351,14 @@ export function MultiDevicePanel() {
               <button
                 type="button"
                 onClick={() => setSelectedUrl(portalOriginUrl)}
-                className="text-[11px] font-bold text-ui-text truncate cursor-pointer"
+                className="text-sm font-bold text-ui-text truncate cursor-pointer"
               >
                 بوابة المواطن (/register)
               </button>
               <button
                 type="button"
                 onClick={() => void handleCopy(portalOriginUrl)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-ui-border text-[10px] font-semibold text-ui-text hover:bg-ui-surface-2 cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-ui-border text-sm font-semibold text-ui-text hover:bg-ui-surface-2 cursor-pointer shrink-0"
               >
                 {copiedUrl === portalOriginUrl ? <Check className="w-3 h-3 text-ui-success" /> : <Copy className="w-3 h-3" />}
                 <span>نسخ</span>
@@ -378,7 +378,7 @@ export function MultiDevicePanel() {
             </h4>
           </div>
           <span
-            className={`text-[11px] font-bold ${
+            className={`text-sm font-bold ${
               allConfigsReady ? 'text-ui-success' : 'text-ui-warn'
             }`}
           >
@@ -390,7 +390,7 @@ export function MultiDevicePanel() {
           {configChecks.map((check) => (
             <div
               key={check.label}
-              className="bg-ui-surface border border-ui-border rounded-ui-sm px-3 py-2 flex items-center gap-2 text-[11px]"
+              className="bg-ui-surface border border-ui-border rounded-ui-sm px-3 py-2 flex items-center gap-2 text-sm"
             >
               {check.ok ? (
                 <CheckCircle2 className="w-4 h-4 text-ui-success shrink-0" />

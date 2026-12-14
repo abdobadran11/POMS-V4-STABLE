@@ -478,7 +478,7 @@ export function RequestsView({
   const requestColumns: Column<RequestRow>[] = [
     {
       id: 'no', header: 'رقم الطلب', sort: (x, y) => x.requestNumber.localeCompare(y.requestNumber), className: 'font-mono-num font-bold text-[#0F2C59]',
-      cell: (r) => (<>{r.requestNumber}<span className="block text-[11px] font-normal text-slate-500">{r.saderNumber || r.waredNumber || ''}</span></>),
+      cell: (r) => (<>{r.requestNumber}<span className="block text-sm font-normal text-slate-500">{r.saderNumber || r.waredNumber || ''}</span></>),
     },
     {
       id: 'type', header: 'النوع / الاتجاه', sort: (x, y) => `${x.requestType}${x.direction}`.localeCompare(`${y.requestType}${y.direction}`, 'ar'),
@@ -490,7 +490,7 @@ export function RequestsView({
         <>
           <p className="font-semibold text-slate-900 truncate">{r.title}</p>
           {((r.handwrittenAttachments?.length || 0) > 0 || (r.ministryReplyAttachments?.length || 0) > 0) && (
-            <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 font-mono-num">
+            <p className="text-sm text-slate-500 mt-0.5 flex items-center gap-1.5 font-mono-num">
               <Paperclip className="w-3 h-3 text-[#C5A253] shrink-0" />
               <span>{[(r.handwrittenAttachments?.length || 0) > 0 ? `طلب يدوي (${r.handwrittenAttachments!.length})` : null, (r.ministryReplyAttachments?.length || 0) > 0 ? `رد وزارة (${r.ministryReplyAttachments!.length})` : null].filter(Boolean).join(' · ')}</span>
             </p>
@@ -500,7 +500,7 @@ export function RequestsView({
     },
     {
       id: 'citizen', header: 'المواطن والرقم القومي', label: 'المواطن', sort: (x, y) => x.citizenName.localeCompare(y.citizenName, 'ar'),
-      cell: (r) => (<><p className="font-semibold text-slate-800">{r.citizenName}</p><p className="text-[11px] font-mono-num text-slate-500">{r.citizenNationalId || '—'}</p></>),
+      cell: (r) => (<><p className="font-semibold text-slate-800">{r.citizenName}</p><p className="text-sm font-mono-num text-slate-500">{r.citizenNationalId || '—'}</p></>),
     },
     { id: 'ministry', header: 'الوزارة / الجهة', sort: (x, y) => (x.ministryName || '').localeCompare(y.ministryName || '', 'ar'), className: 'text-slate-600', cell: (r) => r.ministryName || '—' },
     { id: 'status', header: 'الحالة', sort: (x, y) => x.status.localeCompare(y.status, 'ar'), cell: (r) => <StatusTag status={r.status} /> },
@@ -508,7 +508,7 @@ export function RequestsView({
       id: 'date', header: 'التاريخ (يوم/شهر/سنة)', label: 'تاريخ التقديم', sort: (x, y) => String(x.submissionDate ?? '').localeCompare(String(y.submissionDate ?? '')), className: 'font-mono-num',
       cell: (r) => {
         const ageDays = daysBetween(r.submissionDate); const isDelayed = !['مكتمل', 'مرفوض'].includes(r.status) && ageDays > 7;
-        return (<><span className="text-slate-700">{formatDateDMY(r.submissionDate)}</span>{isDelayed && <span className="block text-[11px] text-red-700 font-semibold">متأخر ({ageDays} يوم)</span>}</>);
+        return (<><span className="text-slate-700">{formatDateDMY(r.submissionDate)}</span>{isDelayed && <span className="block text-sm text-red-700 font-semibold">متأخر ({ageDays} يوم)</span>}</>);
       },
     },
     {
@@ -841,7 +841,7 @@ export function RequestsView({
                   <h4 className="text-xs font-bold text-[#0F2C59]">
                     صورة الطلب الأصلي المكتوب بخط اليد
                   </h4>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-sm text-slate-500 mt-0.5">
                     مرجع لمطابقة ما كتبه المواطن بيده مع البيانات المسجلة على النظام (محفوظة تلقائياً في الأرشيف)
                   </p>
                 </div>
@@ -849,7 +849,7 @@ export function RequestsView({
                   <button
                     type="button"
                     onClick={() => setShowAddHandwrittenPanel((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#0F2C59] text-[#0F2C59] text-[11px] font-semibold hover:bg-[#0F2C59]/5 cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#0F2C59] text-[#0F2C59] text-sm font-semibold hover:bg-[#0F2C59]/5 cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{showAddHandwrittenPanel ? 'إغلاق الإرفاق' : 'إرفاق صورة طلب يدوي'}</span>
@@ -858,7 +858,7 @@ export function RequestsView({
               </div>
 
               {(selectedRequest.handwrittenAttachments || []).length === 0 ? (
-                <p className="text-[11px] text-slate-500 py-1">
+                <p className="text-sm text-slate-500 py-1">
                   لم يتم إرفاق صورة للطلب المكتوب بخط اليد لهذا الطلب.
                 </p>
               ) : (
@@ -880,7 +880,7 @@ export function RequestsView({
                           <p className="text-xs font-bold text-slate-900 truncate" title={att.fileName}>
                             {att.fileName}
                           </p>
-                          <p className="text-[11px] text-slate-500 font-mono-num">
+                          <p className="text-sm text-slate-500 font-mono-num">
                             صفحة {idx + 1} · {formatBytesLabel(att.fileSize)} · {att.uploadedByName}
                           </p>
                         </div>
@@ -890,7 +890,7 @@ export function RequestsView({
                           type="button"
                           disabled={loadingAttId === att.id}
                           onClick={() => void handleOpenSavedAttachment(selectedRequest, att)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 bg-white text-[11px] font-semibold text-[#0F2C59] hover:bg-slate-50 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 bg-white text-sm font-semibold text-[#0F2C59] hover:bg-slate-50 cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>{loadingAttId === att.id ? 'فتح...' : 'معاينة'}</span>
@@ -976,7 +976,7 @@ export function RequestsView({
                             <p className="text-xs font-bold text-slate-900 truncate" title={att.fileName}>
                               {att.fileName}
                             </p>
-                            <p className="text-[11px] text-slate-500 font-mono-num">
+                            <p className="text-sm text-slate-500 font-mono-num">
                               نسخة {idx + 1} · {formatBytesLabel(att.fileSize)} · {formatDateTimeDMY(att.createdAt)}
                             </p>
                           </div>
@@ -986,7 +986,7 @@ export function RequestsView({
                             type="button"
                             disabled={loadingAttId === att.id}
                             onClick={() => void handleOpenSavedAttachment(selectedRequest, att)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 text-[11px] font-semibold text-[#0F2C59] hover:bg-slate-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 text-sm font-semibold text-[#0F2C59] hover:bg-slate-50 cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>{loadingAttId === att.id ? 'فتح...' : 'معاينة'}</span>
@@ -1137,7 +1137,7 @@ export function RequestsView({
                                   key={att.id}
                                   type="button"
                                   onClick={() => void handleOpenSavedAttachment(selectedRequest, att)}
-                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F2C59] hover:underline cursor-pointer"
+                                  className="inline-flex items-center gap-1 text-sm font-semibold text-[#0F2C59] hover:underline cursor-pointer"
                                 >
                                   <Paperclip className="w-3 h-3" />
                                   <span>{att.fileName}</span>
@@ -1145,9 +1145,9 @@ export function RequestsView({
                               ))}
                             </div>
                           )}
-                          <p className="text-[11px] text-slate-400">بواسطة: {h.actorName}</p>
+                          <p className="text-sm text-slate-400">بواسطة: {h.actorName}</p>
                         </div>
-                        <span className="text-[11px] font-mono-num text-slate-400 whitespace-nowrap">
+                        <span className="text-sm font-mono-num text-slate-400 whitespace-nowrap">
                           {formatDateTimeDMY(h.createdAt)}
                         </span>
                       </div>

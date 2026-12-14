@@ -170,7 +170,7 @@ export function TrashView({ dataVersion, initialSearchQuery, onRefresh }: TrashV
             return (
               <button key={tab.id} type="button" aria-pressed={active} onClick={() => setFilterType(tab.id)} className={`ui-focus flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-ui-sm px-3 py-1.5 text-xs font-semibold transition-colors ${active ? 'bg-ui-brand text-ui-on-brand' : 'text-ui-muted hover:bg-ui-surface hover:text-ui-text'}`}>
                 <span>{tab.label}</span>
-                <span className="font-mono-num text-[11px] tabular-nums opacity-80">{counts[tab.id] || 0}</span>
+                <span className="font-mono-num text-sm tabular-nums opacity-80">{counts[tab.id] || 0}</span>
               </button>
             );
           })}

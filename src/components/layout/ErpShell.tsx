@@ -1,4 +1,4 @@
-import { Bell, FolderSync, Menu as MenuIcon, PanelRightClose, PanelRightOpen, Send, UserPlus, X } from 'lucide-react';
+import { Bell, CircleHelp, FolderSync, Info, Menu as MenuIcon, PanelRightClose, PanelRightOpen, Send, UserPlus, X } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ThemeToggle } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -15,6 +15,8 @@ import { SendTaskModal } from '../common/SendTaskModal';
 import { GlobalSearch, type OpenRef } from '../search/GlobalSearch';
 import { ConnectionBadge } from '../system/ConnectionBadge';
 import { AccountMenu } from './AccountMenu';
+import { AboutDialog, COPYRIGHT_SHORT } from './AboutDialog';
+import { OPEN_TOUR_EVENT, TourDialog } from './OnboardingTour';
 import { entryFor, visibleSidebar, SIDEBAR, type SidebarEntry } from './navConfig';
 import { NotificationsDrawer } from './NotificationsDrawer';
 
@@ -46,12 +48,13 @@ interface SidebarProps {
   onNavigate: (s: AppSection) => void;
   onLinkFolder: () => void;
   onOpenCitizenPortal: () => void;
+  onAbout: () => void;
   onToggleCollapsed?: () => void;
   onClose?: () => void;
 }
 
 /** One sidebar body for both the fixed desktop column and the phone drawer. Dark navy in both themes (tokens `--ui-side-*`). */
-function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, onNavigate, onLinkFolder, onOpenCitizenPortal, onToggleCollapsed, onClose }: SidebarProps) {
+function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, onNavigate, onLinkFolder, onOpenCitizenPortal, onAbout, onToggleCollapsed, onClose }: SidebarProps) {
   const rail = collapsed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-ui-side-bg text-ui-side-text">
@@ -60,7 +63,7 @@ function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, on
         {!rail && (
           <div className="min-w-0 flex-1">
             <p className="text-sm font-extrabold leading-tight text-white">{OFFICE}</p>
-            <p className="mt-0.5 text-[11px] font-semibold text-ui-side-gold">نظام الإدارة الموحد</p>
+            <p className="mt-0.5 text-sm font-semibold text-ui-side-gold">نظام الإدارة الموحد</p>
           </div>
         )}
         {onClose && <button type="button" onClick={onClose} aria-label="إغلاق القائمة" className="ui-focus inline-flex size-9 items-center justify-center rounded-ui-sm text-ui-side-text hover:bg-ui-side-hover"><X className="size-5" /></button>}
@@ -76,7 +79,7 @@ function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, on
               {active && <span aria-hidden="true" className="absolute inset-y-2 start-0 w-1 rounded-full bg-ui-accent" />}
               <Icon className="size-[18px] shrink-0" aria-hidden="true" />
               <span className={cn('min-w-0 flex-1 truncate', rail && 'sr-only')}>{item.label}</span>
-              {badge !== undefined && <span className={cn('font-mono-num rounded-full bg-ui-accent px-1.5 text-[11px] font-bold leading-5 text-ui-on-accent', rail && 'absolute end-1 top-0.5 px-1 text-[10px] leading-4')} aria-label={`${badge} بانتظار الإجراء`}>{badge}</span>}
+              {badge !== undefined && <span className={cn('font-mono-num rounded-full bg-ui-accent px-1.5 text-sm font-bold leading-5 text-ui-on-accent', rail && 'absolute end-1 top-0.5 px-1 text-sm leading-4')} aria-label={`${badge} بانتظار الإجراء`}>{badge}</span>}
             </button>
           );
         })}
@@ -95,10 +98,18 @@ function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, on
           <UserPlus className="size-4 shrink-0 text-ui-side-gold" aria-hidden="true" />
           <span className={cn(rail && 'sr-only')}>بوابة المواطنين</span>
         </button>
+        <button type="button" onClick={() => { window.dispatchEvent(new Event(OPEN_TOUR_EVENT)); onClose?.(); }} data-testid="help-button" title={rail ? 'مساعدة' : undefined}
+          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-2 text-xs font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
+          <CircleHelp className="size-4 shrink-0" aria-hidden="true" /><span className={cn(rail && 'sr-only')}>مساعدة</span>
+        </button>
+        <button type="button" onClick={onAbout} data-testid="about-button" title={rail ? 'حول البرنامج' : undefined}
+          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-2 text-xs font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
+          <Info className="size-4 shrink-0" aria-hidden="true" /><span className={cn(rail && 'sr-only')}>حول البرنامج</span>
+        </button>
         {onClose && <div className="flex justify-center md:hidden"><PWAInstallButton compact /></div>}
         {onToggleCollapsed && (
           <button type="button" onClick={onToggleCollapsed} aria-expanded={!rail} aria-label={rail ? 'توسيع القائمة' : 'طيّ القائمة'} title={rail ? 'توسيع القائمة' : 'طيّ القائمة'}
-            className="ui-focus ui-motion flex w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-1.5 text-[11px] font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
+            className="ui-focus ui-motion flex w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-1.5 text-sm font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
             {rail ? <PanelRightOpen className="size-4" aria-hidden="true" /> : <PanelRightClose className="size-4" aria-hidden="true" />}
             <span className={cn(rail && 'sr-only')}>طيّ القائمة</span>
           </button>
@@ -129,6 +140,7 @@ export function ErpShell({
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [sendTaskOpen, setSendTaskOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
   const isSuperAdmin = employee?.role === 'super_admin';
@@ -165,7 +177,7 @@ export function ErpShell({
     if (n.targetRef) onJumpToSearchResult(n.targetSection, n.targetRef); else onSelectSection(n.targetSection);
   };
 
-  const sidebarCommon = { entries, activeKey, badges, showFolderLink: isFileSystemSyncSupported() && hasPermission('settings.manage'), onLinkFolder: () => handleNavClick('settings'), onOpenCitizenPortal };
+  const sidebarCommon = { entries, activeKey, badges, showFolderLink: isFileSystemSyncSupported() && hasPermission('settings.manage'), onLinkFolder: () => handleNavClick('settings'), onOpenCitizenPortal, onAbout: () => { setAboutOpen(true); setMobileMenuOpen(false); } };
 
   return (
     <div className="flex min-h-dvh bg-ui-bg text-ui-text">
@@ -209,7 +221,7 @@ export function ErpShell({
               className="ui-focus ui-motion relative inline-flex size-9 shrink-0 pointer-coarse:size-11 items-center justify-center rounded-ui-sm border border-ui-border-strong bg-ui-surface text-ui-link hover:bg-ui-surface-2">
               <Bell className="size-4" aria-hidden="true" />
               {unreadCount > 0 && (
-                <span className="font-mono-num absolute -end-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ui-danger px-1 text-[10px] font-bold text-ui-surface" aria-label={`${unreadCount} إشعار غير مقروء`}>
+                <span className="font-mono-num absolute -end-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ui-danger px-1 text-sm font-bold text-ui-surface" aria-label={`${unreadCount} إشعار غير مقروء`}>
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
               )}
@@ -222,12 +234,14 @@ export function ErpShell({
           <div className="sr-only" role="status" aria-live="polite">{currentLabel}</div>
           {children}
         </main>
-        <footer className="border-t border-ui-border bg-ui-surface px-4 py-3 text-center text-[11px] text-ui-muted">تطوير وتنفيذ: عبده بدران</footer>
+        <footer className="border-t border-ui-border bg-ui-surface px-4 py-3 text-center text-sm text-ui-muted">{COPYRIGHT_SHORT}</footer>
       </div>
 
       <NotificationsDrawer open={notifOpen} onClose={() => setNotifOpen(false)} notifications={notifications} isSuperAdmin={isSuperAdmin} unreadCount={unreadCount} adminAlertsCount={adminAlertsCount}
         onMarkRead={(id) => void handleMarkNotificationRead(id)} onMarkAllRead={() => void handleMarkAllRead()} onOpenTarget={(n) => void handleOpenNotificationTarget(n)} onSend={() => setSendTaskOpen(true)} />
       {showChangePassword && <ChangePasswordModal onClose={() => setShowChangePassword(false)} />}
+      <TourDialog />
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <SendTaskModal isOpen={sendTaskOpen} onClose={() => setSendTaskOpen(false)} employees={employees} onSent={onRefreshNotifications} />
     </div>
   );

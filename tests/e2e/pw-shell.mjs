@@ -65,7 +65,7 @@ try {
     const fp = await page.evaluate(() => { const p = document.querySelector('[role=dialog][aria-modal=true]'); return p ? { name: document.getElementById(p.getAttribute('aria-labelledby') ?? '')?.textContent ?? '', inside: p.contains(document.activeElement) } : null; });
     check('login: forgot-password opens as a named dialog with focus inside', !!fp && fp.inside, fp); await page.keyboard.press('Escape'); await settle(page);
     check('login: Esc closes it and focus returns to «نسيت كلمة المرور؟»', (await page.locator('[role=dialog][aria-modal=true]').count()) === 0 && /نسيت كلمة المرور/.test(await page.evaluate(() => document.activeElement?.textContent ?? '')));
-    check('login: portal buttons and developer credit are present', (await page.getByRole('button', { name: /بوابة تسجيل طلب مواطن جديد/ }).count()) === 1 && /تطوير وتنفيذ: عبده بدران/.test(await page.evaluate(() => document.body.innerText)));
+    check('login: portal buttons and developer credit are present', (await page.getByRole('button', { name: /بوابة تسجيل طلب مواطن جديد/ }).count()) === 1 && /© ٢٠٢٦ عبده بدران — جميع الحقوق محفوظة/.test(await page.evaluate(() => document.body.innerText)));
     for (const t of ['light', 'dark']) {
       await setTheme(page, t); await page.waitForSelector('input[type=password]');
       const bad = await scan(page, 'main', 4.5); check(`login (${t}): text contrast ≥ 4.5:1 in the form`, bad.length === 0, bad.slice(0, 6));
@@ -84,7 +84,7 @@ try {
   const lg = await loginApi(A, USER, PASS); check('admin login', lg.status === 200); const token = lg.data?.token ?? '';
   const me = await api(A, 'GET', '/api/auth/me', undefined, token); const myName = me.data?.employee?.fullName ?? me.data?.fullName ?? '';
   await open(A, 'dashboard');
-  const lm = await A.evaluate(() => ({ header: document.querySelectorAll('header').length, main: document.querySelectorAll('main#main-content').length, aside: document.querySelectorAll('aside[aria-label="القائمة الجانبية"]').length, nav: document.querySelectorAll('nav[aria-label="التنقل الرئيسي"]').length, footer: /تطوير وتنفيذ: عبده بدران/.test(document.querySelector('footer')?.textContent ?? '') }));
+  const lm = await A.evaluate(() => ({ header: document.querySelectorAll('header').length, main: document.querySelectorAll('main#main-content').length, aside: document.querySelectorAll('aside[aria-label="القائمة الجانبية"]').length, nav: document.querySelectorAll('nav[aria-label="التنقل الرئيسي"]').length, footer: /© ٢٠٢٦ عبده بدران — جميع الحقوق محفوظة/.test(document.querySelector('footer')?.textContent ?? '') }));
   check('shell: landmarks — one header, one main#main-content, labelled sidebar and navigation, credit footer', lm.header === 1 && lm.main === 1 && lm.aside === 1 && lm.nav === 1 && lm.footer, lm);
   await A.keyboard.press('Tab'); const skip = await A.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); return { text: a.textContent.trim(), onScreen: r.top >= 0 && r.left >= 0 && r.bottom > 0 }; });
   check('shell: the first Tab stop is a visible «تخطي إلى المحتوى الرئيسي» button', skip.text === 'تخطي إلى المحتوى الرئيسي' && skip.onScreen, skip);

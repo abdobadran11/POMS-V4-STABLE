@@ -215,7 +215,7 @@ function WhatsAppTemplatesManager() {
               className={`ui-focus w-full cursor-pointer rounded-ui-md px-3 py-2 text-start text-sm ${t.id === selectedId ? 'bg-ui-brand-soft font-bold text-ui-link' : 'text-ui-text hover:bg-ui-surface-2'}`}
             >
               {t.name}
-              <span className="block text-[10px] font-normal text-ui-muted">
+              <span className="block text-sm font-normal text-ui-muted">
                 {WHATSAPP_TEMPLATE_TYPE_LABELS[t.templateType] || t.templateType}
                 {t.isActive ? '' : ' · معطل'}
                 {t.isSystem ? ' · أساسي' : ''}
@@ -247,7 +247,7 @@ function WhatsAppTemplatesManager() {
             {canEdit && (
               <div className="flex flex-wrap gap-1">
                 {TEMPLATE_PLACEHOLDERS.map((p) => (
-                  <button key={p.token} type="button" onClick={() => insertToken(p.token)} title={p.label} className="ui-focus cursor-pointer rounded-full border border-ui-border px-2 py-0.5 text-[11px] text-ui-text hover:bg-ui-surface-2">{p.token}</button>
+                  <button key={p.token} type="button" onClick={() => insertToken(p.token)} title={p.label} className="ui-focus cursor-pointer rounded-full border border-ui-border px-2 py-0.5 text-sm text-ui-text hover:bg-ui-surface-2">{p.token}</button>
                 ))}
               </div>
             )}
@@ -270,8 +270,8 @@ function WhatsAppTemplatesManager() {
                 </div>
               )}
             </div>
-            {selected?.updatedAt && <p className="text-[10px] text-ui-muted">آخر تعديل {formatDateTimeDMY(selected.updatedAt)}{selected.updatedByName ? ` بواسطة ${selected.updatedByName}` : ''}</p>}
-            {!canEdit && <p className="text-[11px] text-ui-muted">عرض فقط: إدارة القوالب تحتاج صلاحية «إدارة قوالب رسائل واتساب».</p>}
+            {selected?.updatedAt && <p className="text-sm text-ui-muted">آخر تعديل {formatDateTimeDMY(selected.updatedAt)}{selected.updatedByName ? ` بواسطة ${selected.updatedByName}` : ''}</p>}
+            {!canEdit && <p className="text-sm text-ui-muted">عرض فقط: إدارة القوالب تحتاج صلاحية «إدارة قوالب رسائل واتساب».</p>}
           </>
         )}
       </Card>

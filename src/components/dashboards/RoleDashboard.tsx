@@ -737,9 +737,9 @@ export function RoleDashboard({
                   </div>
                   <div className="text-left shrink-0">
                     <span className="block font-mono-num font-bold text-[#0F2C59]">
-                      {formatActiveHours(emp.activeSeconds)} <span className="text-[10px]">اتصال قديم (غير دقيق)</span>
+                      {formatActiveHours(emp.activeSeconds)} <span className="text-sm">اتصال قديم (غير دقيق)</span>
                     </span>
-                    <span className="text-[11px] font-mono-num text-slate-400">
+                    <span className="text-sm font-mono-num text-slate-400">
                       {formatDateTimeDMY(emp.lastActivityAt || emp.lastLoginAt)}
                     </span>
                   </div>
@@ -764,7 +764,7 @@ export function RoleDashboard({
                       {log.actorName} · {log.details}
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono-num text-slate-400 whitespace-nowrap">
+                  <span className="text-sm font-mono-num text-slate-400 whitespace-nowrap">
                     {formatDateTimeDMY(log.createdAt)}
                   </span>
                 </div>

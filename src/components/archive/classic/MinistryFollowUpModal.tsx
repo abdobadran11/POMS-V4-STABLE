@@ -98,10 +98,10 @@ export function MinistryFollowUpModal({ link, onClose, onRefresh }: { link: Foll
         <EntityWhatsAppButton ministryId={link.ministryId} ministryName={link.ministryName} link={link} request={followRequest} context="متابعة الصادر والوارد" label="واتساب الوزارة" />
 
         <div className="grid grid-cols-1 gap-3 rounded-ui-sm border border-ui-border bg-ui-surface-2 p-3 sm:grid-cols-2">
-          <div><p className="text-[11px] text-ui-muted">رقم طلب الوزارة</p><p className="text-sm font-bold text-ui-link font-mono-num">{link.ministryRequestNumber}</p></div>
-          <div><p className="text-[11px] text-ui-muted">رقم الطلب الأصلي</p><p className="text-sm font-semibold text-ui-text font-mono-num">{link.request?.requestNumber || 'غير متاح'}</p></div>
-          <div className="sm:col-span-2"><p className="text-[11px] text-ui-muted">الوزارة</p><p className="text-sm font-bold text-ui-text">{link.ministryName}</p></div>
-          <div className="sm:col-span-2"><p className="text-[11px] text-ui-muted">المواطن / صاحب الطلب</p><p className="text-xs text-ui-text">{link.request?.citizenName || '—'}</p></div>
+          <div><p className="text-sm text-ui-muted">رقم طلب الوزارة</p><p className="text-sm font-bold text-ui-link font-mono-num">{link.ministryRequestNumber}</p></div>
+          <div><p className="text-sm text-ui-muted">رقم الطلب الأصلي</p><p className="text-sm font-semibold text-ui-text font-mono-num">{link.request?.requestNumber || 'غير متاح'}</p></div>
+          <div className="sm:col-span-2"><p className="text-sm text-ui-muted">الوزارة</p><p className="text-sm font-bold text-ui-text">{link.ministryName}</p></div>
+          <div className="sm:col-span-2"><p className="text-sm text-ui-muted">المواطن / صاحب الطلب</p><p className="text-xs text-ui-text">{link.request?.citizenName || '—'}</p></div>
         </div>
 
         <Field label="حالة متابعة الوزارة" hint="عند تغيير الحالة من «لم يتم الإرسال» إلى حالة إرسال، يسجل النظام تاريخ الإرسال تلقائياً.">
@@ -129,7 +129,7 @@ export function MinistryFollowUpModal({ link, onClose, onRefresh }: { link: Foll
           <div className="divide-y divide-ui-border rounded-ui-sm border border-ui-border">
             {ministryReplyFiles.map((file, index) => (
               <div key={`${file.fileName}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2">
-                <div className="min-w-0"><p className="truncate text-xs font-semibold text-ui-text">{file.fileName}</p><p className="text-[11px] text-ui-muted">{formatBytesLabel(file.fileSize)}</p></div>
+                <div className="min-w-0"><p className="truncate text-xs font-semibold text-ui-text">{file.fileName}</p><p className="text-sm text-ui-muted">{formatBytesLabel(file.fileSize)}</p></div>
                 <IconButton label={`إزالة الملف ${file.fileName}`} size="sm" disabled={savingMinistryUpdate} className="shrink-0 text-ui-danger" onClick={() => setMinistryReplyFiles((prev) => prev.filter((_, i) => i !== index))}><Trash2 className="size-4" /></IconButton>
               </div>
             ))}

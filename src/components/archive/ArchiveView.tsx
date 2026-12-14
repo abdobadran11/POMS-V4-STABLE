@@ -284,7 +284,7 @@ export function ArchiveView({
     { id: 'ministry', sortKey: 'ministry', header: 'الوزارة', sort: (x, y) => x.ministryName.localeCompare(y.ministryName, 'ar'), className: 'font-semibold text-ui-text min-w-[140px] align-top', cell: (l) => l.ministryName },
     { id: 'dispatch', header: 'حالة الوزارة', className: 'min-w-[150px] align-top', cell: (l) => <span className="inline-flex rounded-md px-2 py-1 bg-ui-surface-2 text-ui-text font-semibold">{DISPATCH_STATUS_LABELS[l.dispatchStatus] || l.dispatchStatus}</span> },
     { id: 'sent', sortKey: 'sent', header: 'تاريخ الإرسال', sort: (x, y) => String(x.sentAt ?? '').localeCompare(String(y.sentAt ?? '')), className: 'text-ui-muted min-w-[130px] align-top', cell: (l) => (l.sentAt ? formatDateTimeDMY(l.sentAt) : 'لم يُسجل إرسال') },
-    { id: 'resp', header: 'الرد الرسمي', className: 'text-ui-muted min-w-[200px] whitespace-pre-wrap align-top', cell: (l) => (<>{l.officialResponse || 'لا يوجد رد مسجل'}{l.replyAttachments?.length > 0 && <p className="text-[11px] text-ui-link mt-1">المرفقات: {l.replyAttachments.length}</p>}</>) },
+    { id: 'resp', header: 'الرد الرسمي', className: 'text-ui-muted min-w-[200px] whitespace-pre-wrap align-top', cell: (l) => (<>{l.officialResponse || 'لا يوجد رد مسجل'}{l.replyAttachments?.length > 0 && <p className="text-sm text-ui-link mt-1">المرفقات: {l.replyAttachments.length}</p>}</>) },
     { id: 'note', header: 'ملاحظات المتابعة', className: 'text-ui-muted min-w-[180px] whitespace-pre-wrap align-top', cell: (l) => l.actionNote || '—' },
     ...(canUpdate ? [{
       id: 'action', header: 'الإجراء', className: 'min-w-[145px] align-top',
@@ -296,7 +296,7 @@ export function ArchiveView({
     { id: 'path', sortKey: 'path', header: 'المسار الهرمي المحلي', label: 'المسار', sort: (x, y) => x.archivePath.localeCompare(y.archivePath, 'ar'), className: 'text-ui-muted max-w-[260px]', cell: (d) => (<span className="inline-flex items-center gap-1.5 text-ui-link font-semibold break-all"><FolderTree className="w-3.5 h-3.5 shrink-0" /><span>{d.archivePath}</span></span>) },
     {
       id: 'file', sortKey: 'file', header: 'اسم الملف', sort: (x, y) => x.fileName.localeCompare(y.fileName, 'ar'),
-      cell: (d) => (<><p className="font-bold text-ui-text">{d.fileName}</p><p className="text-[11px] text-ui-muted mt-0.5">{SOURCE_LABELS[d.sourceType || 'manual']}{d.legacyBatchName ? ` · ${d.legacyBatchName}` : ''}{d.fileSize ? ` · ${formatBytesLabel(d.fileSize)}` : ''}</p></>),
+      cell: (d) => (<><p className="font-bold text-ui-text">{d.fileName}</p><p className="text-sm text-ui-muted mt-0.5">{SOURCE_LABELS[d.sourceType || 'manual']}{d.legacyBatchName ? ` · ${d.legacyBatchName}` : ''}{d.fileSize ? ` · ${formatBytesLabel(d.fileSize)}` : ''}</p></>),
     },
     { id: 'ministry', sortKey: 'ministry', header: 'الوزارة / النوع', label: 'الوزارة', sort: (x, y) => x.ministryName.localeCompare(y.ministryName, 'ar'), className: 'text-ui-muted', cell: (d) => (<>{d.ministryName} · <span className="font-semibold">{d.requestType}</span></>) },
     { id: 'month', sortKey: 'month', header: 'الشهر', sort: (x, y) => x.monthFolder.localeCompare(y.monthFolder), className: 'font-mono-num text-ui-text', cell: (d) => d.monthFolder },
@@ -400,11 +400,11 @@ export function ArchiveView({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ui-border pb-3">
             <div>
               <h3 className="text-sm font-bold text-ui-link">شجرة المجلدات المحلية للمكتب على الجهاز</h3>
-              <p className="text-[11px] text-ui-muted font-mono-num mt-0.5" dir="ltr">
+              <p className="text-sm text-ui-muted font-mono-num mt-0.5" dir="ltr">
                 {officeBaseDir}
               </p>
               {storageStats && (
-                <p className="text-[11px] text-ui-muted mt-1">
+                <p className="text-sm text-ui-muted mt-1">
                   المجلدات: <strong className="font-mono-num">{storageStats.totalFolders}</strong> · الملفات:{' '}
                   <strong className="font-mono-num">{storageStats.totalFiles}</strong> · الحجم الكلي:{' '}
                   <strong className="font-mono-num">{Math.round(storageStats.totalSizeBytes / 1024)} KB</strong>

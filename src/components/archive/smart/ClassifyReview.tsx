@@ -20,7 +20,7 @@ export function ClassifyReview({ onChanged }: { onChanged: () => void }) {
   const set = (id: string, patch: Partial<Sug>) => setEdits({ ...edits, [id]: { ...(edits[id] ?? {}), ...patch } });
   return (
     <div className="space-y-3">
-      <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3 flex flex-wrap gap-2 items-center text-[13px]">
+      <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3 flex flex-wrap gap-2 items-center text-sm">
         <b>التصنيف الذكي المحلي</b><span className="text-ui-muted">اقتراحات من محتوى المستند فقط، ولا ينتقل أي ملف ولا يتغير تصنيفه إلا باعتمادك. لا تُرسل بيانات لأي خدمة خارجية.</span>
         <span className="flex-1" />
         <label className="flex items-center gap-1">الثقة ≥ <Select style={{ width: 80 }} value={min} onChange={(e) => setMin(Number(e.target.value))}>{[0, 0.33, 0.5, 0.67, 0.83].map((v) => <option key={v} value={v}>{Math.round(v * 100)}%</option>)}</Select></label>
@@ -30,19 +30,19 @@ export function ClassifyReview({ onChanged }: { onChanged: () => void }) {
       </div>
       {rows.length === 0 && <div className="rounded-ui-md border border-ui-border bg-ui-surface p-8 text-center text-ui-muted">لا توجد اقتراحات قيد المراجعة. تظهر الاقتراحات تلقائياً بعد فهرسة المستندات.</div>}
       {rows.map((r) => { const e = eff(r); return (
-        <div key={r.id} className="rounded-ui-md border border-ui-border bg-ui-surface p-3 text-[13px]">
+        <div key={r.id} className="rounded-ui-md border border-ui-border bg-ui-surface p-3 text-sm">
           <div className="flex items-center gap-2"><input type="checkbox" aria-label="تحديد" checked={sel.has(r.id)} onChange={(ev) => { const n = new Set(sel); ev.target.checked ? n.add(r.id) : n.delete(r.id); setSel(n); }} />
             <b className="flex-1 truncate" dir="auto">{r.name}</b><Badge>ثقة {Math.round(r.confidence * 100)}%</Badge></div>
           <div className="grid gap-2 mt-2" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
-            <label className="text-[12px] text-ui-muted">العنوان<Input value={e.title} onChange={(ev) => set(r.id, { title: ev.target.value })} /></label>
-            <label className="text-[12px] text-ui-muted">النوع / التصنيف<Input value={e.docType} onChange={(ev) => set(r.id, { docType: ev.target.value, category: ev.target.value })} /></label>
-            <label className="text-[12px] text-ui-muted">التاريخ<DateField value={e.docDate ?? ''} onChange={(ev) => set(r.id, { docDate: ev.target.value || null })} /></label>
-            <label className="text-[12px] text-ui-muted">رقم الصادر/الوارد<Input value={e.issueNo} onChange={(ev) => set(r.id, { issueNo: ev.target.value })} /></label>
-            <label className="text-[12px] text-ui-muted">السرية المقترحة<Select value={e.confidentiality} onChange={(ev) => set(r.id, { confidentiality: Number(ev.target.value) })}>{CONF_LABELS.map((l, i) => <option key={l} value={i}>{l}</option>)}</Select></label>
-            <label className="text-[12px] text-ui-muted">الكلمات المفتاحية<Input value={e.keywords.join('، ')} onChange={(ev) => set(r.id, { keywords: ev.target.value.split(/[,،]/).map((k) => k.trim()).filter(Boolean) })} /></label>
+            <label className="text-sm text-ui-muted">العنوان<Input value={e.title} onChange={(ev) => set(r.id, { title: ev.target.value })} /></label>
+            <label className="text-sm text-ui-muted">النوع / التصنيف<Input value={e.docType} onChange={(ev) => set(r.id, { docType: ev.target.value, category: ev.target.value })} /></label>
+            <label className="text-sm text-ui-muted">التاريخ<DateField value={e.docDate ?? ''} onChange={(ev) => set(r.id, { docDate: ev.target.value || null })} /></label>
+            <label className="text-sm text-ui-muted">رقم الصادر/الوارد<Input value={e.issueNo} onChange={(ev) => set(r.id, { issueNo: ev.target.value })} /></label>
+            <label className="text-sm text-ui-muted">السرية المقترحة<Select value={e.confidentiality} onChange={(ev) => set(r.id, { confidentiality: Number(ev.target.value) })}>{CONF_LABELS.map((l, i) => <option key={l} value={i}>{l}</option>)}</Select></label>
+            <label className="text-sm text-ui-muted">الكلمات المفتاحية<Input value={e.keywords.join('، ')} onChange={(ev) => set(r.id, { keywords: ev.target.value.split(/[,،]/).map((k) => k.trim()).filter(Boolean) })} /></label>
           </div>
           <div className="flex flex-wrap gap-1 mt-2">{r.suggestion.ministryName && <Badge>الجهة: {r.suggestion.ministryName}</Badge>}{r.suggestion.requestNumber && <Badge>طلب {r.suggestion.requestNumber}</Badge>}{r.suggestion.citizenName && <Badge>مواطن: {r.suggestion.citizenName}</Badge>}</div>
-          {r.suggestion.summary && <div className="text-ui-muted text-[12px] mt-2" dir="auto">الملخص: {r.suggestion.summary}</div>}
+          {r.suggestion.summary && <div className="text-ui-muted text-sm mt-2" dir="auto">الملخص: {r.suggestion.summary}</div>}
           <div className="flex gap-2 mt-2"><Button variant="primary" size="sm" onClick={() => void run('apply', [r.id])}>اعتماد</Button><Button variant="secondary" size="sm" onClick={() => void run('reject', [r.id])}>رفض</Button></div>
         </div>); })}
     </div>

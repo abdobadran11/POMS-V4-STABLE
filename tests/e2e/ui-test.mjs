@@ -66,7 +66,7 @@ try {
   const brand = await admin.evaluate(`return { title: document.title, icon: !!document.querySelector('link[href="/app-icon.ico"]') };`);
   check('window title shows the program name', brand.title === 'نظام إدارة مكتب النائب محمد كليب — POMS V4 Enterprise', brand);
   check('page uses the MP photo icon', brand.icon);
-  check('developer credit kept', await admin.evaluate(`return document.body.innerText.includes('تطوير وتنفيذ: عبده بدران');`));
+  check('developer credit kept', await admin.evaluate(`return document.body.innerText.includes('© ٢٠٢٦ عبده بدران — جميع الحقوق محفوظة');`));
   check('admin login', (await admin.evaluate(login('boss', st.admin))) === 200);
   await emp.go(BASE + '/');
   check('employee login', (await emp.evaluate(login('emp_a', st.a))) === 200);

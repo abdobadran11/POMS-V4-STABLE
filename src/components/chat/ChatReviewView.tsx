@@ -178,7 +178,7 @@ function Review({ employees, requests, canExport }: Props & { canExport: boolean
                 <p className="text-ui-text whitespace-pre-wrap break-words">{m.body}</p>
                 {m.attachments.length > 0 && <p className="text-ui-muted">📎 {m.attachments.map((a) => a.fileName).join('، ')}</p>}
                 {edits.map((e) => (
-                  <p key={e.id} className="text-[11px] text-ui-warn">{e.action === 'delete' ? 'حذف' : 'تعديل'} بواسطة {e.actorName} · {formatDateTimeDMY(e.createdAt)} — النص السابق: {e.previousBody}</p>
+                  <p key={e.id} className="text-sm text-ui-warn">{e.action === 'delete' ? 'حذف' : 'تعديل'} بواسطة {e.actorName} · {formatDateTimeDMY(e.createdAt)} — النص السابق: {e.previousBody}</p>
                 ))}
               </div>
             );

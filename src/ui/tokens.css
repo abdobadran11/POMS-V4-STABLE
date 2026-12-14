@@ -90,6 +90,12 @@
   }
 }
 
+/* nothing smaller than 14px on screen (owner's rule: readable without training); text-xs and text-[..px] below 14 resolve to this */
+@theme {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.375rem;
+}
+
 @theme inline {
   --color-ui-bg: var(--ui-bg);
   --color-ui-surface: var(--ui-surface);

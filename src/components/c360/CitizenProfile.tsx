@@ -93,6 +93,6 @@ function CardTab({ p }: { p: Profile }) {
   return (
     <div className="c3-card" style={{ maxWidth: 420 }} data-testid="card-tab"><div id="c360-card" style={{ border: '2px solid var(--c3-acc)', borderRadius: 14, padding: 14, textAlign: 'center' }}>
       <div className="c3-muted">مكتب النائب محمد كليب — بطاقة ملف إلكتروني</div><h3 className="c3-h" style={{ margin: '6px 0' }}>{p.citizen.fullName}</h3><div style={{ fontSize: 20, fontWeight: 700 }} data-testid="card-no">{p.citizen.registrationNumber}</div>{qr && <img src={qr} alt="رمز QR لفتح الملف" width={150} height={150} style={{ margin: '8px auto', display: 'block', background: '#fff' }} />}
-      <div className="c3-muted" style={{ fontSize: 11 }}>الرمز لا يحتوي على بيانات شخصية: يفتح الملف فقط بعد تسجيل الدخول وبصلاحية.</div></div>
+      <div className="c3-muted" style={{ fontSize: 14 }}>الرمز لا يحتوي على بيانات شخصية: يفتح الملف فقط بعد تسجيل الدخول وبصلاحية.</div></div>
       <Button variant="secondary" size="sm" style={{ marginTop: 8 }} onClick={() => window.print()}><Printer size={14} /> طباعة</Button></div>);
 }

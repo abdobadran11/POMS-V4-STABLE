@@ -7,6 +7,7 @@ import type { OpenRef } from './components/search/GlobalSearch';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { UiFlagsProvider, useUiFlags } from './context/UiFlagsContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { DigitsLocalizer } from './components/common/DigitsLocalizer';
 import { OfflineIndicator } from './components/common/PWAInstallButton';
@@ -52,6 +53,7 @@ import type { FollowUpFilter } from './components/c360/followUp';
 import { DashWidgets } from './components/c360/DashWidgets';
 import { NewFileDialog, type FileDirection } from './components/requests/NewFileDialog';
 import { FollowTabs } from './components/layout/FollowTabs';
+import { TourBanner } from './components/layout/OnboardingTour';
 import { MoreHub } from './components/layout/MoreHub';
 import { FOLLOW_SECTIONS } from './components/layout/navConfig';
 
@@ -116,6 +118,7 @@ function EnsureChatData({ ensure }: { ensure: (keys: HeavyKey[]) => Promise<void
 function PomsAppContent() {
   const { employee, loading, hasPermission } = useAuth();
   const data = usePomsData();
+  const { showLegacyUi } = useUiFlags();
 
   const [isPublicPortal, setIsPublicPortal] = useState<boolean>(() =>
     window.location.pathname.startsWith('/register')
@@ -247,6 +250,7 @@ function PomsAppContent() {
       onRefreshNotifications={data.refreshNotifications}
     >
       <Suspense fallback={<div role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-500" data-testid="section-loading">جارٍ التحميل…</div>}>
+      {activeSection === 'dashboard' && <TourBanner />}
       {activeSection === 'dashboard' && <DashWidgets onNavigate={(section, filter) => { setOutgoingFilter(filter ?? ''); setActiveSection(section); }} onNewFile={setNewFile} refreshKey={c3Version} />}
       {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
         <ExecutiveDashboard
@@ -326,8 +330,8 @@ function PomsAppContent() {
           onConsumeOpen={() => setC360Open(undefined)}
           onRegister={openRegister}
           refreshKey={c3Version}
-          startTab={activeSection === 'citizens' && searchCarryOver?.section === 'citizens' ? 'legacy' : undefined}
-          legacy={(openProfile) => (
+          startTab={showLegacyUi && activeSection === 'citizens' && searchCarryOver?.section === 'citizens' ? 'legacy' : undefined}
+          legacy={!showLegacyUi ? undefined : (openProfile) => (
             <CitizensView
               totalCitizens={data.counts.citizens}
               dataVersion={data.dataVersion}
@@ -503,7 +507,9 @@ export default function App() {
     <ErrorBoundary>
       <ToastProvider>
         <AuthProvider>
-          <PomsAppContent />
+          <UiFlagsProvider>
+            <PomsAppContent />
+          </UiFlagsProvider>
           <DigitsLocalizer />
           <OfflineIndicator />
         </AuthProvider>
