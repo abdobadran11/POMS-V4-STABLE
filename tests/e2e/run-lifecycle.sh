@@ -64,14 +64,14 @@ DB=poms_life
 legacy_schema $DB
 PGURL="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB"
 # phase 1: the background worker is OFF so the suite decides when the back-fill runs; the failure file lets the suite break PDF creation / saving on purpose (non-production only)
-start_server 3661 $DB 127.0.0.1 POMS_DISABLE_REQUEST_ARCHIVE_WORKER=true POMS_TEST_REQUEST_ARCHIVE_FAIL_FILE="$FAILFILE" POMS_LOGIN_RATE_MAX=300
+start_server 3661 $DB 127.0.0.1 POMS_DISABLE_REQUEST_ARCHIVE_WORKER=true POMS_DISABLE_ARCHIVE_STRUCTURE_WORKER=true POMS_TEST_REQUEST_ARCHIVE_FAIL_FILE="$FAILFILE" POMS_LOGIN_RATE_MAX=300
 node "$E2E/test-request-lifecycle.mjs" http://127.0.0.1:3661 "$PGURL" "$WORK/life-state.json" "$FAILFILE" > "$OUT/lifecycle.txt" 2>&1 || rc=1
 [[ -f "$E2E/pw-request-lifecycle.mjs" ]] && { node "$E2E/pw-request-lifecycle.mjs" http://127.0.0.1:3661 "$OUT/screenshots" "$WORK/life-state.json" "$PGURL" > "$OUT/pw-lifecycle.txt" 2>&1 || rc=1; }
 # phase 2: a second legacy database with the worker ON: the start-up back-fill archives the old requests by itself, exactly once
 if [[ -z "${LIFE_SKIP_BOOT:-}" ]]; then
 DB2=poms_life_boot
 legacy_schema $DB2
-start_server 3662 $DB2 127.0.0.1 POMS_LOGIN_RATE_MAX=300
+start_server 3662 $DB2 127.0.0.1 POMS_LOGIN_RATE_MAX=300 POMS_DISABLE_ARCHIVE_STRUCTURE_WORKER=true
 PGURL2="postgres://poms_app:$APPPW@127.0.0.1:$PGPORT/$DB2"
 node "$E2E/test-request-lifecycle-boot.mjs" http://127.0.0.1:3662 "$PGURL2" > "$OUT/lifecycle-boot.txt" 2>&1 || rc=1
 fi

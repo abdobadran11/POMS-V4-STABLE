@@ -115,10 +115,7 @@ async function syncNow(requestId: string, opts: SyncOpts): Promise<RequestFileRe
   const r = live ?? opts.row;
   if (!r) return { status: 'missing' };
   const res = await guarded('request', r.id, async () => {
-    if (live) {
-      await archiveRequest(r.id, opts.actor ? { uid: opts.actor.uid, username: opts.actor.username, fullName: opts.actor.fullName } : undefined); // the request's own PDF must exist before it is shown in folders
-      await deriveSteps(r.id);
-    }
+    if (live) await deriveSteps(r.id); // the request's own PDF is made by the request archive (request_archive); this file only links it as soon as it exists
     const cit = await syncCitizen(r.citizen_id);
     if (!cit) throw new Error('تعذر تجهيز مجلد المواطن');
     // the file folder lives in the request archive (hidden from accounts that cannot see requests: 404) and is SHOWN inside the citizen's «الطلبات (وارد وصادر)» folder by a link
@@ -215,7 +212,7 @@ async function syncNow(requestId: string, opts: SyncOpts): Promise<RequestFileRe
       if (final.changed) await audit('إصدار ملخص ختامي لطلب', 'request', r.id, `${r.request_number} ← ${final.archiveNo}`, opts.actor);
       await linkToRecord(final.documentId, 'request', r.id, r.request_number);
     }
-    await markArchived('request', r.id, { folderId: fileFolder.id, fingerprint: logFp, version: log.version });
+    await markArchived('request', r.id, { folderId: fileFolder.id, fingerprint: logFp, version: log.version, sha: pdfDoc ?? '' });
     return { folderId: fileFolder.id, logDocumentId: log.documentId, steps: steps.length, version: log.version };
   });
   return res.ok ? { status: 'archived', ...res.value } : { status: 'failed', error: res.error };
@@ -238,6 +235,7 @@ export async function suspendRequestFile(row: ReqRow, actor: Actor) {
 export async function resumeRequestFile(requestId: string, actor: Actor) {
   if (!archiveEnabled()) return;
   await showTree('request', requestId);
+  await archiveRequest(requestId, actor); // the request's own PDF comes back with the same document (request_archive: suspended → archived)
   await recordStep(requestId, `restored:${Date.now()}`, 'restored', 'استعادة الطلب من سلة المهملات', '', { uid: actor.uid, fullName: actor.fullName });
   await syncRequestFile(requestId, { actor });
 }
@@ -264,6 +262,7 @@ export async function pendingRequestIds(limit: number, all = false): Promise<str
          > (SELECT count(*) FROM request_steps s WHERE s.request_id = r.id AND s.step_key LIKE 'copy:%')
       OR (SELECT count(*) FROM corr_replies rp JOIN corr_docs o ON o.document_id = rp.outgoing_doc_id WHERE o.request_id = r.id)
          > (SELECT count(*) FROM request_steps s WHERE s.request_id = r.id AND s.step_key LIKE 'reply:%')
+      OR i.sha256 <> COALESCE((SELECT ra.document_id FROM request_archive ra WHERE ra.request_id = r.id AND ra.status = 'archived'), '')
       OR EXISTS (SELECT 1 FROM archive_docs a WHERE a.request_id = r.id AND NOT EXISTS (SELECT 1 FROM archive_items x WHERE x.kind = 'attachment' AND x.ref = a.id))))
     ORDER BY r.created_at, r.id LIMIT $1`, [limit, all])).map((x) => x.id);
 }

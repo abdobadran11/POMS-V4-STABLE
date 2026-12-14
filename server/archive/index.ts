@@ -8,6 +8,7 @@ import { archiveEnabled, ensureAllRoots, resetRootCache } from './core.ts';
 import { dayFigures, runDailyArchive, type DailyRun } from './daily.ts';
 import { archiveSubmission, pendingSubmissionIds } from './eformsArchive.ts';
 import { pendingCitizenIds, pendingMinistryIds, syncCitizen, syncMinistry } from './entities.ts';
+import { reconcileRequestArchives } from '../requestArchive.ts';
 import { pendingRequestIds, syncRequestFile } from './requestFile.ts';
 
 export { requestStep, requestStepForDocument, requestStepForIssue, resumeRequestFile, suspendRequestFile, syncRequestFile, recordStep } from './requestFile.ts';
@@ -33,6 +34,7 @@ export function runArchiveBackfill(opts: { batch?: number; maxRounds?: number; p
       let did = 0;
       for (const id of await pendingMinistryIds(batch, all)) { if (await syncMinistry(id)) { rep.ministries++; did++; } else rep.failed++; if (pause) await sleep(pause); }
       for (const id of await pendingCitizenIds(batch, all)) { if (await syncCitizen(id)) { rep.citizens++; did++; } else rep.failed++; if (pause) await sleep(pause); }
+      await reconcileRequestArchives({ limit: batch, ignoreBackoff: all, pauseMs: pause }); // the request's own PDF first (request_archive: idempotent), then its file
       for (const id of await pendingRequestIds(batch, all)) { const r = await syncRequestFile(id); if (r.status === 'archived') { rep.requests++; did++; } else if (r.status === 'failed') rep.failed++; if (pause) await sleep(pause); }
       for (const id of await pendingSubmissionIds(batch, all)) { const r = await archiveSubmission(id); if (r === 'archived') { rep.submissions++; did++; } else if (r === 'failed') rep.failed++; if (pause) await sleep(pause); }
       if (!did) break;
