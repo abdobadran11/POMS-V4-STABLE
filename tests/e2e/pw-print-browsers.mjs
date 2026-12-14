@@ -62,18 +62,21 @@ async function suite(name, type, launchOpts = {}) {
     await page.keyboard.press('Control+End'); await page.keyboard.press('Enter'); await T('tb-bullets').click(); await page.keyboard.type('بند'); await page.keyboard.press('Enter'); await page.keyboard.type('بند ثان'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
     await T('tb-numbers').click(); await page.keyboard.type('One'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
     check(tag('bullet and numbered lists'), (await prose().locator('ul > li').count()) === 2 && (await prose().locator('ol > li').count()) === 1);
-    await T('tb-table').click(); await page.keyboard.type('خلية'); await T('tb-table-menu').click(); await page.getByRole('menuitem', { name: 'إضافة عمود' }).click();
-    check(tag('a table is inserted and a column added'), (await prose().locator('table tr').first().locator('th').count()) === 4);
-    await page.locator('[data-testid=tb-image-input]').setInputFiles(pngFile(`poms-${name}.png`)); await prose().locator('img').first().waitFor({ timeout: 15000 });
-    check(tag('an image is added as inline data'), /^data:image\//.test(await prose().locator('img').first().getAttribute('src')));
-    await prose().locator('img').first().click(); await page.getByRole('button', { name: 'متوسطة' }).click(); check(tag('image size'), Number(await prose().locator('img').first().getAttribute('width')) === 360);
     await page.keyboard.press('Control+End'); await page.keyboard.press('Enter'); await T('tb-fields').click(); await T('field-ministry_name').click();
     check(tag('a field is inserted from the menu with one click'), (await prose().locator('.print-field[data-field=ministry_name]').count()) >= 1);
     await T('tb-pagebreak').click(); await page.keyboard.type('صفحة ثانية');
     check(tag('a page break is inserted'), (await prose().locator('.print-page-break').count()) === 1, (await prose().innerHTML()).slice(-700));
     const h1 = await prose().innerHTML(); await T('tb-undo').click(); const h2 = await prose().innerHTML(); await T('tb-redo').click();
     check(tag('undo / redo'), h1 !== h2 && (await prose().innerHTML()).includes('صفحة ثانية'));
+    await T('tb-table').click(); await page.keyboard.type('خلية'); await T('tb-table-menu').click(); await page.getByRole('menuitem', { name: 'إضافة عمود' }).click();
+    check(tag('a table is inserted and a column added'), (await prose().locator('table tr').first().locator('th').count()) === 4);
+    await page.locator('[data-testid=tb-image-input]').setInputFiles(pngFile(`poms-${name}.png`)); await prose().locator('img[src^="data:image"]').first().waitFor({ timeout: 15000 });
+    check(tag('an image is added as inline data'), /^data:image\//.test(await prose().locator('img[src^="data:image"]').first().getAttribute('src')));
+    await prose().locator('img[src^="data:image"]').first().click(); await page.getByRole('button', { name: 'متوسطة' }).click(); check(tag('image size'), Number(await prose().locator('img[src^="data:image"]').first().getAttribute('width')) === 360);
+    await page.keyboard.press('Control+End');
     for (let i = 0; i < 60; i++) { await page.keyboard.press('Enter'); await page.keyboard.type(`سطر ${i + 1}`, { delay: 0 }); }
+    await prose().locator('table td').first().click(); await T('tb-pagebreak').click();
+    check(tag('a page break asked for inside a table cell is put right after the table, never inside it'), (await prose().locator('.print-page-break').count()) === 2 && (await prose().locator('td .print-page-break').count()) === 0 && (await prose().evaluate((el) => [...el.querySelectorAll('.print-page-break')].some((b) => !!b.previousElementSibling?.querySelector('table')))), (await prose().innerHTML()).slice(-500));
     await settle(page);
     check(tag('the page counter follows the text'), Number(await T('a4-sheet').getAttribute('data-pages')) >= 2);
     await T('btn-save').click(); await page.getByText('تم حفظ المسودة').first().waitFor({ timeout: 15000 });

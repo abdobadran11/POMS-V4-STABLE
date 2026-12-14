@@ -162,10 +162,10 @@ try {
   check('table menu: the table is deleted', (await prose().locator('table').count()) === 0);
   await T('tb-table').click();
   await page.locator('[data-testid=tb-image-input]').setInputFiles(pngFile('poms-test-image.png', '#aa3333'));
-  await prose().locator('img').first().waitFor({ timeout: 10000 });
-  check('an image is added (inline data, no network)', /^data:image\/(png|jpeg);base64,/.test(await prose().locator('img').first().getAttribute('src')));
-  await prose().locator('img').first().click(); await page.getByRole('button', { name: 'كبيرة' }).click();
-  check('an image can be made small / medium / large', Number(await prose().locator('img').first().getAttribute('width')) === 600);
+  await prose().locator('img[src^="data:image"]').first().waitFor({ timeout: 10000 });
+  check('an image is added (inline data, no network)', /^data:image\/(png|jpeg);base64,/.test(await prose().locator('img[src^="data:image"]').first().getAttribute('src')));
+  await prose().locator('img[src^="data:image"]').first().click(); await page.getByRole('button', { name: 'كبيرة' }).click();
+  check('an image can be made small / medium / large', Number(await prose().locator('img[src^="data:image"]').first().getAttribute('width')) === 600);
   await page.keyboard.press('Control+End'); await page.keyboard.press('Enter'); await T('tb-fields').click(); await T('field-citizen_name').click(); await T('tb-fields').click(); await T('field-national_id').click();
   check('fields are inserted by one click from the list: «اسم المواطن» and «الرقم القومي» as blue badges', (await prose().locator('.print-field[data-field=citizen_name]').count()) === 1 && (await prose().locator('.print-field[data-field=national_id]').count()) === 1);
   const badge = await prose().locator('.print-field').first().evaluate((el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, color: s.color, radius: s.borderRadius }; });
@@ -212,7 +212,8 @@ try {
   const xml = docxXml(wordPath);
   check('«تصدير Word»: a .docx file is downloaded and the docx library was loaded only now', /\.docx$/.test(dlf.suggestedFilename()) && !beforeWord.some((u) => /docx/.test(u)) && (await resources()).some((u) => /docx/.test(u)), dlf.suggestedFilename());
   check('the Word file holds the Arabic and English text, the list, the image and a page break, with right-to-left paragraphs', xml.includes('مرحبا بالعالم') && xml.includes('Hello World 123') && xml.includes('سطر رقم 80') && xml.includes('<w:bidi') && xml.includes('<w:drawing') && xml.includes('w:type="page"') && xml.includes('citizen') === false);
-  check('Word export is audited', (await sql(`SELECT count(*)::int n FROM audit_logs WHERE action = 'تصدير مستند طباعة إلى Word'`))[0].n === 1);
+  let wordAudits = 0; for (let i = 0; i < 30 && wordAudits < 1; i++) { wordAudits = (await sql(`SELECT count(*)::int n FROM audit_logs WHERE action = 'تصدير مستند طباعة إلى Word'`))[0].n; if (wordAudits < 1) await page.waitForTimeout(300); }
+  check('Word export is audited (the server is told after the file is made)', wordAudits === 1, wordAudits);
 
   // ============================================================ 6) missing data: friendly dialog, fill, print
   await page.getByTestId('back-to-list').click(); await settle(page);
