@@ -68,7 +68,7 @@ start_server 3671 $DB POMS_DISABLE_ARCHIVE_STRUCTURE_WORKER=true POMS_DISABLE_RE
 node "$E2E/test-archive-structure.mjs" http://127.0.0.1:3671 "$(url $DB)" "$WORK/as-state.json" "$FAIL" "$NOW" "$WORK/office-$DB" > "$OUT/archive-structure.txt" 2>&1 || rc=1
 [[ -f "$E2E/pw-archive-structure.mjs" ]] && { node "$E2E/pw-archive-structure.mjs" http://127.0.0.1:3671 "$OUT/screenshots" "$WORK/as-state.json" "$(url $DB)" > "$OUT/pw-archive-structure.txt" 2>&1 || rc=1; }
 # 4) back-up of this very server restored on ANOTHER machine (new database, new office folder), the file mirror moved with it
-if want backup && [[ -f "$E2E/test-archive-structure-backup.mjs" ]]; then
+if [[ -f "$E2E/test-archive-structure-backup.mjs" ]]; then
   start_server 3673 poms_as_b POMS_DISABLE_ARCHIVE_STRUCTURE_WORKER=true POMS_DISABLE_REQUEST_ARCHIVE_WORKER=true DMS_BACKUP_DIR="$WORK/mirror-b" || exit 1
   node "$E2E/test-archive-structure-backup.mjs" http://127.0.0.1:3671 "$(url $DB)" "$WORK/office-$DB" http://127.0.0.1:3673 "$(url poms_as_b)" "$WORK/office-poms_as_b" "$WORK/as-state.json" "$WORK/mirror-b" > "$OUT/archive-structure-backup.txt" 2>&1 || rc=1
   stop_port 3673
