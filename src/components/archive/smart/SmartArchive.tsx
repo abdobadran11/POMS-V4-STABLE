@@ -246,6 +246,8 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
         {/* content */}
         <section aria-label="محتويات المجلد" className="rounded-ui-md border border-ui-border bg-ui-surface flex-1 min-w-0 flex flex-col min-h-0" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={dropFiles}
           onClick={() => setSel(new Set())} onContextMenu={(e) => { if (view === 'folder') onCtx(e, null); }} onTouchStart={touchStart(null)} onTouchEnd={touchEnd}>
+          {/* the selection bar lays OVER the breadcrumb row (never pushes the items down): a double click needs the folder to stay under the pointer after the first click selects it */}
+          <div className="relative">
           <div className="px-3 py-2 flex flex-wrap items-center gap-1 text-sm border-b print:hidden" style={{ borderColor: 'var(--ui-border)' }} aria-label="مسار التنقل">
             {title ? <b>{title}</b> : crumbs.map((c, i) => (
               <React.Fragment key={c.id ?? 'root'}>
@@ -257,7 +259,7 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
             {busy && <span className="text-ui-muted ms-auto text-xs">جارٍ التحميل…</span>}
           </div>
           {selected.length > 0 && (
-            <div className="px-3 py-1.5 flex flex-wrap gap-2 items-center text-sm print:hidden" style={{ background: 'var(--ui-brand-soft)' }} onClick={(e) => e.stopPropagation()}>
+            <div className="absolute inset-x-0 top-0 z-10 min-h-full px-3 py-1.5 flex flex-wrap gap-2 items-center text-sm print:hidden" style={{ background: 'var(--ui-brand-soft)' }} onClick={(e) => e.stopPropagation()} data-testid="dms-selection-bar">
               <b>{selected.length} محدد</b>
               {view === 'trash' ? <>{can('archive.restore') && <Button variant="secondary" size="sm" onClick={() => restore(selected)}><Undo2 size={14} />استعادة</Button>}{can('archive.admin') && <Button variant="secondary" size="sm" className="text-ui-danger" onClick={() => purge(selected)}>حذف نهائي</Button>}</> : <>
                 {selected.length === 1 && selected[0].kind === 'd' && can('archive.download') && <Button variant="secondary" size="sm" onClick={() => download((selected[0] as any).d)}><Download size={14} />تنزيل</Button>}
@@ -265,6 +267,7 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
                 {can('archive.delete') && <Button variant="secondary" size="sm" className="text-ui-danger" onClick={() => trash(selected)}><Trash2 size={14} />حذف</Button>}</>}
               <Button variant="secondary" size="sm" className="ms-auto" onClick={() => setSel(new Set())}><X size={14} /></Button>
             </div>)}
+          </div>
           <div className="flex-1 overflow-auto p-2" role="list" aria-label="محتوى المجلد">
             {mode === 'details' && items.length > 0 && <div className={`grid gap-2 px-2 pb-1 text-sm text-ui-muted print:hidden ${detailsCols}`}><span>الاسم</span><span className="max-[700px]:hidden">النوع</span><span>الحجم</span><span className="max-[700px]:hidden">التاريخ</span><span className="max-[700px]:hidden">المسؤول</span><span className="max-[700px]:hidden">الحالة</span></div>}
             <div className={mode === 'grid' ? 'flex flex-wrap gap-2' : 'flex flex-col'}>
