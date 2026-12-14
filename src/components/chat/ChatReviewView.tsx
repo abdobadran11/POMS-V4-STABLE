@@ -56,7 +56,7 @@ export function ChatReviewView({ employees, requests }: Props) {
         <div className="flex items-start gap-2">
           <ShieldAlert className="w-5 h-5 text-ui-warn shrink-0 mt-0.5" />
           <div>
-            <div className="flex items-center gap-1"><h1 className="text-xl font-extrabold text-ui-text">سجل المراسلات</h1><InfoHint title="سجل المراسلات"><p>مراجعة إدارية لمراسلات العمل داخل النظام فقط. يُسجَّل كل اطلاع وتصدير في سجل التدقيق.</p></InfoHint></div>
+            <div className="flex items-center gap-1"><h2 className="text-xl font-extrabold text-ui-text">سجل المراسلات</h2><InfoHint title="سجل المراسلات"><p>مراجعة إدارية لمراسلات العمل داخل النظام فقط. يُسجَّل كل اطلاع وتصدير في سجل التدقيق.</p></InfoHint></div>
           </div>
         </div>
         <Tabs<'review' | 'settings'> label="أقسام سجل المراسلات" className="border-b-0" value={tab} onChange={setTab} items={[...(canReview ? [{ id: 'review' as const, label: 'المراجعة', testId: 'tab-review' }] : []), ...(canSettings ? [{ id: 'settings' as const, label: 'إعدادات الدردشة', testId: 'tab-settings' }] : [])]} />

@@ -170,7 +170,7 @@ export function ReportsView({ dataVersion, ministries, employees }: ReportsViewP
     <div className="space-y-6">
       <Card className="no-print flex flex-col items-start justify-between gap-4 p-5 lg:flex-row lg:items-center">
         <div>
-          <h1 className="text-xl font-extrabold text-ui-text">التقارير والتصدير</h1>
+          <h2 className="text-xl font-extrabold text-ui-text">التقارير والتصدير</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button icon={<FileSpreadsheet className="size-4" aria-hidden="true" />} onClick={() => void handleExportExcel()}>تصدير التقرير الحالي (Excel)</Button>

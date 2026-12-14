@@ -25,9 +25,9 @@ export function DateField({ value, onChange, className, min, max, disabled, plac
     <span className="relative inline-flex w-full items-center">
       <input {...rest} type="text" inputMode="numeric" dir="ltr" disabled={disabled} placeholder={placeholder} value={text} onChange={(e) => type(e.target.value)}
         className={cn('ui-focus ui-motion h-11 w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface ps-3 pe-11 text-start text-sm font-mono-num text-ui-text placeholder:text-ui-muted disabled:opacity-60', className)} />
-      <button type="button" disabled={disabled} tabIndex={-1} aria-hidden="true" onClick={() => { try { picker.current?.showPicker(); } catch { picker.current?.focus(); } }}
-        className="absolute end-1 inline-flex size-9 items-center justify-center rounded text-ui-muted hover:text-ui-link"><Calendar className="size-4" /></button>
-      <input ref={picker} type="date" tabIndex={-1} aria-hidden="true" value={value || ''} min={min} max={max} onChange={(e) => { setText(isoToDMY(e.target.value)); onChange({ target: { value: e.target.value } }); }} className="pointer-events-none absolute end-1 size-0 opacity-0" />
+      <button type="button" disabled={disabled} tabIndex={-1} aria-label="فتح التقويم" onClick={() => { try { picker.current?.showPicker(); } catch { picker.current?.focus(); } }}
+        className="absolute end-0 inline-flex size-11 items-center justify-center rounded text-ui-muted hover:text-ui-link"><Calendar className="size-4" /></button>
+      <input ref={picker} type="date" tabIndex={-1} aria-label="اختيار التاريخ من التقويم" value={value || ''} min={min} max={max} onChange={(e) => { setText(isoToDMY(e.target.value)); onChange({ target: { value: e.target.value } }); }} className="pointer-events-none absolute end-1 opacity-0" style={{ width: 1, height: 1, minWidth: 0, padding: 0, border: 0 }} />
     </span>
   );
 }

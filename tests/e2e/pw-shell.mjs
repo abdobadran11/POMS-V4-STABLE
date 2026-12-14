@@ -96,11 +96,11 @@ try {
   await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: 'المزيد', exact: true }).click(); await settle(A);
   { const cards = await moreCards(A); check('«المزيد» lists every other screen the account may open (administrator), without «الخدمات الصحية»', JSON.stringify([...cards].sort()) === JSON.stringify([...MORE_LABELS].sort()), { missing: MORE_LABELS.filter((l) => !cards.includes(l)), extra: cards.filter((l) => !MORE_LABELS.includes(l)) }); }
   await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: 'المتابعة', exact: true }).click(); await settle(A);
-  { const tabs = await A.evaluate(() => [...document.querySelectorAll('[data-testid=follow-hub] [role=tab]')].map((t) => t.textContent.trim())); check('«المتابعة» holds the live follow-up, follow-up reports and missions as tabs', JSON.stringify(tabs) === JSON.stringify(['المتابعة الحية', 'تقارير المتابعة', 'المأموريات']), tabs); }
+  { const tabs = await A.evaluate(() => [...document.querySelectorAll('[data-testid=follow-hub] > [role=tablist] [role=tab]')].map((t) => t.textContent.trim())); check('«المتابعة» holds the live follow-up, follow-up reports and missions as tabs', JSON.stringify(tabs) === JSON.stringify(['المتابعة الحية', 'تقارير المتابعة', 'المأموريات']), tabs); }
   const groups = [];
   check('sidebar: flat list of entries in one labelled navigation landmark', (await A.locator('nav[aria-label="التنقل الرئيسي"]').count()) === 1);
   for (const [label, hash] of [['الوارد', 'incoming'], ['الصادر', 'outgoing'], ['المتابعة', 'presence'], ['الطباعة', 'letters'], ['المزيد', 'more'], ['الرئيسية', 'dashboard']]) {
-    await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: label, exact: true }).click(); await settle(A);
+    await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: new RegExp('^' + label + '(\\s|$)') }).click(); await settle(A);
     const st = await A.evaluate(() => ({ hash: location.hash, cur: document.querySelector('aside nav [aria-current=page]')?.textContent.replace(/\s+/g, ' ').trim(), live: document.querySelector('main [role=status]')?.textContent }));
     check(`navigation: «${label}» → #${hash}, marked current and announced`, st.hash === `#${hash}` && st.cur?.startsWith(label) && st.live === label, st);
   }

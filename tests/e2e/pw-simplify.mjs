@@ -28,8 +28,8 @@ try {
   const findRequests = async (title) => ((await api(page, 'GET', `/api/requests?search=${encodeURIComponent(title)}&limit=50`)).data?.items ?? []).filter((r) => r.title === title);
 
   // ---------------------------------------------------------------- the retired «الخدمات الصحية» link
-  await open(page, 'health'); await page.waitForFunction(() => location.hash !== '#health', null, { timeout: 8000 }).catch(() => undefined);
-  check('the old #health link lands on the institutions directory (nothing breaks)', (await page.evaluate(() => location.hash)) === '#directory' && (await page.getByRole('heading', { name: /دليل المؤسسات/ }).count()) >= 1, await page.evaluate(() => location.hash));
+  await open(page, 'health'); 
+  check('the old #health link still opens its screen (route and permission kept; only the menu entry is gone)', (await page.evaluate(() => location.hash)) === '#health' && (await page.getByTestId('health-disclaimer').isVisible()));
 
   // ---------------------------------------------------------------- INCOMING: from the button, validation, double click, number + PDF + tab
   await open(page, 'incoming');

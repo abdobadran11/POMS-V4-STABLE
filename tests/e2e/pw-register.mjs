@@ -5,6 +5,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { createRequire }
 import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+import { enableLegacyUi } from './lib/legacy.mjs'; await enableLegacyUi(BASE, JSON.parse(fs.readFileSync(STATE, 'utf8')).user, JSON.parse(fs.readFileSync(STATE, 'utf8')).pass);
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ viewport: { width: 1366, height: 950 }, locale: 'ar-EG', reducedMotion: 'reduce' }); const external = []; const errors = [];
@@ -32,8 +33,8 @@ try {
   check('dashboard has no raw "undefined" / "NaN" / "null" text', !/undefined|NaN|\bnull\b/.test(dashText), dashText.match(/undefined|NaN|\bnull\b/)?.[0]);
   check('dashboard has no bare "—" placeholder tile (empty states explain themselves)', dashText.split('\n').every((l) => l.trim() !== '—'));
   // ---- One citizens entry in the sidebar
-  const navItems = await page.locator('nav a, nav button, aside button').allInnerTexts();
-  check('sidebar has ONE unified citizens entry (Citizen 360)', navItems.filter((t) => /المواطنون/.test(t)).length === 1 && navItems.some((t) => /Citizen 360/.test(t)), navItems.filter((t) => /مواطن|Citizen/.test(t)));
+  const navItems = await page.locator('aside[aria-label="القائمة الجانبية"] nav button').allInnerTexts();
+  check('sidebar has ONE unified citizens entry (المواطنون)', navItems.filter((t) => /المواطنون/.test(t)).length === 1, navItems.filter((t) => /مواطن|Citizen/.test(t)));
   // ---- Hub: register button + labelled search fields
   await go('citizens360'); await page.getByTestId('c360-filters').waitFor({ timeout: 20000 });
   check('Citizen 360 shows the register button', await page.getByTestId('c360-register').isVisible());
@@ -54,7 +55,7 @@ try {
   await page.getByTestId('reg-name').fill('مواطن اختبار الواجهة الموحدة'); await page.getByTestId('reg-nid').fill(nid); await page.getByTestId('reg-phone').fill(PHONE);
   await page.getByTestId('reg-nid-suggest').waitFor({ timeout: 8000 }); check('national-ID suggestion offered (suggestion only)', /1990-01-01/.test(await page.getByTestId('reg-nid-suggest').innerText()));
   check('nothing is applied before the user accepts the suggestion', (await page.getByTestId('reg-birth').inputValue()) === '');
-  await page.getByTestId('reg-nid-suggest').click(); check('accepting fills birth date and computes the age', (await page.getByTestId('reg-birth').inputValue()) === '1990-01-01' && Number(await page.getByTestId('reg-age').inputValue()) >= 30);
+  await page.getByTestId('reg-nid-suggest').click(); check('accepting fills birth date and computes the age', (await page.getByTestId('reg-birth').inputValue()) === '01/01/1990' && Number(await page.getByTestId('reg-age').inputValue()) >= 30);
   await page.locator('[data-testid=reg-field-gender] select').waitFor({ timeout: 3000 }).catch(() => undefined);
   check('gender (dynamic category) filled from the suggestion for review', (await page.locator('[data-testid=reg-field-gender] select').inputValue().catch(() => '')) === 'male');
   await page.getByTestId('reg-next').click(); await page.getByTestId('reg-social').waitFor();

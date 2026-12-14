@@ -4,6 +4,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const XLSX = require('xlsx');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+import { enableLegacyUi } from './lib/legacy.mjs'; await enableLegacyUi(BASE, JSON.parse(fs.readFileSync(STATE, 'utf8')).user, JSON.parse(fs.readFileSync(STATE, 'utf8')).pass);
 fs.mkdirSync(OUT, { recursive: true });
 let fails = 0; let total = 0; const check = (n, c, d = '') => { total++; if (!c) fails++; console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 500)}` : ''}`); };
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] });
@@ -60,7 +61,7 @@ try {
 
   // ---- Word export loads docx on click
   await open('letters'); check('letters screen open: docx not loaded yet', !(await resources()).some((u) => /docx/.test(u)));
-  const dx = await download(() => page.getByRole('button', { name: 'تصدير DOCX' }).click());
+  const dx = await download(() => page.getByRole('button', { name: 'تصدير ملف Word' }).click());
   check('Word export: a .docx file is downloaded (zip header, Word body part)', dx.name.endsWith('.docx') && dx.buf.subarray(0, 2).toString() === 'PK' && dx.buf.includes(Buffer.from('word/document.xml')), dx.name);
   check('Word export: success message', await toast(/تم تصدير ملف Word/));
 

@@ -88,7 +88,7 @@ export function WhatsAppSettingsView() {
             <WhatsAppIcon className="size-5" />
           </span>
           <div>
-            <div className="flex items-center gap-1"><h1 className="text-xl font-extrabold text-ui-text">إعدادات واتساب</h1><InfoHint title="إعدادات واتساب"><p>مجموعات الوزارات والجهات وقوالب الرسائل. النظام يفتح المجموعة وينسخ النص فقط، والإرسال يتم يدويًا من واتساب.</p></InfoHint></div>
+            <div className="flex items-center gap-1"><h2 className="text-xl font-extrabold text-ui-text">إعدادات واتساب</h2><InfoHint title="إعدادات واتساب"><p>مجموعات الوزارات والجهات وقوالب الرسائل. النظام يفتح المجموعة وينسخ النص فقط، والإرسال يتم يدويًا من واتساب.</p></InfoHint></div>
           </div>
         </div>
       </Card>

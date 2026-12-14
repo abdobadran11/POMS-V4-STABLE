@@ -536,7 +536,7 @@ export function RequestsView({
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-ui-text">سجل الطلبات</h1>
+          <h2 className="text-xl font-extrabold text-ui-text">سجل الطلبات</h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

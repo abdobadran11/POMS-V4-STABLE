@@ -331,7 +331,7 @@ export function MinistriesView({
     <div className="space-y-6">
       <div className="bg-ui-surface border border-ui-border rounded-ui-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-ui-text">الوزارات والجهات</h1>
+          <h2 className="text-xl font-extrabold text-ui-text">الوزارات والجهات</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button

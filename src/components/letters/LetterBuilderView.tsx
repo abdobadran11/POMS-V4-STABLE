@@ -356,7 +356,7 @@ export function LetterBuilderView({
     <div className="space-y-6">
       <div className="bg-ui-surface border border-ui-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <div>
-          <h1 className="text-xl font-extrabold text-ui-text">الخطابات والطباعة</h1>
+          <h2 className="text-xl font-extrabold text-ui-text">الخطابات والطباعة</h2>
         </div>
 
         <Tabs<'builder' | 'queue' | 'templates'> label="أقسام الخطابات والطباعة" className="border-b-0" value={tab} onChange={setTab} items={[

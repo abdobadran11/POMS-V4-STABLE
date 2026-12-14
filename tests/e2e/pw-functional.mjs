@@ -4,6 +4,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const XLSX = require('xlsx'); const JSZip = require('jszip');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+import { enableLegacyUi } from './lib/legacy.mjs'; await enableLegacyUi(BASE, JSON.parse(fs.readFileSync(STATE, 'utf8')).user, JSON.parse(fs.readFileSync(STATE, 'utf8')).pass);
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 300)}` : ''}`); };
 const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ 'اسم الوزارة': 'وزارة مستوردة ألف' }, { 'اسم الوزارة': 'وزارة مستوردة باء' }, { 'اسم الوزارة': 'وزارة مستوردة جيم' }]), 'ورقة1'); const good = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 const zEvil = await JSZip.loadAsync(good); zEvil.file('xl/workbook.xml', (await zEvil.file('xl/workbook.xml').async('string')).replace('name="ورقة1"', 'name="__proto__"')); const evil = await zEvil.generateAsync({ type: 'nodebuffer' });

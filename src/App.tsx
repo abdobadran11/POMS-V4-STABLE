@@ -160,8 +160,6 @@ function PomsAppContent() {
     };
   }, []);
 
-  // the retired «الخدمات الصحية» menu entry: its old link opens the institutions directory (route, permission and data are untouched; without directory access the screen itself opens)
-  useEffect(() => { if (activeSection === 'health' && employee && hasPermission('directory.view')) setActiveSection('directory'); }, [activeSection, employee, hasPermission]);
   useEffect(() => { if (employee && !isPublicPortal) prefetchLikelyScreens(); }, [employee, isPublicPortal]);
   const ensureData = data.ensure;
   useEffect(() => { const keys = NEEDS[activeSection]; if (employee && keys) void ensureData(keys); }, [activeSection, employee, ensureData]);
