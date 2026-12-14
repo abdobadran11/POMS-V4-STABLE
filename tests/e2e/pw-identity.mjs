@@ -23,7 +23,7 @@ async function run(name) {
     ctx.setDefaultNavigationTimeout(120000); ctx.setDefaultTimeout(30000);
     await ctx.addInitScript(() => { try { localStorage.setItem('poms_tour_done', '1'); } catch { /* ignore */ } });
     const page = await ctx.newPage(); // WebKit reports a request that the next navigation cancelled (the heartbeat in flight while the test moves to about:blank) as «Fetch API cannot load … due to access control checks»: not an app error
-    page.on('pageerror', (e) => { const m = String(e); if (/Fetch API cannot load .*due to access control checks/.test(m)) return; errors.push(m.slice(0, 200)); }); return { ctx, page };
+    page.on('pageerror', (e) => errors.push(String(e).slice(0, 200))); return { ctx, page };
   };
   const login = async (page) => { await page.goto(BASE + '/'); return page.evaluate(async ([u, p]) => (await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: u, password: p }) })).status, [USER, PASS]); };
   const open = async (page, hash) => { await page.goto('about:blank'); await page.goto(`${BASE}/#${hash}`); await page.locator('#main-content').waitFor({ timeout: 25000 }); await settle(page); await page.waitForTimeout(600); };
