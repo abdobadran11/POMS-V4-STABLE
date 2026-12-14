@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLef
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from './cn';
 import { EmptyState, Skeleton } from './Skeleton';
+import { numLocale } from '../lib/locale';
 
 export interface Column<T> {
   id: string;
@@ -18,7 +19,7 @@ export interface Column<T> {
 }
 
 const PAGE_SIZE_KEY = 'poms_page_size';
-const nf = (n: number) => n.toLocaleString('en-US');
+const nf = (n: number) => n.toLocaleString(numLocale());
 const readSize = (sizes: number[], fallback: number) => { try { const v = Number(localStorage.getItem(PAGE_SIZE_KEY)); return sizes.includes(v) ? v : fallback; } catch { return fallback; } };
 
 export interface PaginationProps { page: number; pageCount: number; total: number; pageSize: number; pageSizes: number[]; onPage: (p: number) => void; onPageSize: (n: number) => void; className?: string }
@@ -26,7 +27,7 @@ export interface PaginationProps { page: number; pageCount: number; total: numbe
 /** Footer of a paged list: range text, first/previous/next/last (arrows follow the reading direction) and rows per page. */
 export function Pagination({ page, pageCount, total, pageSize, pageSizes, onPage, onPageSize, className }: PaginationProps) {
   const id = useId(); const from = total === 0 ? 0 : (page - 1) * pageSize + 1; const to = Math.min(total, page * pageSize);
-  const btn = 'ui-focus ui-motion inline-flex size-9 items-center justify-center rounded-ui-sm border border-ui-border-strong bg-ui-surface text-ui-text transition-colors hover:bg-ui-surface-2 disabled:cursor-not-allowed disabled:opacity-40';
+  const btn = 'ui-focus ui-motion inline-flex size-11 items-center justify-center rounded-ui-sm border border-ui-border-strong bg-ui-surface text-ui-text transition-colors hover:bg-ui-surface-2 disabled:cursor-not-allowed disabled:opacity-40';
   return (
     <nav aria-label="ترقيم الصفحات" className={cn('flex flex-wrap items-center justify-between gap-3 border-t border-ui-border bg-ui-surface px-4 py-3 text-xs text-ui-muted', className)}>
       <span>عرض <b className="font-mono-num text-ui-text">{nf(from)}–{nf(to)}</b> من <b className="font-mono-num text-ui-text">{nf(total)}</b></span>
@@ -38,7 +39,7 @@ export function Pagination({ page, pageCount, total, pageSize, pageSizes, onPage
         <button type="button" className={btn} onClick={() => onPage(pageCount)} disabled={page >= pageCount} aria-label="الصفحة الأخيرة"><ChevronsLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" /></button>
       </div>
       <label className="flex items-center gap-2" htmlFor={id}>صفوف في الصفحة
-        <select id={id} value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="ui-focus h-9 rounded-ui-sm border border-ui-border-strong bg-ui-surface px-2 text-xs text-ui-text">{pageSizes.map((n) => <option key={n} value={n}>{nf(n)}</option>)}</select>
+        <select id={id} value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="ui-focus h-11 rounded-ui-sm border border-ui-border-strong bg-ui-surface px-2 text-sm text-ui-text">{pageSizes.map((n) => <option key={n} value={n}>{nf(n)}</option>)}</select>
       </label>
     </nav>
   );
@@ -137,7 +138,7 @@ export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 
         <table className="w-full border-collapse text-start" aria-rowcount={totalRows + 1} aria-busy={remote?.busy || undefined}>
           <caption className="sr-only">{caption} — {nf(totalRows)} سجل، الصفحة {nf(cur)} من {nf(pageCount)}</caption>
           <thead>
-            <tr className="border-b border-ui-border bg-ui-surface-2 text-xs font-bold text-ui-muted">
+            <tr className="border-b-2 border-ui-accent/60 bg-ui-brand-soft text-sm font-extrabold text-ui-link">
               {selectable && <th scope="col" className="w-10 px-4 py-3"><TouchHit><input ref={headCheck} type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={pageAll} onChange={togglePage} aria-label="تحديد كل صفوف هذه الصفحة" /></TouchHit></th>}
               {columns.map((c) => {
                 const active = sort?.id === (remote ? (c.sortKey ?? c.id) : c.id); const aria = active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : c.sort ? 'none' : undefined;
@@ -153,18 +154,18 @@ export function DataTable<T>({ rows, columns, rowKey, caption, pageSizes = [25, 
               })}
             </tr>
           </thead>
-          <tbody ref={body} onKeyDown={onKey} className="divide-y divide-ui-border text-xs text-ui-text">
+          <tbody ref={body} onKeyDown={onKey} className="divide-y divide-ui-border text-[0.9375rem] text-ui-text">
             {visible.map((row, i) => {
               const k = keys[i]; const on = sel.has(k);
               return (
                 <tr key={k} data-row={i} data-testid={rowTestId} onClick={onRowClick ? (e) => { if ((e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return; onRowClick(row); } : undefined} aria-rowindex={first + i + 2} aria-selected={selectable ? on : undefined} tabIndex={i === Math.min(focusRow, visible.length - 1) ? 0 : -1} onFocus={(e) => { if (e.target === e.currentTarget) setFocusRow(i); }}
                   className={cn('ui-focus transition-colors hover:bg-ui-surface-2 focus-visible:bg-ui-surface-2', onRowClick && 'cursor-pointer', on && 'bg-ui-brand-soft', rowClassName?.(row))}>
                   {selectable && <td className="px-4 py-3"><TouchHit><input type="checkbox" className="size-4 accent-[var(--ui-brand)]" checked={on} onChange={() => toggle(k)} aria-label={selectionLabel?.(row) ?? 'تحديد الصف'} /></TouchHit></td>}
-                  {columns.map((c) => <td key={c.id} className={cn('px-4 py-3', c.className)}>{c.cell(row, first + i)}</td>)}
+                  {columns.map((c) => <td key={c.id} className={cn('px-4 py-3.5', c.className)}>{c.cell(row, first + i)}</td>)}
                 </tr>
               );
             })}
-            {visible.length === 0 && <tr><td colSpan={colCount} className="p-6 text-center text-ui-muted">لا توجد صفوف في هذه الصفحة</td></tr>}
+            {visible.length === 0 && <tr><td colSpan={colCount} className="p-8 text-center text-base text-ui-muted">لا توجد صفوف في هذه الصفحة</td></tr>}
           </tbody>
         </table>
       </div>

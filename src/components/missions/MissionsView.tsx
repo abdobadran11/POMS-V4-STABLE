@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { Button, Card, Field, Input, Select, Textarea, Modal } from '../../ui';
+import { Button, Card, Field, Input, InfoHint, Select, Textarea, Modal } from '../../ui';
+import { numLocale } from '../../lib/locale';
 type Status='pending'|'approved'|'running'|'submitted'|'completed'|'rejected'|'cancelled';
 type Action='approve'|'reject'|'start'|'submit'|'complete'|'cancel'|'correct'|'close_stale';
 type Mission={id:string;employee_uid:string;employee_name:string;destination:string;purpose:string;planned_start:string;planned_end:string;actual_start:string|null;actual_end:string|null;status:Status;result:string;decision_reason:string;version:number};
 type Data={missions:Mission[];employees:{uid:string;full_name:string}[];canManage:boolean;hasMore:boolean;timezone:string};
 const statusLabel:Record<Status,string>={pending:'بانتظار الاعتماد',approved:'معتمدة',running:'جارية',submitted:'بانتظار مراجعة النتيجة',completed:'مكتملة',rejected:'مرفوضة',cancelled:'ملغاة'};
 const actionLabel:Record<Action,string>={approve:'اعتماد',reject:'رفض',start:'بدء المأمورية',submit:'تسجيل العودة والنتيجة',complete:'إغلاق واعتماد النتيجة',cancel:'إلغاء',correct:'تصحيح الوقت',close_stale:'تسجيل العودة نيابةً عن الموظف'};
-const format=(v:string|null)=>v?new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'}).format(new Date(v)):'—';
+const format=(v:string|null)=>v?new Intl.DateTimeFormat(numLocale(),{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'}).format(new Date(v)):'—';
 const duration=(m:Mission)=>m.actual_start&&m.actual_end? Math.floor((Date.parse(m.actual_end)-Date.parse(m.actual_start))/60000)+' دقيقة':'غير مكتملة';
 type Wall={value:string;offset:string};
 // Egypt observes DST, so the Cairo offset depends on the date: pick the offset under which the typed wall clock really exists in Africa/Cairo (the server re-checks).
@@ -16,7 +17,7 @@ const cairoWall=(ms:number)=>{const p=Object.fromEntries(new Intl.DateTimeFormat
 const validOffsets=(value:string)=>['+02:00','+03:00'].filter(o=>{const t=Date.parse(value+':00'+o);return Number.isFinite(t)&&cairoWall(t)===value;});
 const emptyWall=():Wall=>({value:'',offset:validOffsets(cairoWall(Date.now()))[0]??'+02:00'});
 function CairoField({label,wall,onChange}:{label:string;wall:Wall;onChange:(v:Wall)=>void}){
-  return <div className="grid gap-2 sm:grid-cols-2"><Field label={label} required>{p=><Input {...p} className="min-h-11" required type="datetime-local" value={wall.value} onChange={e=>{const value=e.target.value,ok=validOffsets(value);onChange({value,offset:ok.includes(wall.offset)?wall.offset:ok[0]??wall.offset});}}/>}</Field><Field label="فرق توقيت القاهرة عن UTC" hint="يُختار تلقائيًا (+03 صيفًا، +02 شتاءً)؛ غيّره فقط عند التباس ساعة تغيير التوقيت.">{p=><Select {...p} className="min-h-11" dir="ltr" value={wall.offset} onChange={e=>onChange({...wall,offset:e.target.value})}><option value="+02:00">+02:00</option><option value="+03:00">+03:00</option></Select>}</Field></div>;
+  return <div className="grid gap-2 sm:grid-cols-2"><Field label={label} required>{p=><Input {...p} className="min-h-11" required type="datetime-local" value={wall.value} onChange={e=>{const value=e.target.value,ok=validOffsets(value);onChange({value,offset:ok.includes(wall.offset)?wall.offset:ok[0]??wall.offset});}}/>}</Field>{validOffsets(wall.value).length>1&&<Field label="ساعة تغيير التوقيت" hint="هذه الساعة تتكرر عند تغيير التوقيت الصيفي؛ اختر الأولى أو الثانية.">{p=><Select {...p} className="min-h-11" value={wall.offset} onChange={e=>onChange({...wall,offset:e.target.value})}><option value="+03:00">الأولى (التوقيت الصيفي)</option><option value="+02:00">الثانية (التوقيت الشتوي)</option></Select>}</Field>}</div>;
 }
 export function MissionsView(){
   const {employee,hasPermission}=useAuth();
@@ -32,7 +33,7 @@ export function MissionsView(){
   function actions(m:Mission):Action[]{const own=m.employee_uid===employee?.uid,manager=data?.canManage;if(own){if(m.status==='pending')return ['cancel'];if(m.status==='approved')return ['start'];if(m.status==='running')return ['submit'];return [];}if(!manager)return [];if(m.status==='pending')return ['approve','reject','cancel'];if(m.status==='running')return ['close_stale','cancel'];if(m.status==='approved')return ['cancel'];if(m.status==='submitted')return ['complete','correct','cancel'];if(m.status==='completed')return ['correct'];return [];}
   if(!allowed)return <p role="alert" className="p-4">لا تملك صلاحية المأموريات.</p>;
   return <section dir="rtl" className="space-y-4 p-4 text-ui-text" aria-label="المأموريات">
-    <header className="flex flex-wrap items-center justify-between gap-2"><div><h1 className="text-xl font-bold">المأموريات والعمل الميداني</h1><p className="text-sm text-ui-muted">توقيت القاهرة · لا تتبع للموقع · زمن المأمورية مستقل عن نشاط التطبيق ولا يجمع معه.</p></div><Button className="min-h-11" variant="secondary" onClick={()=>void refresh()}>تحديث</Button></header>
+    <header className="flex flex-wrap items-center justify-between gap-2"><div><div className="flex items-center gap-1"><h1 className="text-xl font-bold">المأموريات</h1><InfoHint title="المأموريات"><p>التوقيت المعتمد هو توقيت القاهرة، ولا يوجد تتبع للموقع. زمن المأمورية مستقل عن نشاط التطبيق ولا يُجمع معه.</p></InfoHint></div></div><Button className="min-h-11" variant="secondary" onClick={()=>void refresh()}>تحديث</Button></header>
     {error&&!choice&&<p role="alert" className="text-ui-danger">{error}</p>}{message&&<p role="status" className="text-ui-success">{message}</p>}
     <Card className="p-4"><form onSubmit={create} className="space-y-3"><h2 className="font-bold">طلب أو تكليف مأمورية</h2>
       {data?.canManage&&<Field label="الموظف">{p=><Select {...p} className="min-h-11" value={employeeUid} onChange={e=>setEmployeeUid(e.target.value)}><option value="">نفسي</option>{data.employees.filter(e=>e.uid!==employee?.uid).map(e=><option key={e.uid} value={e.uid}>{e.full_name}</option>)}</Select>}</Field>}

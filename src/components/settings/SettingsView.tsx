@@ -42,6 +42,7 @@ import {
 } from '../../utils/localFolderSync';
 import { MultiDevicePanel } from '../common/MultiDevicePanel';
 import { RecoveryKeyPanel } from '../auth/RecoveryKeyPanel';
+import { AboutButton, AppearanceCard, LegacySwitchCard } from './InterfaceCards';
 
 interface SettingsViewProps {
   officeSettings: OfficeSettings | null;
@@ -356,11 +357,11 @@ export function SettingsView({
             <p className="text-xs text-ui-muted mt-0.5">
               يتم حفظ جميع السجلات وملفات Excel والأرشيف المنظم والخطابات تلقائياً على المسار المحلي:
             </p>
-            <p className="text-[11px] font-mono-num text-ui-muted mt-1" dir="ltr">
+            <p className="text-sm font-mono-num text-ui-muted mt-1" dir="ltr">
               {officeBaseDir}
             </p>
             {storageStats && (
-              <p className="text-[11px] text-ui-muted mt-1">
+              <p className="text-sm text-ui-muted mt-1">
                 المجلدات: <strong className="font-mono-num">{storageStats.totalFolders}</strong> · الملفات:{' '}
                 <strong className="font-mono-num">{storageStats.totalFiles}</strong> · الحجم:{' '}
                 <strong className="font-mono-num">{Math.round(storageStats.totalSizeBytes / 1024)} KB</strong>
@@ -400,6 +401,10 @@ export function SettingsView({
           )}
         </div>
       </div>
+
+      <AppearanceCard />
+      <LegacySwitchCard />
+      <div className="flex flex-wrap gap-3"><AboutButton /></div>
 
       {/* Multi-device LAN + PWA Config */}
       <MultiDevicePanel />
@@ -449,14 +454,14 @@ export function SettingsView({
               >
                 <div className="min-w-0">
                   <p className="font-bold text-ui-link truncate">{sec.name}</p>
-                  <p className="text-[11px] text-ui-muted font-mono-num">
+                  <p className="text-sm text-ui-muted font-mono-num">
                     {sec.code} {leader ? `· المسؤول: ${leader.fullName}` : ''}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleToggleSecretariat(sec)}
-                  className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer shrink-0 ${
+                  className={`px-2.5 py-1 rounded text-sm font-bold cursor-pointer shrink-0 ${
                     sec.isActive
                       ? 'bg-ui-success-soft text-ui-success border border-ui-success'
                       : 'bg-ui-border text-ui-muted'
@@ -483,7 +488,7 @@ export function SettingsView({
                 <h2 className="text-base font-bold text-ui-link">
                   النسخ الاحتياطي المشفر والتعافي (AES-256-GCM + SHA-256)
                 </h2>
-                <p className="text-[11px] text-ui-muted">
+                <p className="text-sm text-ui-muted">
                   نسخ احتياطي كامل لقاعدة البيانات PostgreSQL وملفات المكتب بتشفير AES-256-GCM والتحقق من التكامل
                 </p>
               </div>
@@ -533,14 +538,14 @@ export function SettingsView({
                     <tr key={b.id} className="hover:bg-slate-50/70">
                       <td className="py-2.5 px-3">
                         <p className="font-mono-num font-bold text-ui-link">{b.fileName}</p>
-                        {b.status === 'partial' && <p className="text-[11px] font-bold text-ui-danger" data-testid="backup-partial">⚠ نسخة غير كاملة — لا تعتمد عليها وحدها</p>}
-                        {b.notes && <p className="text-[11px] text-ui-muted">{b.notes}</p>}
+                        {b.status === 'partial' && <p className="text-sm font-bold text-ui-danger" data-testid="backup-partial">⚠ نسخة غير كاملة — لا تعتمد عليها وحدها</p>}
+                        {b.notes && <p className="text-sm text-ui-muted">{b.notes}</p>}
                       </td>
                       <td className="py-2.5 px-3">
                         {b.backupType === 'daily' ? 'يومي تلقائي' : b.backupType === 'weekly' ? 'أسبوعي' : (b.backupType as string) === 'pre_restore' ? 'أمان قبل الاستعادة' : 'يدوي'}
                       </td>
                       <td className="py-2.5 px-3 font-mono-num">{formatBytesLabel(b.sizeBytes)}</td>
-                      <td className="py-2.5 px-3 font-mono-num text-[11px] text-ui-muted" dir="ltr">
+                      <td className="py-2.5 px-3 font-mono-num text-sm text-ui-muted" dir="ltr">
                         {b.checksumSha256.slice(0, 16)}...
                       </td>
                       <td className="py-2.5 px-3 font-mono-num text-ui-muted">
@@ -552,7 +557,7 @@ export function SettingsView({
                             type="button"
                             disabled={verifyingId === b.id}
                             onClick={() => void handleVerifyBackup(b)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-success bg-ui-success-soft text-ui-success text-[11px] font-semibold hover:opacity-90 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-success bg-ui-success-soft text-ui-success text-sm font-semibold hover:opacity-90 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3 h-3" />
                             <span>{verifyingId === b.id ? 'فحص...' : 'فحص SHA-256'}</span>
@@ -564,7 +569,7 @@ export function SettingsView({
                                 onClick={() =>
                                   void downloadAuthorizedFile(`/api/backups/${b.id}/download`, b.fileName)
                                 }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-border-strong text-ui-link text-[11px] font-semibold hover:bg-ui-surface-2 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-border-strong text-ui-link text-sm font-semibold hover:bg-ui-surface-2 cursor-pointer"
                               >
                                 <Download className="w-3 h-3" />
                                 <span>تنزيل</span>
@@ -572,7 +577,7 @@ export function SettingsView({
                               <button
                                 type="button"
                                 onClick={() => setRestoreConfirmBackup(b)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-warn bg-ui-warn-soft text-ui-warn text-[11px] font-semibold hover:bg-amber-100 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-ui-warn bg-ui-warn-soft text-ui-warn text-sm font-semibold hover:bg-amber-100 cursor-pointer"
                               >
                                 <RotateCcw className="w-3 h-3" />
                                 <span>استعادة</span>

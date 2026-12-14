@@ -14,3 +14,4 @@ export { DataTable, Pagination, type Column, type DataTableProps, type Paginatio
 export { useFieldErrors } from './useFieldErrors';
 export { Combobox, type ComboOption } from './Combobox';
 export { useDiscardGuard, useDirty } from './useDiscardGuard';
+export { InfoHint } from './InfoHint';

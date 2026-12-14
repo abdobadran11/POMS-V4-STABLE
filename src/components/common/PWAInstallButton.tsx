@@ -136,13 +136,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
 
             {!isInIframe && (
               <div className="flex items-center justify-between gap-2 bg-[#F5F7FA] border border-slate-200 rounded-lg px-3 py-2">
-                <span dir="ltr" className="text-[11px] font-mono-num text-slate-600 truncate">
+                <span dir="ltr" className="text-sm font-mono-num text-slate-600 truncate">
                   {directUrl}
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleCopyUrl()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
                 >
                   {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                   <span>{copied ? 'تم النسخ' : 'نسخ'}</span>

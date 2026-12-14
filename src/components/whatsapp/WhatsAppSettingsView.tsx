@@ -10,7 +10,7 @@ import {
   WhatsAppTemplateType,
 } from '../../types/poms';
 import { formatDateTimeDMY } from '../../utils/formatters';
-import { Button, Card, EmptyState, Field, Input, Select, Tabs, Textarea } from '../../ui';
+import { Button, Card, EmptyState, Field, InfoHint, Input, Select, Tabs, Textarea } from '../../ui';
 import { useWhatsApp } from './WhatsAppContext';
 import { WhatsAppGroupsList } from './WhatsAppGroupsList';
 import { TEMPLATE_PLACEHOLDERS, WhatsAppIcon, renderTemplate } from './whatsappUtils';
@@ -88,10 +88,7 @@ export function WhatsAppSettingsView() {
             <WhatsAppIcon className="size-5" />
           </span>
           <div>
-            <h2 className="text-base font-bold text-ui-link">إعدادات واتساب</h2>
-            <p className="mt-0.5 text-xs text-ui-muted">
-              مجموعات الوزارات والجهات وقوالب الرسائل. النظام يفتح المجموعة وينسخ النص فقط، والإرسال يتم يدويًا من واتساب.
-            </p>
+            <div className="flex items-center gap-1"><h2 className="text-xl font-extrabold text-ui-text">إعدادات واتساب</h2><InfoHint title="إعدادات واتساب"><p>مجموعات الوزارات والجهات وقوالب الرسائل. النظام يفتح المجموعة وينسخ النص فقط، والإرسال يتم يدويًا من واتساب.</p></InfoHint></div>
           </div>
         </div>
       </Card>
@@ -218,7 +215,7 @@ function WhatsAppTemplatesManager() {
               className={`ui-focus w-full cursor-pointer rounded-ui-md px-3 py-2 text-start text-sm ${t.id === selectedId ? 'bg-ui-brand-soft font-bold text-ui-link' : 'text-ui-text hover:bg-ui-surface-2'}`}
             >
               {t.name}
-              <span className="block text-[10px] font-normal text-ui-muted">
+              <span className="block text-sm font-normal text-ui-muted">
                 {WHATSAPP_TEMPLATE_TYPE_LABELS[t.templateType] || t.templateType}
                 {t.isActive ? '' : ' · معطل'}
                 {t.isSystem ? ' · أساسي' : ''}
@@ -250,7 +247,7 @@ function WhatsAppTemplatesManager() {
             {canEdit && (
               <div className="flex flex-wrap gap-1">
                 {TEMPLATE_PLACEHOLDERS.map((p) => (
-                  <button key={p.token} type="button" onClick={() => insertToken(p.token)} title={p.label} className="ui-focus cursor-pointer rounded-full border border-ui-border px-2 py-0.5 text-[11px] text-ui-text hover:bg-ui-surface-2">{p.token}</button>
+                  <button key={p.token} type="button" onClick={() => insertToken(p.token)} title={p.label} className="ui-focus cursor-pointer rounded-full border border-ui-border px-2 py-0.5 text-sm text-ui-text hover:bg-ui-surface-2">{p.token}</button>
                 ))}
               </div>
             )}
@@ -273,8 +270,8 @@ function WhatsAppTemplatesManager() {
                 </div>
               )}
             </div>
-            {selected?.updatedAt && <p className="text-[10px] text-ui-muted">آخر تعديل {formatDateTimeDMY(selected.updatedAt)}{selected.updatedByName ? ` بواسطة ${selected.updatedByName}` : ''}</p>}
-            {!canEdit && <p className="text-[11px] text-ui-muted">عرض فقط: إدارة القوالب تحتاج صلاحية «إدارة قوالب رسائل واتساب».</p>}
+            {selected?.updatedAt && <p className="text-sm text-ui-muted">آخر تعديل {formatDateTimeDMY(selected.updatedAt)}{selected.updatedByName ? ` بواسطة ${selected.updatedByName}` : ''}</p>}
+            {!canEdit && <p className="text-sm text-ui-muted">عرض فقط: إدارة القوالب تحتاج صلاحية «إدارة قوالب رسائل واتساب».</p>}
           </>
         )}
       </Card>

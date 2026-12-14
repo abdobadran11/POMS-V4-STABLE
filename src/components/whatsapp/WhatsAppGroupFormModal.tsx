@@ -198,7 +198,7 @@ export function WhatsAppGroupFormModal({ ministries, prefill, editing, onClose, 
         </div>
 
         {editing && (
-          <p className="text-[11px] text-ui-muted">
+          <p className="text-sm text-ui-muted">
             أُضيفت بواسطة {editing.createdByName || '—'} في {editing.createdAt ? formatDateTimeDMY(editing.createdAt) : '—'}
             {' · '}آخر تعديل {editing.updatedAt ? formatDateTimeDMY(editing.updatedAt) : '—'}
             {editing.updatedByName ? ` بواسطة ${editing.updatedByName}` : ''}

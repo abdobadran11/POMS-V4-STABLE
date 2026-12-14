@@ -24,7 +24,7 @@ try {
   await page.goto(BASE + '/'); const lg = await page.evaluate(async ([u, p]) => { const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: u, password: p }) }); return r.json(); }, [USER, PASS]); TOKEN = lg.token;
   // ---- control center
   await go('system'); await page.getByTestId('sys-overview').waitFor({ timeout: 20000 });
-  const nav = await page.locator('nav, aside').first().innerText(); check('sidebar has the system center entry', /مركز النظام/.test(nav));
+  await page.locator('aside nav').getByRole('button', { name: 'المزيد', exact: true }).click(); check('«المزيد» has the system center entry', await page.getByTestId('more-system').count() === 1); await page.getByTestId('more-system').click(); await page.getByTestId('sys-overview').waitFor({ timeout: 30000 });
   const tiles = await page.locator('[data-testid^=tile-]').count(); check('control center shows all indicator tiles (13+)', tiles >= 13, tiles);
   const body = await page.innerText('[data-testid=sys-overview]'); check('no raw undefined / NaN in the control center', !/undefined|NaN|\bnull\b/.test(body), body.match(/undefined|NaN|null/)?.[0]);
   check('the database tile reflects the real state (تعمل) with a size', /تعمل/.test(await page.getByTestId('tile-database').innerText()) && /(ميجابايت|كيلوبايت|جيجابايت)/.test(await page.getByTestId('tile-database').innerText()));

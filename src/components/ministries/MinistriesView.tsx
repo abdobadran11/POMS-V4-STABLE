@@ -305,10 +305,10 @@ export function MinistriesView({
     { id: 'code', header: 'الكود', sort: (x, y) => x.code.localeCompare(y.code, undefined, { numeric: true }), className: 'font-mono-num font-bold text-ui-link', cell: (m) => m.code },
     {
       id: 'name', header: 'اسم الوزارة / الجهة', label: 'الاسم', sort: (x, y) => x.name.localeCompare(y.name, 'ar'), className: 'font-semibold text-ui-text',
-      cell: (m) => (<>{m.name}{m.departments.length > 0 && <span className="block text-[11px] font-normal text-ui-muted mt-0.5">الإدارات: {m.departments.join('، ')}</span>}</>),
+      cell: (m) => (<>{m.name}{m.departments.length > 0 && <span className="block text-sm font-normal text-ui-muted mt-0.5">الإدارات: {m.departments.join('، ')}</span>}</>),
     },
     { id: 'sector', header: 'القطاع', sort: (x, y) => x.sector.localeCompare(y.sector, 'ar'), className: 'text-ui-muted', cell: (m) => m.sector },
-    { id: 'contact', header: 'مسؤول الاتصال', className: 'text-ui-muted', cell: (m) => (<>{m.contactPerson || '—'}{m.phone && <span className="block font-mono-num text-[11px]">{m.phone}</span>}</>) },
+    { id: 'contact', header: 'مسؤول الاتصال', className: 'text-ui-muted', cell: (m) => (<>{m.contactPerson || '—'}{m.phone && <span className="block font-mono-num text-sm">{m.phone}</span>}</>) },
     {
       id: 'reqs', header: 'الطلبات المرتبطة', sort: (x, y) => (x.requestCount ?? 0) - (y.requestCount ?? 0), className: 'font-mono-num',
       cell: (m) => (<><span className="font-bold text-ui-text">{m.requestCount ?? 0}</span><span className="text-ui-muted mx-1">/</span><span className="text-ui-success">مكتمل: {m.completedCount ?? 0}</span></>),
@@ -331,10 +331,7 @@ export function MinistriesView({
     <div className="space-y-6">
       <div className="bg-ui-surface border border-ui-border rounded-ui-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-ui-link">قاعدة بيانات الوزارات والجهات الحكومية</h2>
-          <p className="text-xs text-ui-muted mt-1">
-            إجمالي الجهات المسجلة: <span className="font-bold font-mono-num text-ui-text">{ministries.length}</span> جهة · يتم إنشاء مجلد أرشيف مستقل لكل وزارة
-          </p>
+          <h2 className="text-xl font-extrabold text-ui-text">الوزارات والجهات</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -343,7 +340,7 @@ export function MinistriesView({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-ui-sm border border-ui-success bg-ui-success-soft text-ui-success text-xs font-semibold hover:opacity-90 cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>شيت الوزارات (.xlsx)</span>
+            <span>جدول الوزارات (Excel)</span>
           </button>
           {list.total > 0 && (
             <>

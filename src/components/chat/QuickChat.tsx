@@ -13,13 +13,13 @@ export function ChatTopbarButton() {
     <Button
      
       onClick={() => chat.setQuickOpen(!chat.quickOpen)}
-      variant="secondary" size="md" className="relative"
+      variant="secondary" size="md" className="relative w-11 px-0"
       title="الدردشة الداخلية"
       aria-label="الدردشة الداخلية"
     >
       <MessageSquare className="w-4 h-4" />
       {chat.totalUnread > 0 && (
-        <span className="absolute -top-1.5 -left-1.5 min-w-5 h-5 px-1 rounded-full bg-ui-success text-ui-surface text-[10px] font-bold flex items-center justify-center">
+        <span className="absolute -top-1.5 -left-1.5 min-w-5 h-5 px-1 rounded-full bg-ui-success text-ui-surface text-sm font-bold flex items-center justify-center">
           {chat.totalUnread > 99 ? '99+' : chat.totalUnread}
         </span>
       )}

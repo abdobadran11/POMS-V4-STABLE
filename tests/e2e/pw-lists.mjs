@@ -7,6 +7,7 @@ import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core'); const { Client } = require('pg'); const XLSX = require('xlsx');
 const { insertArchive, insertCitizens, insertRequests } = await import(new URL('../../tools/ui/synth-sql.mjs', import.meta.url));
 const [BASE, OUT, STATE, PGURL] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+import { enableLegacyUi } from './lib/legacy.mjs'; await enableLegacyUi(BASE, JSON.parse(fs.readFileSync(STATE, 'utf8')).user, JSON.parse(fs.readFileSync(STATE, 'utf8')).pass);
 fs.mkdirSync(OUT, { recursive: true });
 let fails = 0; let total = 0; const check = (n, c, d = '') => { total++; if (!c) fails++; console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 500)}` : ''}`); };
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] });
@@ -172,7 +173,7 @@ try {
 
     await open('reports'); const RT = page.getByTestId('report-table'); await RT.waitFor({ timeout: 30000 }); const NRq = await sqlN('select count(*) n from requests');
     check(`reports: the requests report shows 50 of ${NRq} rows and the real total`, (await rowsOf(RT).count()) === 50 && new RegExp(`${NRq}`).test(await page.getByTestId('report-count').innerText()), NRq);
-    const rx = await download(() => page.getByRole('button', { name: /تصدير التقرير الحالي \(\.xlsx\)/ }).click()); const rxRows = XLSX.utils.sheet_to_json(XLSX.read(rx.buf).Sheets[XLSX.read(rx.buf).SheetNames[0]]);
+    const rx = await download(() => page.getByRole('button', { name: /تصدير التقرير الحالي \(Excel\)/ }).click()); const rxRows = XLSX.utils.sheet_to_json(XLSX.read(rx.buf).Sheets[XLSX.read(rx.buf).SheetNames[0]]);
     check(`reports: the Excel export holds EVERY row (${rxRows.length} = ${NRq}), not the page`, rxRows.length === NRq, rxRows.length);
     await page.getByRole('tab', { name: 'المواطنين' }).click(); await nap(1000); const NCz = await sqlN('select count(*) n from citizens');
     check('reports: switching to the citizens report loads it from the server', new RegExp(`${NCz}`).test(await page.getByTestId('report-count').innerText()), NCz);
@@ -189,7 +190,7 @@ try {
   // ---------------------------------------------------------------- print layout is unchanged: chrome hidden, content kept
   await open('dashboard'); await page.emulateMedia({ media: 'print' });
   const pr = await page.evaluate(() => ({ aside: getComputedStyle(document.querySelector('aside')).display, header: getComputedStyle(document.querySelector('header')).display, main: getComputedStyle(document.querySelector('main')).display }));
-  check('print: sidebar and top bar are hidden, the page content stays', pr.aside === 'none' && pr.header === 'none' && pr.main !== 'none', pr); await page.evaluate(() => localStorage.setItem('poms_show_legacy_ui', '1')); await open('letters'); await page.getByRole('tab', { name: 'الخطابات القديمة' }).click({ timeout: 15000 }); await nap(500); await page.emulateMedia({ media: 'print' });
+  check('print: sidebar and top bar are hidden, the page content stays', pr.aside === 'none' && pr.header === 'none' && pr.main !== 'none', pr); await open('letters'); await page.getByRole('tab', { name: 'الخطابات القديمة' }).click({ timeout: 15000 }); await nap(500); await page.emulateMedia({ media: 'print' });
   check('print: the letter sheet is still printed', (await page.locator('.print-sheet').first().isVisible().catch(() => false)) || (await page.locator('.print-sheet').count()) > 0); await page.emulateMedia({ media: 'screen' });
 
   // ---------------------------------------------------------------- typing latency on a throttled CPU, list with thousands of records

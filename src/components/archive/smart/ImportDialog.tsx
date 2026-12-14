@@ -4,6 +4,7 @@ import { CheckCircle2, FolderUp, Pause, Play, RefreshCw, Square, XCircle } from 
 import { dms, fmtBytes, fmtEta, sendRaw } from './dmsApi';
 import { Modal } from './dialogs';
 import { progressFill, progressTrack } from './explorerStyles';
+import { numLocale } from '../../../lib/locale';
 
 export interface DroppedEntry { entry?: any; file?: File; path?: string; handle?: any }
 interface LocalFile { path: string; size: number; mtime: number; file: File }
@@ -144,34 +145,34 @@ export function ImportDialog({ targetFolderId, targetName, dropped, onClose }: {
   return (
     <Modal open onClose={step === 'running' ? () => undefined : onClose} title="استيراد مجلدات وملفات" wide>
       {step === 'choose' && <>
-        <p className="text-[13px] text-ui-muted mb-3">الوجهة: <b>{targetName}</b>. يتم استيراد المجلد بكل مستوياته مع الحفاظ على الأسماء والهيكل والمجلدات الفارغة وتواريخ الملفات، وملفاتك الأصلية لا تتغير ولا تُحذف.</p>
+        <p className="text-sm text-ui-muted mb-3">الوجهة: <b>{targetName}</b>. يتم استيراد المجلد بكل مستوياته مع الحفاظ على الأسماء والهيكل والمجلدات الفارغة وتواريخ الملفات، وملفاتك الأصلية لا تتغير ولا تُحذف.</p>
         <div className="rounded-ui-md border border-ui-border bg-ui-surface p-8 text-center" style={{ borderStyle: 'dashed' }}>
-          <FolderUp size={36} className="mx-auto text-ui-muted" /><div className="my-2 text-[13px]">اسحب المجلدات هنا أو اضغط للاختيار</div>
+          <FolderUp size={36} className="mx-auto text-ui-muted" /><div className="my-2 text-sm">اسحب المجلدات هنا أو اضغط للاختيار</div>
           <Button variant="primary" size="sm" onClick={() => void pick()}>اختيار مجلد</Button>
-          {!hasPicker && <div className="text-[11px] text-ui-muted mt-2">هذا المتصفح لا يدعم المجلدات الفارغة. استخدم Edge أو Chrome لاستيراد كامل.</div>}
+          {!hasPicker && <div className="text-sm text-ui-muted mt-2">هذا المتصفح لا يدعم المجلدات الفارغة. استخدم Edge أو Chrome لاستيراد كامل.</div>}
           <input ref={dirInput} type="file" hidden multiple {...({ webkitdirectory: '', directory: '' } as object)} onChange={(e) => fromInput(e.target.files)} />
         </div>
-        {sessions.length > 0 && <div className="mt-4"><b className="text-[13px]">استيرادات غير مكتملة</b>{sessions.map((s) => (
-          <div key={s.id} className="flex items-center gap-2 py-1 text-[13px]"><span className="flex-1">{s.root_name || 'بدون اسم'} · {s.total_files} ملف</span><Button variant="secondary" size="sm" onClick={() => { setResumeId(s.id); void pick(); }}><Play size={13} />استكمال (اختر نفس المجلد)</Button></div>))}</div>}
-        {err && <div className="mt-3 text-[13px]" style={{ color: 'var(--ui-danger)' }}>{err}</div>}
+        {sessions.length > 0 && <div className="mt-4"><b className="text-sm">استيرادات غير مكتملة</b>{sessions.map((s) => (
+          <div key={s.id} className="flex items-center gap-2 py-1 text-sm"><span className="flex-1">{s.root_name || 'بدون اسم'} · {s.total_files} ملف</span><Button variant="secondary" size="sm" onClick={() => { setResumeId(s.id); void pick(); }}><Play size={13} />استكمال (اختر نفس المجلد)</Button></div>))}</div>}
+        {err && <div className="mt-3 text-sm" style={{ color: 'var(--ui-danger)' }}>{err}</div>}
       </>}
       {step === 'scanning' && <div className="py-10 text-center text-ui-muted">جارٍ قراءة محتوى المجلد…</div>}
       {step === 'ready' && scan && <>
-        <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3 text-[13px] grid grid-cols-3 gap-2 text-center"><div><b className="text-lg">{scan.files.length.toLocaleString('ar-EG')}</b><div className="text-ui-muted">ملف</div></div><div><b className="text-lg">{scan.dirs.length.toLocaleString('ar-EG')}</b><div className="text-ui-muted">مجلد</div></div><div><b className="text-lg">{fmtBytes(totalSize)}</b><div className="text-ui-muted">الحجم</div></div></div>
-        {scan.skipped > 0 && <div className="text-[12px] text-ui-muted mt-2">تم تجاهل {scan.skipped} ملف نظام/مؤقت (Thumbs.db وغيره).</div>}
-        <div className="text-[12px] text-ui-muted mt-2">الاسم الأعلى: <b>{rootName}</b> · الوجهة: <b>{targetName}</b></div>
-        {err && <div className="mt-2 text-[13px]" style={{ color: 'var(--ui-danger)' }}>{err}</div>}
+        <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3 text-sm grid grid-cols-3 gap-2 text-center"><div><b className="text-lg">{scan.files.length.toLocaleString(numLocale())}</b><div className="text-ui-muted">ملف</div></div><div><b className="text-lg">{scan.dirs.length.toLocaleString(numLocale())}</b><div className="text-ui-muted">مجلد</div></div><div><b className="text-lg">{fmtBytes(totalSize)}</b><div className="text-ui-muted">الحجم</div></div></div>
+        {scan.skipped > 0 && <div className="text-sm text-ui-muted mt-2">تم تجاهل {scan.skipped} ملف نظام/مؤقت (Thumbs.db وغيره).</div>}
+        <div className="text-sm text-ui-muted mt-2">الاسم الأعلى: <b>{rootName}</b> · الوجهة: <b>{targetName}</b></div>
+        {err && <div className="mt-2 text-sm" style={{ color: 'var(--ui-danger)' }}>{err}</div>}
         <div className="flex gap-2 mt-4 justify-end"><Button variant="secondary" size="sm" onClick={() => { setScan(null); setStep('choose'); setResumeId(null); }}>رجوع</Button><Button variant="primary" size="sm" onClick={() => void start(resumeId ?? undefined)}><Play size={14} />{resumeId ? 'استكمال الاستيراد' : 'بدء الاستيراد'}</Button></div>
       </>}
       {(step === 'running' || step === 'done') && <>
         <div className={progressTrack} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><i className={progressFill} style={{ width: `${step === 'done' ? 100 : pct}%` }} /></div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] mt-2"><b>{Math.round(step === 'done' ? 100 : pct)}%</b><span>{fmtBytes(stats.bytes)} / {fmtBytes(stats.totalBytes)}</span>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm mt-2"><b>{Math.round(step === 'done' ? 100 : pct)}%</b><span>{fmtBytes(stats.bytes)} / {fmtBytes(stats.totalBytes)}</span>
           {step === 'running' && <><span>السرعة: {fmtBytes(stats.speed)}/ث</span><span>المتبقي تقريباً: {fmtEta(stats.speed ? (stats.totalBytes - stats.bytes) / stats.speed : 0)}</span></>}</div>
-        <div className="grid grid-cols-4 gap-2 mt-3 text-center text-[13px]">
+        <div className="grid grid-cols-4 gap-2 mt-3 text-center text-sm">
           <div className="rounded-ui-md border border-ui-border bg-ui-surface p-2"><b style={{ color: 'var(--ui-success)' }}>{stats.done}</b><div className="text-ui-muted">ناجح</div></div><div className="rounded-ui-md border border-ui-border bg-ui-surface p-2"><b>{stats.dup}</b><div className="text-ui-muted">مكرر (مخزّن مرة واحدة)</div></div>
           <div className="rounded-ui-md border border-ui-border bg-ui-surface p-2"><b style={{ color: stats.failed ? 'var(--ui-danger)' : undefined }}>{stats.failed}</b><div className="text-ui-muted">فاشل</div></div><div className="rounded-ui-md border border-ui-border bg-ui-surface p-2"><b>{Math.max(0, remaining)}</b><div className="text-ui-muted">متبقٍ</div></div></div>
-        {rows.length > 0 && <div className="mt-3 max-h-40 overflow-auto text-[12px] rounded-ui-md border border-ui-border bg-ui-surface p-2">{rows.slice(0, 200).map((r) => <div key={r.id} className="flex gap-2"><XCircle size={13} style={{ color: 'var(--ui-danger)' }} /><span className="truncate flex-1" dir="auto">{r.path}</span><span className="text-ui-muted">{r.error}</span></div>)}</div>}
-        {err && <div className="mt-2 text-[13px]" style={{ color: 'var(--ui-danger)' }}>{err}</div>}
+        {rows.length > 0 && <div className="mt-3 max-h-40 overflow-auto text-sm rounded-ui-md border border-ui-border bg-ui-surface p-2">{rows.slice(0, 200).map((r) => <div key={r.id} className="flex gap-2"><XCircle size={13} style={{ color: 'var(--ui-danger)' }} /><span className="truncate flex-1" dir="auto">{r.path}</span><span className="text-ui-muted">{r.error}</span></div>)}</div>}
+        {err && <div className="mt-2 text-sm" style={{ color: 'var(--ui-danger)' }}>{err}</div>}
         <div className="flex gap-2 mt-4 justify-end">
           {step === 'running' && <><Button variant="secondary" size="sm" onClick={() => void togglePause()}>{paused ? <><Play size={14} />استئناف</> : <><Pause size={14} />إيقاف مؤقت</>}</Button><Button variant="secondary" size="sm" className="text-ui-danger" onClick={() => void cancel()}><Square size={14} />إلغاء</Button></>}
           {step === 'done' && <>{stats.failed > 0 && <Button variant="secondary" size="sm" onClick={() => void retryFailed()}><RefreshCw size={14} />إعادة محاولة الفاشلة فقط</Button>}<Button variant="primary" size="sm" onClick={onClose}><CheckCircle2 size={14} />تم</Button></>}

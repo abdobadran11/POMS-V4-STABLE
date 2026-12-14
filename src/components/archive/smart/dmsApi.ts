@@ -1,4 +1,5 @@
 import { apiRequest, getMemoryAuthToken, resolveApiUrl, getServerBaseUrl } from '../../../lib/api';
+import { numLocale } from '../../../lib/locale';
 
 export interface DmsDoc {
   id: string; archive_no: string; folder_id: string | null; name: string; ext: string; mime: string; size: number; sha256: string; title: string; description: string;
@@ -43,8 +44,8 @@ export async function sendRaw<T>(method: 'POST' | 'PUT', path: string, body: Blo
   return { status: res.status, data: data as T };
 }
 export const fmtBytes = (n: number) => (n < 1024 ? `${n} ب` : n < 1048576 ? `${(n / 1024).toFixed(1)} ك.ب` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} م.ب` : `${(n / 1073741824).toFixed(2)} ج.ب`);
-export const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
-export const fmtDateTime = (s?: string | null) => (s ? new Date(s).toLocaleString('ar-EG') : '—');
+export const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString(numLocale(), { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
+export const fmtDateTime = (s?: string | null) => (s ? new Date(s).toLocaleString(numLocale()) : '—');
 export const fmtEta = (sec: number) => (!isFinite(sec) || sec <= 0 ? '—' : sec < 60 ? `${Math.ceil(sec)} ث` : sec < 3600 ? `${Math.ceil(sec / 60)} د` : `${(sec / 3600).toFixed(1)} س`);
 export const INDEX_LABELS: Record<string, string> = { pending: 'في الانتظار', processing: 'قيد المعالجة', done: 'تمت الفهرسة', empty: 'لا نص', failed: 'فشلت', unsupported: 'غير مدعوم للنص' };
 export const kindIcon = (ext: string): string => ({ pdf: '📕', doc: '📘', docx: '📘', xls: '📗', xlsx: '📗', csv: '📗', ods: '📗', ppt: '📙', pptx: '📙', odp: '📙', odt: '📘', txt: '📄', md: '📄', rtf: '📄',

@@ -44,7 +44,7 @@ function BridgePanel({ busy, onImage }: { busy: boolean; onImage: (b: Blob) => P
   return (
     <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3" aria-label="اسكنر هذا الجهاز">
       <b>اسكنر هذا الجهاز (عبر POMS Scan Bridge)</b>
-      <div className="text-[12px] text-ui-muted mt-1">شغّل الجسر على هذا الكمبيوتر ثم أدخل رمز الاقتران الظاهر فيه. الجسر لا يقبل أوامر من أي موقع آخر، وكل عملية مسح تحتاج موافقتك.</div>
+      <div className="text-sm text-ui-muted mt-1">شغّل الجسر على هذا الكمبيوتر ثم أدخل رمز الاقتران الظاهر فيه. الجسر لا يقبل أوامر من أي موقع آخر، وكل عملية مسح تحتاج موافقتك.</div>
       {!token ? (
         <div className="flex flex-wrap gap-2 mt-2"><Input style={{ maxWidth: 230 }} dir="ltr" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="عنوان الجسر" /><Input style={{ maxWidth: 140 }} dir="ltr" inputMode="numeric" maxLength={6} placeholder="رمز الاقتران" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} aria-label="رمز الاقتران" /><Button variant="secondary" size="sm" disabled={code.length !== 6} onClick={() => void pair()}>اقتران</Button></div>
       ) : (
@@ -53,7 +53,7 @@ function BridgePanel({ busy, onImage }: { busy: boolean; onImage: (b: Blob) => P
           <Select style={{ maxWidth: 110 }} value={o.dpi} onChange={(e) => setO({ ...o, dpi: Number(e.target.value) })}>{[100, 150, 200, 300, 400, 600].map((d) => <option key={d} value={d}>{d} DPI</option>)}</Select>
           <Select style={{ maxWidth: 110 }} value={o.mode} onChange={(e) => setO({ ...o, mode: e.target.value })}><option value="color">ملوّن</option><option value="gray">رمادي</option><option value="bw">أبيض وأسود</option></Select>
           <Button variant="primary" size="sm" disabled={!o.device || busy || state === 'busy'} onClick={() => void scan()}><ScanLine size={15} />مسح من هذا الجهاز</Button></div>)}
-      {err && <div className="text-[12px] mt-2" style={{ color: 'var(--ui-danger)' }}>{err}</div>}
+      {err && <div className="text-sm mt-2" style={{ color: 'var(--ui-danger)' }}>{err}</div>}
     </div>
   );
 }
@@ -95,20 +95,20 @@ export function ScannerCenter({ onSaved }: { onSaved: () => void }) {
     <div className="space-y-3" aria-label="مركز الاسكنر">
       <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3">
         <b>مركز الاسكنر</b>
-        <div className="text-[12px] text-ui-muted mt-1">{dev ? (dev.available && dev.devices.length ? `${dev.driver === 'wia' ? 'Windows WIA' : 'SANE'} · ${dev.devices.length} جهاز` : dev.error || 'لا يوجد اسكنر متصل بجهاز الخادم') : '…'}. {dev?.note}</div>
+        <div className="text-sm text-ui-muted mt-1">{dev ? (dev.available && dev.devices.length ? `${dev.driver === 'wia' ? 'Windows WIA' : 'SANE'} · ${dev.devices.length} جهاز` : dev.error || 'لا يوجد اسكنر متصل بجهاز الخادم') : '…'}. {dev?.note}</div>
         <div className="grid gap-2 mt-3" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))' }}>
-          <label className="text-[12px] text-ui-muted">الجهاز<Select value={opt.device} onChange={(e) => setOpt({ ...opt, device: e.target.value })} disabled={!dev?.devices.length}>{dev?.devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}{!dev?.devices.length && <option>—</option>}</Select></label>
-          <label className="text-[12px] text-ui-muted">الدقة<Select value={opt.dpi} onChange={(e) => setOpt({ ...opt, dpi: Number(e.target.value) })}>{[100, 150, 200, 300, 400, 600].map((d) => <option key={d} value={d}>{d} DPI</option>)}</Select></label>
-          <label className="text-[12px] text-ui-muted">الألوان<Select value={opt.mode} onChange={(e) => setOpt({ ...opt, mode: e.target.value })}><option value="color">ملوّن</option><option value="gray">رمادي</option><option value="bw">أبيض وأسود</option></Select></label>
-          <label className="text-[12px] text-ui-muted">المصدر<Select value={opt.source} onChange={(e) => setOpt({ ...opt, source: e.target.value })}><option value="flatbed">سطح مسطح</option><option value="adf">تغذية تلقائية ADF</option><option value="duplex">وجهين Duplex</option></Select></label>
+          <label className="text-sm text-ui-muted">الجهاز<Select value={opt.device} onChange={(e) => setOpt({ ...opt, device: e.target.value })} disabled={!dev?.devices.length}>{dev?.devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}{!dev?.devices.length && <option>—</option>}</Select></label>
+          <label className="text-sm text-ui-muted">الدقة<Select value={opt.dpi} onChange={(e) => setOpt({ ...opt, dpi: Number(e.target.value) })}>{[100, 150, 200, 300, 400, 600].map((d) => <option key={d} value={d}>{d} DPI</option>)}</Select></label>
+          <label className="text-sm text-ui-muted">الألوان<Select value={opt.mode} onChange={(e) => setOpt({ ...opt, mode: e.target.value })}><option value="color">ملوّن</option><option value="gray">رمادي</option><option value="bw">أبيض وأسود</option></Select></label>
+          <label className="text-sm text-ui-muted">المصدر<Select value={opt.source} onChange={(e) => setOpt({ ...opt, source: e.target.value })}><option value="flatbed">سطح مسطح</option><option value="adf">تغذية تلقائية ADF</option><option value="duplex">وجهين Duplex</option></Select></label>
         </div>
         <div className="flex flex-wrap gap-2 mt-3">
           <Button variant="primary" size="sm" disabled={!opt.device || !!busy || !dev?.available} onClick={() => void scan()}><ScanLine size={15} />مسح صفحة</Button>
           <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => fileInput.current?.click()}><Upload size={15} />إضافة صور من الجهاز / الكاميرا</Button>
           <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
-          {busy && <span className="text-ui-muted text-[13px] self-center">{busy}</span>}
+          {busy && <span className="text-ui-muted text-sm self-center">{busy}</span>}
         </div>
-        <div className="text-[11px] text-ui-muted mt-2">اسكنر متصل بجهاز آخر؟ امسح بالبرنامج المرفق مع الاسكنر ثم أضف الصور هنا، أو اضبط «مجلد مراقبة» من الإدارة لاستيراد المسح تلقائياً.</div>
+        <div className="text-sm text-ui-muted mt-2">اسكنر متصل بجهاز آخر؟ امسح بالبرنامج المرفق مع الاسكنر ثم أضف الصور هنا، أو اضبط «مجلد مراقبة» من الإدارة لاستيراد المسح تلقائياً.</div>
       </div>
 
       <BridgePanel busy={!!busy} onImage={addBlobPage} />
@@ -117,16 +117,16 @@ export function ScannerCenter({ onSaved }: { onSaved: () => void }) {
         <div className="flex flex-wrap gap-2 mb-3"><b className="flex-1">{thumbs.length} صفحة</b><Button variant="secondary" size="sm" onClick={() => void deskewAll()} disabled={!!busy}><Wand2 size={14} />تصحيح الميل</Button><Button variant="secondary" size="sm" onClick={() => void removeBlank()} disabled={!!busy}><Sparkles size={14} />حذف الصفحات الفارغة</Button><Button variant="secondary" size="sm" className="text-ui-danger" onClick={discard}>تجاهل الكل</Button></div>
         <div className="flex flex-wrap gap-3">{thumbs.map((u, i) => (
           <div key={u} className="rounded-ui-md border border-ui-border bg-ui-surface p-1 text-center" style={{ width: 150 }}><img src={u} alt={`صفحة ${i + 1}`} className="w-full cursor-pointer" style={{ maxHeight: 190, objectFit: 'contain', background: '#fff' }} onClick={() => setEditing(i)} />
-            <div className="flex justify-between items-center mt-1"><IconButton label="تقديم" variant="secondary" size="sm" onClick={() => void move(i, i - 1)} disabled={i === 0}><ArrowRight size={12} /></IconButton><span className="text-[12px]">{i + 1}</span><IconButton label="تأخير" variant="secondary" size="sm" onClick={() => void move(i, i + 1)} disabled={i === thumbs.length - 1}><ArrowLeft size={12} /></IconButton><IconButton label="حذف الصفحة" variant="secondary" size="sm" className="text-ui-danger" onClick={() => void del(i)}><Trash2 size={12} /></IconButton></div></div>))}</div>
+            <div className="flex justify-between items-center mt-1"><IconButton label="تقديم" variant="secondary" size="sm" onClick={() => void move(i, i - 1)} disabled={i === 0}><ArrowRight size={12} /></IconButton><span className="text-sm">{i + 1}</span><IconButton label="تأخير" variant="secondary" size="sm" onClick={() => void move(i, i + 1)} disabled={i === thumbs.length - 1}><ArrowLeft size={12} /></IconButton><IconButton label="حذف الصفحة" variant="secondary" size="sm" className="text-ui-danger" onClick={() => void del(i)}><Trash2 size={12} /></IconButton></div></div>))}</div>
         <div className="grid gap-2 mt-4" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
-          <label className="text-[12px] text-ui-muted">اسم المستند<Input placeholder="مسح ضوئي" value={save.name} onChange={(e) => setSave({ ...save, name: e.target.value })} /></label>
-          <label className="text-[12px] text-ui-muted">الصيغة<Select value={save.format} onChange={(e) => setSave({ ...save, format: e.target.value })}><option value="pdf">PDF (ملف واحد)</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="tiff">TIFF</option></Select></label>
-          <label className="text-[12px] text-ui-muted">المجلد المستهدف<Button variant="secondary" size="sm" className="w-full" onClick={() => setPicker(true)}>{folder.name}</Button></label>
-          <label className="text-[12px] text-ui-muted">رقم الطلب (اختياري)<Input value={save.requestNumber} onChange={(e) => setSave({ ...save, requestNumber: e.target.value })} /></label>
-          <label className="text-[12px] text-ui-muted">الرقم القومي للمواطن (اختياري)<Input dir="ltr" value={save.nationalId} onChange={(e) => setSave({ ...save, nationalId: e.target.value })} /></label>
-          <label className="text-[12px] text-ui-muted flex items-end gap-2"><input type="checkbox" checked={save.ocr} onChange={(e) => setSave({ ...save, ocr: e.target.checked })} />جعل المستند قابلاً للبحث (OCR)</label>
+          <label className="text-sm text-ui-muted">اسم المستند<Input placeholder="مسح ضوئي" value={save.name} onChange={(e) => setSave({ ...save, name: e.target.value })} /></label>
+          <label className="text-sm text-ui-muted">الصيغة<Select value={save.format} onChange={(e) => setSave({ ...save, format: e.target.value })}><option value="pdf">PDF (ملف واحد)</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="tiff">TIFF</option></Select></label>
+          <label className="text-sm text-ui-muted">المجلد المستهدف<Button variant="secondary" size="sm" className="w-full" onClick={() => setPicker(true)}>{folder.name}</Button></label>
+          <label className="text-sm text-ui-muted">رقم الطلب (اختياري)<Input value={save.requestNumber} onChange={(e) => setSave({ ...save, requestNumber: e.target.value })} /></label>
+          <label className="text-sm text-ui-muted">الرقم القومي للمواطن (اختياري)<Input dir="ltr" value={save.nationalId} onChange={(e) => setSave({ ...save, nationalId: e.target.value })} /></label>
+          <label className="text-sm text-ui-muted flex items-end gap-2"><input type="checkbox" checked={save.ocr} onChange={(e) => setSave({ ...save, ocr: e.target.checked })} />جعل المستند قابلاً للبحث (OCR)</label>
         </div>
-        <div className="mt-3"><Button variant="primary" size="sm" disabled={!!busy} onClick={() => void saveAll()}>حفظ في الأرشيف المركزي</Button><span className="text-[11px] text-ui-muted ms-3">يُسجَّل اسمك كموظف قام بالمسح.</span></div>
+        <div className="mt-3"><Button variant="primary" size="sm" disabled={!!busy} onClick={() => void saveAll()}>حفظ في الأرشيف المركزي</Button><span className="text-sm text-ui-muted ms-3">يُسجَّل اسمك كموظف قام بالمسح.</span></div>
       </div>}
       {picker && <FolderPicker tree={tree} title="مجلد الحفظ" onClose={() => setPicker(false)} onPick={(id) => { setFolder({ id, name: id ? tree.find((f) => f.id === id)?.name ?? '' : 'الأرشيف (الجذر)' }); setPicker(false); }} />}
       {editing !== null && thumbs[editing] && <PageEditor url={thumbs[editing]} index={editing} onClose={() => setEditing(null)} onApply={(op) => { const i = editing; setEditing(null); void apply(i, op); }} />}
@@ -142,15 +142,15 @@ function PageEditor({ url, index, onClose, onApply }: { url: string; index: numb
   return (
     <Modal open onClose={onClose} title={`تحرير الصفحة ${index + 1}`} wide>
       <div className="flex flex-wrap gap-2 mb-2"><IconButton label="تدوير يسار" variant="secondary" size="sm" onClick={() => setRot(rot - 90)}><RotateCcw size={14} /></IconButton><IconButton label="تدوير يمين" variant="secondary" size="sm" onClick={() => setRot(rot + 90)}><RotateCw size={14} /></IconButton>
-        <label className="text-[12px] flex items-center gap-1">التباين<input type="range" min="0.5" max="2" step="0.1" value={contrast} onChange={(e) => setContrast(Number(e.target.value))} /></label>
-        <label className="text-[12px] flex items-center gap-1">الإضاءة<input type="range" min="0.6" max="1.6" step="0.05" value={bright} onChange={(e) => setBright(Number(e.target.value))} /></label>
-        <label className="text-[12px] flex items-center gap-1"><input type="checkbox" checked={bw} onChange={(e) => setBw(e.target.checked)} />رمادي</label>
+        <label className="text-sm flex items-center gap-1">التباين<input type="range" min="0.5" max="2" step="0.1" value={contrast} onChange={(e) => setContrast(Number(e.target.value))} /></label>
+        <label className="text-sm flex items-center gap-1">الإضاءة<input type="range" min="0.6" max="1.6" step="0.05" value={bright} onChange={(e) => setBright(Number(e.target.value))} /></label>
+        <label className="text-sm flex items-center gap-1"><input type="checkbox" checked={bw} onChange={(e) => setBw(e.target.checked)} />رمادي</label>
         <Button variant="secondary" size="sm" onClick={() => setCrop(null)}><Crop size={14} />إلغاء القص</Button></div>
       <div ref={box} className="relative mx-auto touch-none select-none overflow-hidden" style={{ maxWidth: 520, background: '#fff' }} onPointerDown={(e) => { setDrag(pt(e)); setCrop(null); }} onPointerMove={(e) => { if (drag) { const p = pt(e); setCrop({ x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) }); } }} onPointerUp={() => setDrag(null)}>
         <img src={url} alt="" className="w-full" draggable={false} style={{ transform: `rotate(${rot}deg)`, filter: `contrast(${contrast}) brightness(${bright})${bw ? ' grayscale(1)' : ''}`, transformOrigin: 'center', maxHeight: '60vh', objectFit: 'contain' }} />
         {crop && crop.w > 0.02 && <div style={{ position: 'absolute', left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.w * 100}%`, height: `${crop.h * 100}%`, border: '2px dashed #c5a253', background: 'rgba(197,162,83,.15)' }} />}
       </div>
-      <div className="text-[11px] text-ui-muted mt-2">للقص: اسحب مستطيلاً فوق الصورة (قبل التدوير). يُطبَّق القص ثم التدوير ثم التباين.</div>
+      <div className="text-sm text-ui-muted mt-2">للقص: اسحب مستطيلاً فوق الصورة (قبل التدوير). يُطبَّق القص ثم التدوير ثم التباين.</div>
       <div className="flex gap-2 mt-3 justify-end"><Button variant="secondary" size="sm" onClick={onClose}>إلغاء</Button><Button variant="primary" size="sm" onClick={() => onApply({ rotate: rot, crop: crop && crop.w > 0.02 && crop.h > 0.02 ? crop : undefined, contrast, brightness: bright, bw })}>تطبيق</Button></div>
     </Modal>
   );

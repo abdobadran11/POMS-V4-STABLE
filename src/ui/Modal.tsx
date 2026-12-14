@@ -44,12 +44,12 @@ function DialogShell({ open, onClose, title, description, children, footer, dism
       {open && bare && <div className="flex h-full min-h-0 flex-col">{children}</div>}
       {open && !bare && (
         <div className="flex max-h-[inherit] min-h-0 flex-col" style={variant === 'drawer' ? { height: '100dvh' } : undefined}>
-          <header className="flex items-start justify-between gap-3 border-b border-ui-border px-5 py-4">
-            <div className="min-w-0"><h2 id={`${id}-t`} className="text-lg font-bold">{title}</h2>{description && <p id={`${id}-d`} className="mt-1 text-sm text-ui-muted">{description}</p>}</div>
+          <header className="flex items-start justify-between gap-3 border-b border-ui-border px-6 py-4">
+            <div className="min-w-0"><h2 id={`${id}-t`} className="border-s-4 border-ui-accent ps-3 text-xl font-extrabold leading-8">{title}</h2>{description && <p id={`${id}-d`} className="mt-1 text-sm text-ui-muted">{description}</p>}</div>
             <IconButton label="إغلاق" size="sm" onClick={onClose}><X className="size-4" /></IconButton>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-          {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-ui-border px-5 py-3">{footer}</footer>}
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+          {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-ui-border bg-ui-surface-2 px-6 py-3.5">{footer}</footer>}
         </div>
       )}
     </dialog>
@@ -64,7 +64,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, message, confir
   return (
     <Modal open={open} onClose={onClose} title={title} dismissOnBackdrop={!busy}
       footer={<><Button variant="secondary" onClick={onClose} data-autofocus>{cancelLabel}</Button><Button variant={danger ? 'danger' : 'primary'} loading={busy} onClick={onConfirm}>{confirmLabel}</Button></>}>
-      <p className="text-sm leading-7">{message}</p>
+      <p className="text-base leading-8">{message}</p>
     </Modal>
   );
 }

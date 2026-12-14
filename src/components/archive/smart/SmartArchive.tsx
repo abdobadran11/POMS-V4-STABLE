@@ -167,13 +167,13 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
     const kids = byParent.get(f.id) ?? []; const isOpen = expanded.has(f.id);
     return (
       <div key={f.id}>
-        <div className={`${itemClass(view === 'folder' && folderId === f.id, dropKey === f.id)} flex items-center gap-1 px-1 py-1 text-[13px] cursor-pointer`} style={{ paddingInlineStart: 4 + depth * 14 }}
+        <div className={`${itemClass(view === 'folder' && folderId === f.id, dropKey === f.id)} flex items-center gap-1 px-1 py-1 text-sm cursor-pointer`} style={{ paddingInlineStart: 4 + depth * 14 }}
           onClick={() => go(f.id)} onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-dms')) { e.preventDefault(); setDropKey(f.id); } }} onDragLeave={() => setDropKey(null)} onDrop={(e) => dropOnFolder(e, f.id)}>
           <button className="p-0.5" aria-label={isOpen ? 'طي' : 'فتح'} onClick={(e) => { e.stopPropagation(); const n = new Set(expanded); isOpen ? n.delete(f.id) : n.add(f.id); setExpanded(n); }} style={{ visibility: kids.length ? 'visible' : 'hidden' }}>
             {isOpen ? <ChevronDown size={14} /> : <ChevronLeft size={14} />}
           </button>
           {view === 'folder' && folderId === f.id ? <FolderOpen size={15} className="text-ui-accent" /> : <Folder size={15} className="text-ui-accent" />}
-          <span className="truncate flex-1">{f.name}</span><span className="text-ui-muted text-[11px]">{f.files || ''}</span>
+          <span className="truncate flex-1">{f.name}</span><span className="text-ui-muted text-sm">{f.files || ''}</span>
         </div>
         {isOpen && kids.map((k) => treeNode(k, depth + 1))}
       </div>
@@ -192,19 +192,19 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
     const marks = <>{it.kind === 'd' && it.d.locked && <Lock size={12} className="text-ui-muted" />}{it.kind === 'd' && it.d.favorite && <Star size={12} fill="currentColor" className="text-ui-accent" />}</>;
     if (mode === 'grid') return (
       <div key={it.key} {...common} className={`${cls} p-2 flex flex-col items-center text-center gap-1`} style={{ width: 128 }} title={name}>
-        {icon}<div className="text-[12px] leading-tight break-words line-clamp-2 w-full">{name}</div><div className="text-ui-muted text-[11px] flex gap-1 items-center">{marks}{meta.split(' · ')[0]}</div>{it.kind === 'd' && confBadge(it.d)}
+        {icon}<div className="text-sm leading-tight break-words line-clamp-2 w-full">{name}</div><div className="text-ui-muted text-sm flex gap-1 items-center">{marks}{meta.split(' · ')[0]}</div>{it.kind === 'd' && confBadge(it.d)}
       </div>);
     if (mode === 'list') return (
-      <div key={it.key} {...common} className={`${cls} flex items-center gap-2 px-2 py-1.5`}>{icon}<span className="flex-1 truncate text-[13px]">{name}</span>{marks}{it.kind === 'd' && confBadge(it.d)}<span className="text-ui-muted text-[11px] hidden sm:inline">{meta}</span></div>);
+      <div key={it.key} {...common} className={`${cls} flex items-center gap-2 px-2 py-1.5`}>{icon}<span className="flex-1 truncate text-sm">{name}</span>{marks}{it.kind === 'd' && confBadge(it.d)}<span className="text-ui-muted text-sm hidden sm:inline">{meta}</span></div>);
     return (
-      <div key={it.key} {...common} className={`${cls} grid items-center gap-2 px-2 py-1.5 text-[13px] ${detailsCols}`}>
+      <div key={it.key} {...common} className={`${cls} grid items-center gap-2 px-2 py-1.5 text-sm ${detailsCols}`}>
         <span className="flex items-center gap-2 truncate">{icon}<span className="truncate">{name}</span>{marks}</span>
         <span className="text-ui-muted max-[700px]:hidden">{it.kind === 'f' ? 'مجلد' : (it.d.ext || '—').toUpperCase()}</span><span className="text-ui-muted">{it.kind === 'f' ? fmtBytes(it.f.size) : fmtBytes(it.d.size)}</span>
         <span className="text-ui-muted max-[700px]:hidden">{it.kind === 'f' ? fmtDate(it.f.updated_at) : fmtDate(it.d.source_modified_at ?? it.d.created_at)}</span><span className="text-ui-muted truncate max-[700px]:hidden">{it.kind === 'd' ? it.d.owner_name : ''}</span>
-        <span className="max-[700px]:hidden">{it.kind === 'd' && (confBadge(it.d) ?? <span className="text-ui-muted text-[11px]">{it.d.archive_no.slice(-9)}</span>)}</span>
+        <span className="max-[700px]:hidden">{it.kind === 'd' && (confBadge(it.d) ?? <span className="text-ui-muted text-sm">{it.d.archive_no.slice(-9)}</span>)}</span>
       </div>);
   };
-  const m = menu?.item ?? null; const M = (label: string, icon: React.ReactNode, fn: () => void, enabled = true) => <button role="menuitem" className={`${menuItemClass} !px-2.5 !py-1.5 !text-[13px] !font-normal disabled:opacity-40`} disabled={!enabled} onClick={() => { setMenu(null); fn(); }}>{icon}{label}</button>;
+  const m = menu?.item ?? null; const M = (label: string, icon: React.ReactNode, fn: () => void, enabled = true) => <button role="menuitem" className={`${menuItemClass} !px-2.5 !py-1.5 !text-sm !font-normal disabled:opacity-40`} disabled={!enabled} onClick={() => { setMenu(null); fn(); }}>{icon}{label}</button>;
   const selIts = menu?.item ? (sel.has(menu.item.key) ? selected : [menu.item]) : [];
 
   return (
@@ -234,9 +234,9 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
         <aside className={`rounded-ui-md border border-ui-border bg-ui-surface p-2 overflow-auto shrink-0 ${treeOpen ? 'fixed inset-y-0 start-0 z-[60] w-72' : 'hidden md:block'} md:static md:w-64`} aria-label="شجرة المجلدات">
           {treeOpen && <Button variant="secondary" size="sm" className="mb-2 md:hidden" onClick={() => setTreeOpen(false)}><X size={14} />إغلاق</Button>}
           {([['folder', 'كل الملفات', Folder], ['favorites', 'المفضلة', Star], ['recent', 'الحديثة', Clock]] as const).map(([v, l, Ic]) => (
-            <div key={v} className={`${itemClass(view === v && (v !== 'folder' || folderId === null))} flex items-center gap-2 px-2 py-1.5 text-[13px] cursor-pointer`} onClick={() => go(null, v)}
+            <div key={v} className={`${itemClass(view === v && (v !== 'folder' || folderId === null))} flex items-center gap-2 px-2 py-1.5 text-sm cursor-pointer`} onClick={() => go(null, v)}
               onDragOver={v === 'folder' ? (e) => { if (e.dataTransfer.types.includes('application/x-dms')) e.preventDefault(); } : undefined} onDrop={v === 'folder' ? (e) => dropOnFolder(e, null) : undefined}><Ic size={15} />{l}</div>))}
-          {(can('archive.restore') || can('archive.delete')) && <div className={`${itemClass(view === 'trash')} flex items-center gap-2 px-2 py-1.5 text-[13px] cursor-pointer`} onClick={() => go(null, 'trash')}><Trash2 size={15} />سلة المحذوفات</div>}
+          {(can('archive.restore') || can('archive.delete')) && <div className={`${itemClass(view === 'trash')} flex items-center gap-2 px-2 py-1.5 text-sm cursor-pointer`} onClick={() => go(null, 'trash')}><Trash2 size={15} />سلة المحذوفات</div>}
           <hr className="my-2" style={{ borderColor: 'var(--ui-border)' }} />
           {(byParent.get(null) ?? []).map((f) => treeNode(f, 0))}
           {!tree.length && <div className="text-ui-muted text-xs p-2">لا توجد مجلدات بعد</div>}
@@ -246,7 +246,9 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
         {/* content */}
         <section aria-label="محتويات المجلد" className="rounded-ui-md border border-ui-border bg-ui-surface flex-1 min-w-0 flex flex-col min-h-0" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={dropFiles}
           onClick={() => setSel(new Set())} onContextMenu={(e) => { if (view === 'folder') onCtx(e, null); }} onTouchStart={touchStart(null)} onTouchEnd={touchEnd}>
-          <div className="px-3 py-2 flex flex-wrap items-center gap-1 text-[13px] border-b print:hidden" style={{ borderColor: 'var(--ui-border)' }} aria-label="مسار التنقل">
+          {/* the selection bar lays OVER the breadcrumb row (never pushes the items down): a double click needs the folder to stay under the pointer after the first click selects it */}
+          <div className="relative">
+          <div className="px-3 py-2 flex flex-wrap items-center gap-1 text-sm border-b print:hidden" style={{ borderColor: 'var(--ui-border)' }} aria-label="مسار التنقل">
             {title ? <b>{title}</b> : crumbs.map((c, i) => (
               <React.Fragment key={c.id ?? 'root'}>
                 {i > 0 && <ChevronLeft size={13} className="text-ui-muted" />}
@@ -257,7 +259,7 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
             {busy && <span className="text-ui-muted ms-auto text-xs">جارٍ التحميل…</span>}
           </div>
           {selected.length > 0 && (
-            <div className="px-3 py-1.5 flex flex-wrap gap-2 items-center text-[13px] print:hidden" style={{ background: 'var(--ui-brand-soft)' }} onClick={(e) => e.stopPropagation()}>
+            <div className="absolute inset-x-0 top-0 z-10 min-h-full px-3 py-1.5 flex flex-wrap gap-2 items-center text-sm print:hidden" style={{ background: 'var(--ui-brand-soft)' }} onClick={(e) => e.stopPropagation()} data-testid="dms-selection-bar">
               <b>{selected.length} محدد</b>
               {view === 'trash' ? <>{can('archive.restore') && <Button variant="secondary" size="sm" onClick={() => restore(selected)}><Undo2 size={14} />استعادة</Button>}{can('archive.admin') && <Button variant="secondary" size="sm" className="text-ui-danger" onClick={() => purge(selected)}>حذف نهائي</Button>}</> : <>
                 {selected.length === 1 && selected[0].kind === 'd' && can('archive.download') && <Button variant="secondary" size="sm" onClick={() => download((selected[0] as any).d)}><Download size={14} />تنزيل</Button>}
@@ -265,20 +267,21 @@ export function SmartArchive({ dark, onToggleTheme, filter, onOpenScanner }: { d
                 {can('archive.delete') && <Button variant="secondary" size="sm" className="text-ui-danger" onClick={() => trash(selected)}><Trash2 size={14} />حذف</Button>}</>}
               <Button variant="secondary" size="sm" className="ms-auto" onClick={() => setSel(new Set())}><X size={14} /></Button>
             </div>)}
+          </div>
           <div className="flex-1 overflow-auto p-2" role="list" aria-label="محتوى المجلد">
-            {mode === 'details' && items.length > 0 && <div className={`grid gap-2 px-2 pb-1 text-[11px] text-ui-muted print:hidden ${detailsCols}`}><span>الاسم</span><span className="max-[700px]:hidden">النوع</span><span>الحجم</span><span className="max-[700px]:hidden">التاريخ</span><span className="max-[700px]:hidden">المسؤول</span><span className="max-[700px]:hidden">الحالة</span></div>}
+            {mode === 'details' && items.length > 0 && <div className={`grid gap-2 px-2 pb-1 text-sm text-ui-muted print:hidden ${detailsCols}`}><span>الاسم</span><span className="max-[700px]:hidden">النوع</span><span>الحجم</span><span className="max-[700px]:hidden">التاريخ</span><span className="max-[700px]:hidden">المسؤول</span><span className="max-[700px]:hidden">الحالة</span></div>}
             <div className={mode === 'grid' ? 'flex flex-wrap gap-2' : 'flex flex-col'}>
               {items.map(renderItem)}
             </div>
             {view === 'search' && results && items.length > 0 && mode !== 'grid' && null}
             {view === 'search' && results && results.length > 0 && (
               <div className="mt-2 space-y-1">{results.filter((r) => r.snippet).slice(0, 50).map((r) => (
-                <div key={`s${r.id}`} className="rounded-ui-md border border-ui-border bg-ui-surface p-2 text-[12px] cursor-pointer" onClick={(e) => { e.stopPropagation(); setPreviewId(r.id); }}>
+                <div key={`s${r.id}`} className="rounded-ui-md border border-ui-border bg-ui-surface p-2 text-sm cursor-pointer" onClick={(e) => { e.stopPropagation(); setPreviewId(r.id); }}>
                   <b>{r.name}</b>{r.where && <Badge className="ms-2">{r.where.label}</Badge>}<div className="text-ui-muted mt-0.5" dir="auto">{r.snippet}</div></div>))}</div>)}
             {!items.length && !busy && (
               <div className="text-ui-muted text-center py-16">{view === 'search' ? (q.trim().length < 2 ? 'اكتب كلمتين على الأقل للبحث' : 'لا توجد نتائج مطابقة') : view === 'trash' ? 'السلة فارغة' : view === 'folder' ? <>هذا المجلد فارغ.{can('archive.upload') && <div className="mt-2">اسحب ملفات أو مجلدات هنا، أو استخدم «استيراد مجلد».</div>}</> : 'لا توجد عناصر'}</div>)}
           </div>
-          <div className="px-3 py-1.5 text-[12px] text-ui-muted border-t flex gap-4 print:hidden" style={{ borderColor: 'var(--ui-border)' }}>
+          <div className="px-3 py-1.5 text-sm text-ui-muted border-t flex gap-4 print:hidden" style={{ borderColor: 'var(--ui-border)' }}>
             <span>{view === 'search' ? `${results?.length ?? 0} نتيجة` : `${data?.totals.folders ?? 0} مجلد · ${data?.totals.files ?? 0} ملف`}</span>
             {view !== 'search' && data?.hasMore && <Button variant="secondary" size="sm" data-testid="dms-more" disabled={busy} onClick={() => void loadMore()}>عرض المزيد ({data.documents.length} من {data.totals.files})</Button>}
             {view !== 'search' && <span>{fmtBytes(data?.totals.size ?? 0)}</span>}{clip && <span>الحافظة: {clip.docs.length + clip.folders.length} ({clip.mode === 'cut' ? 'قص' : 'نسخ'})</span>}

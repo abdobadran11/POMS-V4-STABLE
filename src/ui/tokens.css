@@ -2,10 +2,55 @@
  * POMS design tokens (Premium UI, phase 0). One source of truth for colour, shadow, radius and motion.
  * Components in src/ui use only these (via the `ui-*` Tailwind utilities below); no hex outside this file.
  * Dark values follow the same switch the app already has: <html data-poms-theme="dark"> (ThemeContext, key "poms_theme"). Screen only: printing stays light.
- * Existing screens do not use these tokens yet, so adding this file changes nothing visible.
+ * Identity (V4.3 phase B): navy #0F2540 + gold #C9A24B on ivory #FAF7F0, soft warm shadows, rounder corners. The previous values stay available as html[data-poms-skin="classic"].
  */
 @layer base {
   :root {
+    --ui-bg: #FAF7F0;
+    --ui-surface: #FFFFFF;
+    --ui-surface-2: #F4EFE3;
+    --ui-raised: #FFFFFF;
+    --ui-border: #E7E0CF;
+    --ui-border-strong: #837B68;
+    --ui-text: #14203A;
+    --ui-muted: #4B5568;
+    --ui-brand: #0F2540;
+    --ui-brand-hover: #0A1B31;
+    --ui-on-brand: #FFFFFF;
+    --ui-brand-soft: #E9EDF4;
+    --ui-link: #0F2540;
+    --ui-accent: #C9A24B;
+    --ui-gold-ink: #7A5A10;
+    --ui-gold-soft: #F6EDD3;
+    --ui-on-accent: #0F2540;
+    --ui-success: #047857;
+    --ui-success-soft: #E9F8F1;
+    --ui-warn: #B45309;
+    --ui-warn-soft: #FEF5E4;
+    --ui-danger: #B91C1C;
+    --ui-danger-soft: #FDECEC;
+    --ui-info: #0369A1;
+    --ui-info-soft: #E7F3FB;
+    --ui-focus: #0F2540;
+    --ui-side-bg: #0F2540;
+    --ui-side-hover: #193259;
+    --ui-side-active: #21406F;
+    --ui-side-text: #DCE4F0;
+    --ui-side-muted: #AFBDD3;
+    --ui-side-gold: #E3C677;
+    --ui-side-border: #2B4468;
+    --ui-overlay: rgb(15 37 64 / 0.5);
+    --ui-shadow-1: 0 1px 2px rgb(15 37 64 / 0.04), 0 2px 8px rgb(15 37 64 / 0.06);
+    --ui-shadow-2: 0 16px 40px rgb(15 37 64 / 0.18);
+    --ui-radius-sm: 0.625rem;
+    --ui-radius-md: 0.875rem;
+    --ui-radius-lg: 1.25rem;
+    --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+    --ui-dur: 150ms;
+  }
+
+  /* «المظهر الكلاسيكي»: the values the interface had before the luxury identity (per-device switch in Settings → المظهر; html[data-poms-skin="classic"]). Dark mode below applies to both skins. */
+  :root[data-poms-skin="classic"] {
     --ui-bg: #F5F7FA;
     --ui-surface: #FFFFFF;
     --ui-surface-2: #F1F5F9;
@@ -20,6 +65,8 @@
     --ui-brand-soft: #E6ECF6;
     --ui-link: #0F2C59;
     --ui-accent: #C5A253;
+    --ui-gold-ink: #7A5A10;
+    --ui-gold-soft: #F6EDD3;
     --ui-on-accent: #0F2C59;
     --ui-success: #047857;
     --ui-success-soft: #E9F8F1;
@@ -38,6 +85,9 @@
     --ui-side-gold: #E0C27A;
     --ui-side-border: #2A416A;
     --ui-overlay: rgb(15 23 42 / 0.5);
+    --ui-radius-sm: 0.5rem;
+    --ui-radius-md: 0.75rem;
+    --ui-radius-lg: 1rem;
     --ui-shadow-1: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.08);
     --ui-shadow-2: 0 12px 32px rgb(15 23 42 / 0.2);
     --ui-ease: cubic-bezier(0.2, 0, 0, 1);
@@ -59,7 +109,9 @@
       --ui-on-brand: #FFFFFF;
       --ui-brand-soft: #1B2C4A;
       --ui-link: #B2CBFA;
-      --ui-accent: #C5A253;
+      --ui-accent: #C9A24B;
+      --ui-gold-ink: #E3C677;
+      --ui-gold-soft: #2F2A18;
       --ui-on-accent: #0F2C59;
       --ui-success: #6EE7B7;
       --ui-success-soft: #123226;
@@ -70,7 +122,7 @@
       --ui-info: #7DD3FC;
       --ui-info-soft: #10304A;
       --ui-focus: #B2CBFA;
-      --ui-side-bg: #070E1B;
+      --ui-side-bg: #08152A;
       --ui-side-hover: #101B30;
       --ui-side-active: #1A2D4D;
       --ui-side-text: #D5DEEB;
@@ -90,6 +142,12 @@
   }
 }
 
+/* nothing smaller than 14px on screen (owner's rule: readable without training); text-xs and text-[..px] below 14 resolve to this */
+@theme {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.375rem;
+}
+
 @theme inline {
   --color-ui-bg: var(--ui-bg);
   --color-ui-surface: var(--ui-surface);
@@ -105,6 +163,8 @@
   --color-ui-brand-soft: var(--ui-brand-soft);
   --color-ui-link: var(--ui-link);
   --color-ui-accent: var(--ui-accent);
+  --color-ui-gold-ink: var(--ui-gold-ink);
+  --color-ui-gold-soft: var(--ui-gold-soft);
   --color-ui-on-accent: var(--ui-on-accent);
   --color-ui-success: var(--ui-success);
   --color-ui-success-soft: var(--ui-success-soft);
@@ -125,9 +185,9 @@
   --color-ui-side-border: var(--ui-side-border);
   --shadow-ui-1: var(--ui-shadow-1);
   --shadow-ui-2: var(--ui-shadow-2);
-  --radius-ui-sm: 0.5rem;
-  --radius-ui-md: 0.75rem;
-  --radius-ui-lg: 1rem;
+  --radius-ui-sm: var(--ui-radius-sm);
+  --radius-ui-md: var(--ui-radius-md);
+  --radius-ui-lg: var(--ui-radius-lg);
 }
 
 /* Motion: transform/opacity only, short, and off for people who ask for less motion. */

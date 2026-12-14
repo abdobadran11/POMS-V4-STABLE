@@ -13,7 +13,7 @@ export function FollowUpFolder({ status, ministry, count, q, canUpdate, version,
     <details className="rounded-lg border border-ui-border bg-ui-surface-2" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="flex items-center justify-between gap-3 px-3 py-3 cursor-pointer hover:bg-ui-surface-2 list-none">
         <span className="flex items-center gap-2 text-xs font-bold text-ui-text"><FolderOpen className="w-4 h-4 text-ui-accent" />{ministry}</span>
-        <span className="text-[11px] font-semibold text-ui-muted">{count} طلب</span>
+        <span className="text-sm font-semibold text-ui-muted">{count} طلب</span>
       </summary>
       <div className="border-t border-ui-border p-3 space-y-3">
         {open && list.loading && list.items.length === 0 && <div className="h-10 rounded bg-ui-surface-2 animate-pulse" role="status" aria-label="جارٍ التحميل" />}
@@ -41,7 +41,7 @@ export function FollowUpFolder({ status, ministry, count, q, canUpdate, version,
             {link.actionNote && <div className="mt-2 rounded-md bg-ui-surface-2 p-2 text-xs whitespace-pre-wrap"><span className="font-bold text-ui-muted">ملاحظات المتابعة: </span><span className="text-ui-text">{link.actionNote}</span></div>}
           </div>
         ))}
-        {open && list.total > list.items.length && <p className="text-[11px] text-ui-muted text-center">يُعرض أحدث {list.items.length} من {list.total} — استخدم البحث أو عرض الجدول للمزيد.</p>}
+        {open && list.total > list.items.length && <p className="text-sm text-ui-muted text-center">يُعرض أحدث {list.items.length} من {list.total} — استخدم البحث أو عرض الجدول للمزيد.</p>}
       </div>
     </details>
   );

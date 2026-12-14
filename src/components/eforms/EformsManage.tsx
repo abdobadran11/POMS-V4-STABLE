@@ -4,6 +4,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Select, Tabs, Textarea } from '../../ui';
 import { FIELD_TYPE_LABEL, SEMANTIC_LABEL, fmtAgo, fmtDateTime, type EfCredential, type EfFieldDef, type EfForm, type EfProbe, type EfRun, type EfSyncResult, type EfTypeOverview } from './types';
+import { numLocale } from '../../lib/locale';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'تعذّر تنفيذ العملية.');
 const STATUS_TEXT: Record<EfForm['status'], { label: string; tone: 'success' | 'danger' | 'warn' | 'neutral' }> = { ok: { label: 'متصل', tone: 'success' }, error: { label: 'فشل آخر مزامنة', tone: 'danger' }, new: { label: 'بانتظار أول مزامنة', tone: 'warn' }, disconnected: { label: 'مفصول', tone: 'neutral' } };
@@ -66,7 +67,7 @@ function FormsPanel({ forms, creds, types, onChanged, showToast }: { forms: EfFo
                   <span className="flex flex-wrap gap-1"><Badge tone={st.tone} icon={f.status === 'ok' ? CheckCircle2 : f.status === 'error' ? AlertTriangle : undefined}>{st.label}</Badge>{!f.enabled && <Badge tone="neutral">متوقف مؤقتًا</Badge>}</span>
                 </div>
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-4">
-                  <div><dt className="text-ui-muted">السجلات</dt><dd className="font-mono-num font-semibold">{f.records.toLocaleString('en-US')}</dd></div>
+                  <div><dt className="text-ui-muted">السجلات</dt><dd className="font-mono-num font-semibold">{f.records.toLocaleString(numLocale())}</dd></div>
                   <div><dt className="text-ui-muted">آخر نجاح</dt><dd>{fmtAgo(f.lastSuccessAt)}</dd></div>
                   <div><dt className="text-ui-muted">المزامنة</dt><dd>{INTERVALS.find((i) => i.v === f.intervalMinutes)?.l ?? `كل ${f.intervalMinutes} د`}</dd></div>
                   <div><dt className="text-ui-muted">غير موجودة بالملف</dt><dd className="font-mono-num">{f.missingRecords}</dd></div>
@@ -165,7 +166,7 @@ function FormWizard({ existing, creds, types, onClose, onSaved, showToast }: { e
           <Field label="حساب الخدمة" hint="الحساب الذي شاركه صاحب الملف معه (كل ملف قد يكون عند حساب Google مختلف)." required>{(p) => <Select {...p} value={credentialId} onChange={(e) => { setCredentialId(e.target.value); setProbe(null); }} data-testid="eforms-wiz-cred">{creds.map((c) => <option key={c.id} value={c.id}>{c.label} — {c.clientEmail}</option>)}</Select>}</Field>
           <Field label="رابط ملف Google Sheets" hint="الصق الرابط من شريط العنوان. لا يُفتح الرابط؛ يُستخرج منه المعرّف فقط." required>{(p) => <Input {...p} dir="ltr" value={url} onChange={(e) => { setUrl(e.target.value); setProbe(null); }} placeholder="https://docs.google.com/spreadsheets/d/…" data-testid="eforms-wiz-url" />}</Field>
           <div className="flex flex-wrap items-center gap-2"><Button variant="secondary" disabled={!url || !credentialId || testing} onClick={() => void test()} data-testid="eforms-wiz-test"><Wifi className="size-4" aria-hidden="true" />{testing ? 'جارٍ الاختبار…' : 'اختبار الاتصال'}</Button>
-            {probe && <Badge tone="success" icon={CheckCircle2}>متصل — «{probe.title}» · {probe.rowCount.toLocaleString('en-US')} صفًا</Badge>}</div>
+            {probe && <Badge tone="success" icon={CheckCircle2}>متصل — «{probe.title}» · {probe.rowCount.toLocaleString(numLocale())} صفًا</Badge>}</div>
           {probeErr && <p role="alert" className="rounded-ui-sm bg-ui-danger/10 p-3 text-sm text-ui-danger" data-testid="eforms-wiz-error">{probeErr}</p>}
           {probe && probe.sheets.length > 1 && <Field label="الورقة">{(p) => <Select {...p} value={sheet} onChange={(e) => { void test(e.target.value); }}>{probe.sheets.map((s) => <option key={s.title} value={s.title}>{s.title}</option>)}</Select>}</Field>}
         </div>

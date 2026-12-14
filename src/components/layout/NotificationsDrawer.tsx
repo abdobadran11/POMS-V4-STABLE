@@ -47,7 +47,7 @@ export function NotificationsDrawer({ open, onClose, notifications, isSuperAdmin
                   <Badge tone={n.priority === 'طارئ' ? 'danger' : n.priority === 'عاجل' ? 'warn' : 'neutral'}>{n.priority}</Badge>
                 </div>
                 <p className="mt-1.5 text-xs leading-6 text-ui-text">{n.message}</p>
-                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ui-muted">
+                <div className="mt-2 flex items-center justify-between gap-2 text-sm text-ui-muted">
                   <span>بواسطة: <strong className="text-ui-text">{n.senderName}</strong>{n.senderJobTitle ? ` (${n.senderJobTitle})` : ''}</span>
                   <span className="font-mono-num">{formatDateTimeDMY(n.createdAt)}</span>
                 </div>

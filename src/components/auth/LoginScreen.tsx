@@ -4,6 +4,7 @@ import { ThemeToggle } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { getServerBaseUrl, setServerBaseUrl } from '../../lib/api';
 import { Button, Field, Input, PasswordInput } from '../../ui';
+import { COPYRIGHT_SHORT } from '../layout/AboutDialog';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
 
@@ -205,13 +206,13 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
 
           <button type="button" onClick={onOpenCitizenPortal} className="ui-focus ui-motion flex h-12 w-full items-center justify-center gap-2.5 rounded-ui-sm border border-ui-accent bg-ui-warn-soft px-5 text-sm font-semibold text-ui-text hover:opacity-90">
             <UserPlus className="size-4" aria-hidden="true" />
-            <span>بوابة تسجيل طلب مواطن جديد <bdi dir="ltr">(/register)</bdi></span>
+            <span>بوابة تسجيل طلب مواطن جديد</span>
           </button>
 
           {/* Central server address for desktop / phone clients */}
           <div className="mt-4 border-t border-ui-border pt-3">
             <button type="button" onClick={() => setShowServerConfig((v) => !v)} aria-expanded={showServerConfig} aria-controls="server-config"
-              className="ui-focus flex w-full items-center justify-between rounded-ui-sm px-1 py-1 text-[11px] font-semibold text-ui-muted hover:text-ui-text">
+              className="ui-focus flex w-full items-center justify-between rounded-ui-sm px-1 py-1 text-sm font-semibold text-ui-muted hover:text-ui-text">
               <span className="inline-flex items-center gap-1.5"><Server className="size-3.5" aria-hidden="true" /><span>إعداد رابط الخادم المركزي</span></span>
               <span>{showServerConfig ? 'إخفاء' : 'تعديل'}</span>
             </button>
@@ -226,7 +227,7 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
                   )}
                 </Field>
                 {serverCheckStatus && (
-                  <p role="status" className="flex items-center gap-1 text-[11px] font-medium text-ui-link"><CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" /><span>{serverCheckStatus}</span></p>
+                  <p role="status" className="flex items-center gap-1 text-sm font-medium text-ui-link"><CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" /><span>{serverCheckStatus}</span></p>
                 )}
               </div>
             )}
@@ -236,7 +237,7 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ui-link" aria-hidden="true" />
             <span>يقيس النظام نشاط التطبيق والخمول بصورة تقديرية أثناء الاستخدام، دون تسجيل محتوى الكتابة أو مراقبة التطبيقات الأخرى. تُحفظ العمليات في سجل التدقيق المحلي.</span>
           </div>
-          <div className="mt-4 flex flex-col items-center gap-3 border-t border-ui-border pt-3 text-center text-[11px] text-ui-muted"><PWAInstallButton compact /><span>تطوير وتنفيذ: عبده بدران</span></div>
+          <div className="mt-4 flex flex-col items-center gap-3 border-t border-ui-border pt-3 text-center text-sm text-ui-muted"><PWAInstallButton compact /><span>{COPYRIGHT_SHORT}</span></div>
         </div>
       </main>
     </div>

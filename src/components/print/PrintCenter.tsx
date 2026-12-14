@@ -1,6 +1,6 @@
-// «الطباعة»: the print centre. Replaces the old letters screen in the menu (the old screen stays as code and routes, hidden behind the legacy switch — see legacySwitch.ts).
+// «الطباعة»: the print centre. Replaces the old letters screen in the menu (the old screen stays as code and routes, hidden behind the office switch «showLegacyUi»: App.tsx passes it as `legacy`).
 import { HelpCircle } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { Button, EmptyState, PageHeader, SkeletonText, TabPanel, Tabs, type TabItem } from '../../ui';
 import { api, errMsg, type PrintState } from './api';
@@ -13,7 +13,8 @@ import './print.css';
 
 type Tab = 'documents' | 'templates' | 'letterheads' | 'legacy';
 
-export function PrintCenter({ legacy }: { legacy?: ReactNode }) {
+/** `linkRequestId` + `linkNonce`: «اكتب خطابًا لهذا الطلب» from a request file opens a new letter already linked to it (a new nonce each time it is pressed). */
+export function PrintCenter({ legacy, linkRequestId, linkNonce }: { legacy?: ReactNode; linkRequestId?: string; linkNonce?: number }) {
   const { showToast } = useToast();
   const [state, setState] = useState<PrintState | null>(null); const [err, setErr] = useState('');
   const [tab, setTab] = useState<Tab>('documents'); const [open, setOpen] = useState<string | null>(null); const [tour, setTour] = useState(false); const [tick, setTick] = useState(0);
@@ -21,6 +22,12 @@ export function PrintCenter({ legacy }: { legacy?: ReactNode }) {
   useEffect(() => {
     api<PrintState>('/api/print/state').then((s) => { setState(s); if (!s.tourDone) setTour(true); }).catch((e) => setErr(errMsg(e)));
   }, []);
+  const lastLink = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!state || !linkRequestId || !linkNonce || lastLink.current === linkNonce || !state.can.design) return;
+    lastLink.current = linkNonce;
+    api<{ id: string }>('/api/print/documents', 'POST', { templateId: 'built-in:official-letter', requestId: linkRequestId }).then((d) => { setOpen(d.id); setTab('documents'); }).catch((e) => showToast(errMsg(e), 'error'));
+  }, [state, linkRequestId, linkNonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishTour = () => { setTour(false); api('/api/print/state/tour-done', 'POST', {}).catch(() => undefined); };
   const replayTour = async () => { await api('/api/print/state/tour-done', 'DELETE').catch(() => undefined); setTour(true); };
 

@@ -1,6 +1,10 @@
 {
   "name": "poms-v4-trial",
   "private": true,
+  "author": {
+    "name": "عبدالرحمن إبراهيم بدران (عبده بدران)"
+  },
+  "license": "SEE LICENSE IN LICENSE",
   "version": "4.2.0-rc.3",
   "type": "module",
   "scripts": {

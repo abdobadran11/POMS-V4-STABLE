@@ -447,10 +447,7 @@ export function CitizensView({
       {/* Top Toolbar */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-[#0F2C59]">قاعدة بيانات المواطنين</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            إجمالي السجلات المسجلة: <span className="font-bold text-slate-800 font-mono-num">{totalCitizens}</span> مواطن · الحفظ التلقائي في <span className="font-bold text-[#0F2C59]">سجل_المواطنين.xlsx</span> ومجلد منفصل لكل مواطن
-          </p>
+          <h2 className="text-xl font-extrabold text-ui-text">سجل المواطنين</h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -484,7 +481,7 @@ export function CitizensView({
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-4 h-4" />
-              <span>شيت المواطنين (.xlsx)</span>
+              <span>جدول المواطنين (Excel)</span>
             </button>
           )}
           {canExport && totalCitizens > 0 && (
@@ -805,7 +802,7 @@ export function CitizensView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {idDocs.front && (
                     <div className="border border-slate-200 rounded-lg p-2 bg-slate-50">
-                      <p className="text-[11px] font-semibold text-slate-600 mb-1.5">الوجه الأمامي</p>
+                      <p className="text-sm font-semibold text-slate-600 mb-1.5">الوجه الأمامي</p>
                       <img
                         src={idDocs.front}
                         alt="صورة البطاقة الأمامية"
@@ -815,7 +812,7 @@ export function CitizensView({
                   )}
                   {idDocs.back && (
                     <div className="border border-slate-200 rounded-lg p-2 bg-slate-50">
-                      <p className="text-[11px] font-semibold text-slate-600 mb-1.5">الوجه الخلفي</p>
+                      <p className="text-sm font-semibold text-slate-600 mb-1.5">الوجه الخلفي</p>
                       <img
                         src={idDocs.back}
                         alt="صورة البطاقة الخلفية"

@@ -5,6 +5,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { createRequire }
 import { settle } from './lib/settle.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url)); const { chromium } = require('playwright-core');
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+import { enableLegacyUi } from './lib/legacy.mjs'; await enableLegacyUi(BASE, JSON.parse(fs.readFileSync(STATE, 'utf8')).user, JSON.parse(fs.readFileSync(STATE, 'utf8')).pass);
 const results = []; const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 600)}` : ''}`); };
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ viewport: { width: 1366, height: 950 }, locale: 'ar-EG', reducedMotion: 'reduce' }); const external = []; const errors = [];
@@ -61,7 +62,7 @@ try {
   }
   // ---- surfaces that must stay light in dark mode
   await page.evaluate(() => localStorage.setItem('poms_theme', 'dark'));
-  await page.evaluate(() => localStorage.setItem('poms_show_legacy_ui', '1')); await go('letters'); await page.getByRole('tab', { name: 'الخطابات القديمة' }).click({ timeout: 15000 }); await settle(page); const sheet = page.locator('.print-sheet').first();
+  await go('letters'); await page.getByRole('tab', { name: 'الخطابات القديمة' }).click({ timeout: 15000 }); await settle(page); const sheet = page.locator('.print-sheet').first();
   if (await sheet.count()) { const st = await sheet.evaluate((e) => { const c = getComputedStyle(e); return { bg: c.backgroundColor, color: c.color }; }); check('letter paper stays white with dark ink in dark mode', st.bg === 'rgb(255, 255, 255)' && st.color !== 'rgb(255, 255, 255)', st); await sheet.screenshot({ path: path.join(OUT, 'theme-letter-dark.png') }).catch(() => undefined); }
   else check('letter preview paper present', false, 'no .print-sheet on the letters screen');
   // QR code: the citizen card QR sits on a light frame (quiet zone) in dark mode

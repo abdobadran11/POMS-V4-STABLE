@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { CategoriesAdmin, type CatDef } from './CategoriesAdmin';
 import { CitizenProfile, type ProfileTab } from './CitizenProfile';
 import { Shell, Tabs, api, download, useLoad, useNotify } from './ui';
+import { DateField } from '../common/DateField';
 
 interface F { values?: string[]; mode?: string; min?: string; max?: string; from?: string; to?: string; text?: string; missing?: boolean }
 interface Row { id: string; regno: string; name: string; phone: string; governorate: string; center: string; village: string; age: number | null; incomplete: boolean; values: Record<string, unknown[]> }
@@ -34,7 +35,7 @@ export function CitizensHub({ openRegno, onConsumeOpen, onRegister, legacy, star
   const applySaved = (s: { filter: { base: Base; fs: Record<string, F> }; columns: string[] }) => { setBase({ ...EMPTY, ...s.filter.base }); setFs(s.filter.fs ?? {}); if (s.columns?.length) setCols(s.columns); setPage(1); };
   const tabs: ['search' | 'stats' | 'admin' | 'legacy', string][] = [['search', 'بحث وفرز'], ...(legacy ? [['legacy', 'السجل التقليدي (تعديل / استيراد / تصدير)'] as ['legacy', string]] : []), ...(canStats ? [['stats', 'إحصائيات تفاعلية'] as ['stats', string]] : []), ...(canAdmin ? [['admin', 'إعدادات التصنيفات'] as ['admin', string]] : [])];
   return (
-    <Shell title="Citizen 360 — الملف الموحد للمواطن" actions={<>{onRegister && hasPermission('citizens.create') && <Button variant="primary" size="sm" data-testid="c360-register" onClick={onRegister}><UserPlus size={14} /> تسجيل مواطن جديد</Button>}{canExport && tab === 'search' && <Button variant="secondary" size="sm" data-testid="c360-export" onClick={() => void download('/api/c360/export', 'citizens-360.csv', 'POST', body).then(() => n.ok('تم التصدير (مسجل في سجل التدقيق)')).catch(n.bad)}><Download size={14} /> تصدير</Button>}</>}>
+    <Shell title="ملفات المواطنين" actions={<>{onRegister && hasPermission('citizens.create') && <Button variant="primary" size="sm" data-testid="c360-register" onClick={onRegister}><UserPlus size={14} /> تسجيل مواطن جديد</Button>}{canExport && tab === 'search' && <Button variant="secondary" size="sm" data-testid="c360-export" onClick={() => void download('/api/c360/export', 'citizens-360.csv', 'POST', body).then(() => n.ok('تم التصدير (مسجل في سجل التدقيق)')).catch(n.bad)}><Download size={14} /> تصدير</Button>}</>}>
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab !== 'admin' && tab !== 'legacy' && (
         <div className="c3-card" style={{ marginBottom: 12 }} data-testid="c360-filters">
@@ -53,7 +54,7 @@ export function CitizensHub({ openRegno, onConsumeOpen, onRegister, legacy, star
                   {c.kind === 'multi' && (fs[c.key]?.values?.length ?? 0) > 1 && <select value={fs[c.key]?.mode ?? 'any'} onChange={(e) => setF(c.key, { mode: e.target.value })}><option value="any">أي منها</option><option value="all">كلها</option><option value="none">لا شيء منها</option></select>}</div>}
                 {c.kind === 'text' && <input type="text" aria-label={`${c.label}: يحتوي على`} placeholder="يحتوي على…" value={fs[c.key]?.text ?? ''} onChange={(e) => setF(c.key, { text: e.target.value })} />}
                 {c.kind === 'number' && <span><input type="number" aria-label={`${c.label}: من`} placeholder="من" style={{ width: 80 }} value={fs[c.key]?.min ?? ''} onChange={(e) => setF(c.key, { min: e.target.value })} /> <input type="number" aria-label={`${c.label}: إلى`} placeholder="إلى" style={{ width: 80 }} value={fs[c.key]?.max ?? ''} onChange={(e) => setF(c.key, { max: e.target.value })} /></span>}
-                {c.kind === 'date' && <span><input type="date" aria-label={`${c.label}: من تاريخ`} value={fs[c.key]?.from ?? ''} onChange={(e) => setF(c.key, { from: e.target.value })} /> <input type="date" aria-label={`${c.label}: إلى تاريخ`} value={fs[c.key]?.to ?? ''} onChange={(e) => setF(c.key, { to: e.target.value })} /></span>}
+                {c.kind === 'date' && <span><DateField aria-label={`${c.label}: من تاريخ`} value={fs[c.key]?.from ?? ''} onChange={(e) => setF(c.key, { from: e.target.value })} /> <DateField aria-label={`${c.label}: إلى تاريخ`} value={fs[c.key]?.to ?? ''} onChange={(e) => setF(c.key, { to: e.target.value })} /></span>}
               </div>))}
           </div>
           <div className="c3-bar" style={{ marginTop: 8 }}>
