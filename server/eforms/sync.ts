@@ -5,6 +5,7 @@
 //   · one run per form at a time (PostgreSQL advisory lock); a second request answers "busy";
 //   · any failure (no internet, revoked key, unshared sheet, renamed column) is written to the run log and the form, stored data stays untouched and visible, and a retry is scheduled with back-off.
 import { pool, q } from '../dms/store.ts';
+import { kickArchiveStructure } from '../archive/index.ts';
 import { GoogleError, sheetRows, spreadsheetInfo, type ServiceAccount } from './google.ts';
 import { newId, parseSheet, type FieldDef, type ParsedSheet } from './model.ts';
 import { KeyError, unseal } from './vault.ts';
@@ -101,6 +102,7 @@ export async function syncForm(formId: string, trigger: 'manual' | 'auto' | 'ret
       await q(`UPDATE ef_forms SET status = CASE WHEN status = 'disconnected' THEN status ELSE 'error' END, last_sync_at = now(), last_error = $2, consecutive_failures = $3, next_run_at = CASE WHEN interval_minutes > 0 AND $5 THEN now() + make_interval(mins => $4) END WHERE id = $1`, [form.id, msg, n, backoffMinutes(n), isRetryable(e)]);
     }
     await q(`UPDATE ef_sync_runs SET finished_at = now(), status = $2, rows_read = $3, inserted = $4, updated = $5, unchanged = $6, missing = $7, skipped = $8, duplicates = $9, error_message = $10, duration_ms = $11 WHERE id = $1`, [runId, res.status, res.rowsRead, res.inserted, res.updated, res.unchanged, res.missing, res.skipped, res.duplicates, res.error ?? '', res.durationMs = Math.round(performance.now() - t0)]);
+    if (res.inserted + res.updated > 0) kickArchiveStructure(); // every new / edited reply becomes one archive document (idempotent)
     return res;
   } finally { await lock.query('SELECT pg_advisory_unlock(hashtext($1))', [`ef-sync:${formId}`]).catch(() => undefined); lock.release(); }
 }

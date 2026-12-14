@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { startDmsWorker } from './server/dms/jobs.ts';
 import { startRequestArchiveWorker } from './server/requestArchive.ts';
+import { startArchiveStructureWorker } from './server/archive/index.ts';
 import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -36,6 +37,7 @@ async function startServer() {
   // Smart Archive indexing queue; tolerates a database that has not been upgraded yet (migration 0006).
   startDmsWorker().catch((err) => console.warn('Smart Archive worker not started:', err?.message ?? err));
   startRequestArchiveWorker(); // back-fills requests that have no archive copy yet and retries failed ones
+  startArchiveStructureWorker(); // organised archive: folders / cards / request files back-fill, daily archive at 00:05 Cairo, retries
 
   let shutdownStarted = false;
 

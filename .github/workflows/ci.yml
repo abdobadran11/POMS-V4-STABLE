@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [security, backup, eforms, c360, lifecycle, archive, completion, network, connectivity, functional, monitor, system, search]
+        stage: [security, backup, eforms, c360, lifecycle, archive-structure, archive, completion, network, connectivity, functional, monitor, system, search]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
