@@ -1,0 +1,322 @@
+{
+ "meta": {
+  "note": "حصر GIS لدائرة أبو النمرس والحوامدية (OpenStreetMap + مصادر ويب منشورة). غير رسمي: كل السجلات تحتاج مراجعة ميدانية.",
+  "collected": "2026-12-14"
+ },
+ "regions": [],
+ "orgs": [
+  {
+   "name": "مستشفى أبو النمرس المركزي",
+   "sector": "health",
+   "type": "مستشفى حكومي",
+   "region": "أبو النمرس",
+   "verification": "verified",
+   "source_name": "الأهرام + اليوم السابع + ماسبيرو (تفقد المحافظ وافتتاح مبنى الغسيل الكلوي ديسمبر 2025: 5 طوابق و36 وحدة)",
+   "source_url": "https://gate.ahram.org.eg/News/5354066.aspx",
+   "services": [
+    "غسيل كلوي (36 وحدة)",
+    "رعاية مركزة",
+    "استقبال وطوارئ",
+    "معامل"
+   ],
+   "notes": "الوجود والاسم كما وردا في الأخبار؛ لا عنوان ولا هاتف رسمي في المصادر. غير موجود في خريطة OpenStreetMap."
+  },
+  {
+   "name": "مستشفى شبرامنت المركزي",
+   "sector": "health",
+   "type": "مستشفى حكومي",
+   "region": "شبرامنت",
+   "verification": "verified",
+   "source_name": "مصراوي (جولة محافظ الجيزة يونيو 2026: إنشاء وحدة للسكتة الدماغية وقسم للقسطرة القلبية)",
+   "source_url": "https://www.masrawy.com/news/news_egypt/details/2026/6/7/2999033/محافظ-الجيزة-يتفقد-مستشفى-شبرامنت-ويعلن-إنشاء-وحدة-للسكتة-الدماغية",
+   "services": [
+    "وحدة سكتة دماغية (قيد الإنشاء وفق الخبر)",
+    "قسم قسطرة قلبية (قيد الإنشاء وفق الخبر)"
+   ],
+   "notes": "موجود أيضًا في OpenStreetMap بإحداثيات."
+  },
+  {
+   "name": "السجل المدني — الحوامدية",
+   "sector": "government",
+   "type": "سجل مدني",
+   "region": "مدينة الحوامدية",
+   "verification": "needs_review",
+   "source_name": "دليل يلوبيدجز مصر (تجاري): طريق النيل المتفرع من شارع الثورة، العزبة الشرقية، بجوار مجلس المدينة",
+   "source_url": "https://yellowpages.com.eg/ar/map-category/civil-status-administrations",
+   "address": "طريق النيل المتفرع من شارع الثورة، العزبة الشرقية، الحوامدية (بجوار مجلس المدينة) — من دليل تجاري، يحتاج تأكيد رسمي",
+   "notes": "لا مصدر رسمي. يلزم التأكد من العنوان وساعات العمل."
+  },
+  {
+   "name": "السجل المدني — أبو النمرس",
+   "sector": "government",
+   "type": "سجل مدني",
+   "region": "أبو النمرس",
+   "verification": "needs_review",
+   "source_name": "دليل يلوبيدجز مصر (تجاري): 13 شارع المركز بجوار قسم شرطة أبو النمرس",
+   "source_url": "https://yellowpages.com.eg/ar/map-category/civil-status-administrations",
+   "address": "13 شارع المركز، بجوار مركز شرطة أبو النمرس — من دليل تجاري، يحتاج تأكيد رسمي",
+   "notes": "لا مصدر رسمي."
+  },
+  {
+   "name": "مكتب توثيق الشهر العقاري — الحوامدية",
+   "sector": "government",
+   "type": "شهر عقاري وتوثيق",
+   "region": "مدينة الحوامدية",
+   "verification": "needs_review",
+   "source_name": "يلوبيدجز مصر (قائمة مكاتب التوثيق) + OpenStreetMap (Regitration office of Hawamdiya)",
+   "source_url": "https://yellowpages.com.eg/ar/map-category/real-estate-registration-offices",
+   "notes": "يظهر في الدليل التجاري وفي خريطة OSM دون عنوان نصي مؤكد. لم أجد مصدرًا رسميًا لعنوانه."
+  },
+  {
+   "name": "الوحدة المحلية بأبو النمرس (مركز ومدينة أبو النمرس)",
+   "sector": "government",
+   "type": "وحدة محلية",
+   "region": "أبو النمرس",
+   "verification": "needs_review",
+   "source_name": "مصراوي: حركة محافظ الجيزة للوحدات المحلية أبريل 2025 + أخبار 2026",
+   "source_url": "https://www.masrawy.com/news/news_egypt/details/2025/4/27/2778219/الأكبر-بالوحدات-المحلية-محافظ-الجيزة-يعتمد-حركة-تغييرات-واسعة-لـ-48-قيادة",
+   "notes": "وحدات أبو النمرس المحلية المذكورة: المنوات، شبرامنت، منيل شيحة. القائمة الرسمية الكاملة غير متاحة في المصادر."
+  },
+  {
+   "name": "الوحدة المحلية لقرية المنوات",
+   "sector": "government",
+   "type": "وحدة محلية",
+   "region": "المنوات",
+   "verification": "needs_review",
+   "source_name": "مصراوي: حركة الوحدات المحلية بالجيزة أبريل 2025",
+   "source_url": "https://www.masrawy.com/news/news_egypt/details/2025/4/27/2778219/الأكبر-بالوحدات-المحلية-محافظ-الجيزة-يعتمد-حركة-تغييرات-واسعة-لـ-48-قيادة",
+   "notes": "ذُكرت كوحدة محلية تابعة لمركز أبو النمرس؛ لا عنوان."
+  },
+  {
+   "name": "الوحدة المحلية لقرية شبرامنت",
+   "sector": "government",
+   "type": "وحدة محلية",
+   "region": "شبرامنت",
+   "verification": "needs_review",
+   "source_name": "مصراوي: حركة الوحدات المحلية بالجيزة أبريل 2025",
+   "source_url": "https://www.masrawy.com/news/news_egypt/details/2025/4/27/2778219/الأكبر-بالوحدات-المحلية-محافظ-الجيزة-يعتمد-حركة-تغييرات-واسعة-لـ-48-قيادة",
+   "notes": "ذُكرت كوحدة محلية تابعة لمركز أبو النمرس؛ لا عنوان."
+  },
+  {
+   "name": "الوحدة المحلية لقرية منيل شيحة",
+   "sector": "government",
+   "type": "وحدة محلية",
+   "region": "منيل شيحة",
+   "verification": "needs_review",
+   "source_name": "مصراوي: حركة الوحدات المحلية بالجيزة أبريل 2025",
+   "source_url": "https://www.masrawy.com/news/news_egypt/details/2025/4/27/2778219/الأكبر-بالوحدات-المحلية-محافظ-الجيزة-يعتمد-حركة-تغييرات-واسعة-لـ-48-قيادة",
+   "notes": "ذُكرت كوحدة محلية تابعة لمركز أبو النمرس؛ لا عنوان."
+  },
+  {
+   "name": "الوحدة المحلية بأم خنان",
+   "sector": "government",
+   "type": "وحدة محلية",
+   "region": "أم خنان",
+   "verification": "needs_review",
+   "source_name": "أخبار تعيينات القيادات المحلية بالجيزة (2022 و2025)",
+   "source_url": "https://www.masrawy.com/news/news_egypt/details/2025/4/27/2778219/الأكبر-بالوحدات-المحلية-محافظ-الجيزة-يعتمد-حركة-تغييرات-واسعة-لـ-48-قيادة",
+   "notes": "تابعة لمركز ومدينة الحوامدية وفق الأخبار؛ لا عنوان."
+  },
+  {
+   "name": "EG NANK البنك المصرى الخليجى فرع المعادى",
+   "sector": "industry_trade",
+   "type": "بنك / جهة تمويل رسمية",
+   "region": "منيل شيحة",
+   "lat": 29.956937,
+   "lng": 31.25146,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/4621498093",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "صيدلية اللؤلؤة",
+   "sector": "health",
+   "type": "صيدلية",
+   "region": "منيل شيحة",
+   "lat": 29.95636,
+   "lng": 31.252236,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/4638589289",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "معهد الجيزة العالي للهندسة والتكنولوجيا",
+   "sector": "education",
+   "type": "جامعة / معهد",
+   "region": "تموه",
+   "lat": 29.930193,
+   "lng": 31.259031,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/6778846386",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "معهد الجيزة العالي للهندسة والتكنولوجيا طموه",
+   "sector": "education",
+   "type": "جامعة / معهد",
+   "region": "تموه",
+   "lat": 29.931209,
+   "lng": 31.260291,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/7167141086",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "E.E.A.A Cairo branch",
+   "sector": "government",
+   "region": "تموه",
+   "lat": 29.925706,
+   "lng": 31.262874,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/8154456319",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "معاهد المدينة العليا",
+   "sector": "education",
+   "type": "جامعة / معهد",
+   "region": "شبرامنت",
+   "lat": 29.932733,
+   "lng": 31.196508,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/9761055560",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "معاهد الفراعنة",
+   "sector": "education",
+   "type": "جامعة / معهد",
+   "region": "شبرامنت",
+   "lat": 29.93435,
+   "lng": 31.19649,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/10116112876",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "قسم شرطة",
+   "sector": "government",
+   "type": "قسم / مركز شرطة",
+   "region": "مدينة الحوامدية",
+   "lat": 29.898162,
+   "lng": 31.270528,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/10560740816",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "مركز شباب نزلة الاشطر",
+   "sector": "other",
+   "type": "مركز شباب / نادٍ",
+   "region": "شبرامنت",
+   "lat": 29.951773,
+   "lng": 31.200137,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/10807389210",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "مركز شرطة ابو النمرس",
+   "sector": "government",
+   "type": "قسم / مركز شرطة",
+   "region": "أبو النمرس",
+   "lat": 29.95793,
+   "lng": 31.212778,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/10819397035",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "مدرسة نيو ديسكفري",
+   "sector": "education",
+   "region": "شبرامنت",
+   "lat": 29.920394,
+   "lng": 31.203011,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/11111101594",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "مدرسة فيوتشر",
+   "sector": "education",
+   "region": "شبرامنت",
+   "lat": 29.920616,
+   "lng": 31.202818,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/11111117751",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "مكتب بريد نزلة الاشطر",
+   "sector": "utilities",
+   "type": "بريد",
+   "region": "شبرامنت",
+   "lat": 29.950875,
+   "lng": 31.199571,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/11637974774",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "الشهيد محمود عبد العظيم محجوب الابتدائية",
+   "sector": "education",
+   "type": "مدرسة ابتدائية",
+   "region": "شبرامنت",
+   "lat": 29.944468,
+   "lng": 31.189827,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/12213655599",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "crown college international school",
+   "sector": "education",
+   "type": "مدرسة خاصة",
+   "region": "شبرامنت",
+   "lat": 29.930476,
+   "lng": 31.166898,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/13336039003",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "صيدلية صبري الجديدة الحوامدية",
+   "sector": "health",
+   "type": "صيدلية",
+   "region": "مدينة الحوامدية",
+   "lat": 29.89439,
+   "lng": 31.259091,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/node/14125509810",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  },
+  {
+   "name": "Regitration office of Hawamdiya",
+   "sector": "government",
+   "type": "شهر عقاري وتوثيق",
+   "region": "مدينة الحوامدية",
+   "lat": 29.895936,
+   "lng": 31.265062,
+   "verification": "needs_review",
+   "source_name": "OpenStreetMap (ODbL) — رسم متطوعين، غير رسمي",
+   "source_url": "https://www.openstreetmap.org/way/1298720603",
+   "notes": "مأخوذ من خريطة OSM؛ الملكية والنوع والبيانات تحتاج مراجعة ميدانية."
+  }
+ ]
+}
