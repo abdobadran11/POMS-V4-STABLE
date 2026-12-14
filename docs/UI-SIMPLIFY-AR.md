@@ -108,7 +108,7 @@
 | `functional` (يشمل pw-presence 13، pw-missions 13، pw-report 19) | ناجحة |
 | `archive` (يشمل pw-classic 48، ui-archive 27، pw-archive 34) | ناجحة |
 | `monitor` · `system` · `security` | ناجحة (24 · 47 Chrome · 13 CSP) |
-| CI الكامل (`full_gate=true`) | انظر تقرير التسليم |
+| CI الكامل (`full_gate=true`) على المصدر المختبر `90f7caa` | **ناجح بالكامل** (static + 14 مرحلة + البوابة الكاملة): [التشغيل 49247153625](https://github.com/abdobadran11/POMS-V4-STABLE/actions/runs/49247153625) |
 
 ## 7) البواقي
 - **المواطن إلزامي** في ملف وارد/صادر جديد (قيد الخادم، انظر القسم 2). جعله اختياريًا يحتاج قرارًا منفصلًا.
