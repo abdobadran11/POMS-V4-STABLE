@@ -131,10 +131,10 @@ try {
 
   // ---------------------------------------------------------------- digits: Latin by default, Arabic-Indic on request, everywhere
   await open(page, 'dashboard'); await page.waitForTimeout(800);
-  const dashLatin = await page.evaluate(() => ({ tiles: document.querySelector('[data-testid=dash-widgets]').innerText, main: document.querySelector('#main-content').innerText }));
-  check('digits: Latin by default (tiles and dates carry no Arabic-Indic digit; names stored with them are data and untouched)', !/[٠-٩]/.test(dashLatin.tiles) && /\d{2}\/\d{2}\/\d{4}/.test(dashLatin.main), dashLatin.tiles);
+  const dashLatin = await page.evaluate(() => ({ tiles: document.querySelector('[data-testid=home-cards]').innerText, main: document.querySelector('#main-content').innerText }));
+  check('digits: Latin by default (the new home\'s tiles and date line (tables are checked below) carry no Arabic-Indic digit; names stored with them are data and untouched)', !/[٠-٩]/.test(dashLatin.tiles) && /20\d{2}/.test(dashLatin.main) && /\d/.test(dashLatin.tiles), dashLatin.tiles);
   await page.getByTestId('account-menu').click(); await page.getByTestId('numerals-toggle').click(); await page.locator('#main-content').waitFor(); await settle(page); await page.waitForTimeout(800);
-  const dashArabic = await page.evaluate(() => ({ main: document.querySelector('#main-content').innerText, stat: [...document.querySelectorAll('[data-testid=dash-widgets] b')].map((b) => b.textContent) }));
+  const dashArabic = await page.evaluate(() => ({ main: document.querySelector('#main-content').innerText, stat: [...document.querySelectorAll('[data-testid=home-cards] [dir=ltr]')].map((b) => b.textContent) }));
   check('digits: after choosing Arabic digits the tiles and tables on the home screen use them', dashArabic.stat.length > 0 && dashArabic.stat.every((t) => !/[0-9]/.test(t ?? '')) && /[٠-٩]/.test(dashArabic.main), dashArabic.stat);
   await open(page, 'incoming'); const rowArabic = await page.getByTestId('corr-table').innerText(); check('digits: the incoming table dates follow the same choice', /[٠-٩]/.test(rowArabic.replace(/REQ-\d{4}-\d{5}/g, '')), rowArabic.slice(0, 200));
   await page.getByTestId('account-menu').click(); await page.getByTestId('numerals-toggle').click(); await page.locator('#main-content').waitFor(); await settle(page);
