@@ -61,15 +61,19 @@ fi
 
 # ---------------------------------------------------------------- 3) real Chrome, then Firefox / WebKit (editor), on a fresh database
 if want chrome || want browsers; then
-  start_server poms_print_ui || exit 1
   if want chrome && [[ -f "$E2E/pw-print.mjs" ]]; then
+    start_server poms_print_ui || exit 1
     node "$E2E/pw-print.mjs" http://127.0.0.1:$PORT "$OUT/screenshots" "$(url poms_print_ui)" > "$OUT/pw-print.txt" 2>&1 || rc=1
+    cp "$WORK/server-$PORT.log" "$OUT/print-ui-server.log" 2>/dev/null
+    stop_port $PORT
   fi
+  # Firefox / WebKit get their own fresh database (the suite creates its own administrator)
   if want browsers && [[ -f "$E2E/pw-print-browsers.mjs" ]]; then
-    node "$E2E/pw-print-browsers.mjs" http://127.0.0.1:$PORT "$OUT/screenshots" "$(url poms_print_ui)" > "$OUT/pw-print-browsers.txt" 2>&1 || rc=1
+    start_server poms_print_br || exit 1
+    node "$E2E/pw-print-browsers.mjs" http://127.0.0.1:$PORT "$OUT/screenshots" "$(url poms_print_br)" > "$OUT/pw-print-browsers.txt" 2>&1 || rc=1
+    cp "$WORK/server-$PORT.log" "$OUT/print-br-server.log" 2>/dev/null
+    stop_port $PORT
   fi
-  cp "$WORK/server-$PORT.log" "$OUT/print-ui-server.log" 2>/dev/null
-  stop_port $PORT
 fi
 fi
 
