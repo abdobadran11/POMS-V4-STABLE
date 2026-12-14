@@ -19,7 +19,9 @@ const W = 1190; const H = 1684; const MARGIN = 105; const BOTTOM = 1520;
 interface Item { text: string; size: number; color: string; y: number; align: 'right' | 'center' }
 
 /** Lays the blocks out over as many A4 pages as needed (lines wrap by measured width, an over-long word is cut). */
-export async function renderPdf(spec: PdfSpec): Promise<Buffer> {
+/** The PDF bytes plus the plain text of each page (the archive indexes automatic documents from it directly: no OCR needed for text the system itself wrote). */
+export type PdfOut = Buffer & { pageTexts: string[] };
+export async function renderPdf(spec: PdfSpec): Promise<PdfOut> {
   const { createCanvas } = require('@napi-rs/canvas') as typeof import('@napi-rs/canvas');
   ensureLetterFont();
   const canvas = createCanvas(W, H); const ctx = canvas.getContext('2d');
@@ -75,10 +77,10 @@ export async function renderPdf(spec: PdfSpec): Promise<Buffer> {
     ctx.fillStyle = '#cccccc'; for (const ry of rules[i]) ctx.fillRect(MARGIN, ry, W - 2 * MARGIN, 2);
     ctx.fillStyle = '#555555'; ctx.textAlign = 'center'; ctx.font = '22px PomsLetter';
     ctx.fillText(`${spec.footer} · صفحة ${i + 1} من ${pages.length}`, W / 2, 1610);
-    const image = await pdf.embedPng(canvas.toBuffer('image/png'));
+    const image = await pdf.embedJpg(canvas.toBuffer('image/jpeg', 88)); // JPEG: embedding is a plain copy (a PNG is decoded and re-encoded by pdf-lib: ~10× slower)
     pdf.addPage([595.28, 841.89]).drawImage(image, { x: 0, y: 0, width: 595.28, height: 841.89 });
   }
-  return Buffer.from(await pdf.save({ useObjectStreams: false }));
+  return Object.assign(Buffer.from(await pdf.save({ useObjectStreams: false })), { pageTexts: pages.map((pg, i) => [i === 0 ? spec.heading : '', i === 0 ? spec.subtitle ?? '' : '', ...pg.map((it) => it.text), spec.footer].filter(Boolean).join('\n')) });
 }
 
 /** Cairo wall-clock text for a moment (all step times in the archive are shown in Africa/Cairo). */

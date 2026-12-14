@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { PoolClient } from 'pg';
 import { appendAuditPg } from '../pgStore.ts';
 import { kickQueue } from '../dms/jobs.ts';
-import { ARCHIVE_ROOTS, OWNER_ONLY_ROOTS, createDocument, createFolder, getFolder, mimeOf, putBlob, q, tmpDir, tx, type FolderRow } from '../dms/store.ts';
+import { ARCHIVE_ROOTS, OWNER_ONLY_ROOTS, createDocument, createFolder, getFolder, mimeOf, normalizeArabic, putBlob, q, tmpDir, tx, type FolderRow } from '../dms/store.ts';
 
 export const SYSTEM_ACTOR = { uid: 'system', username: 'system', fullName: 'النظام (الأرشيف المنظّم)' };
 export type Actor = { uid: string; username?: string; fullName: string };
@@ -108,6 +108,15 @@ export async function storeAutoDoc(d: AutoDoc): Promise<{ documentId: string; ar
   const sha = sha256(d.pdf);
   const tmp = path.join(tmpDir(), `auto-${crypto.randomUUID()}`);
   try { await fsp.writeFile(tmp, d.pdf); await putBlob(tmp, sha, d.pdf.length, d.mime ?? 'application/pdf'); } finally { await fsp.rm(tmp, { force: true }); }
+  const pageTexts: string[] = (d.pdf as Buffer & { pageTexts?: string[] }).pageTexts ?? [];
+  /** The text of an automatic document is known: index it directly (searchable at once, no OCR queue, no CPU burnt re-reading what the system wrote). */
+  const indexNow = async (docId: string, client: PoolClient) => {
+    if (!pageTexts.length) return;
+    await q('DELETE FROM dms_pages WHERE document_id = $1', [docId], client);
+    for (const [i, t] of pageTexts.entries()) await q(`INSERT INTO dms_pages (document_id, page_no, label, text, norm, source) VALUES ($1,$2,'',$3,$4,'system')`, [docId, i + 1, t, normalizeArabic(t)], client);
+    await q(`UPDATE dms_documents SET index_status = 'done', index_error = '' WHERE id = $1`, [docId], client);
+    await q(`DELETE FROM dms_jobs WHERE document_id = $1 AND kind = 'extract' AND status = 'queued'`, [docId], client);
+  };
   const out = await tx(async (client) => {
     const locked = (await q<Item>('SELECT * FROM archive_items WHERE kind = $1 AND ref = $2 FOR UPDATE', [d.kind, d.ref], client))[0];
     const cur = locked.document_id ? (await q<{ id: string; archive_no: string; version: number }>('SELECT id, archive_no, version FROM dms_documents WHERE id = $1', [locked.document_id], client))[0] : undefined;
@@ -118,6 +127,7 @@ export async function storeAutoDoc(d: AutoDoc): Promise<{ documentId: string; ar
         [crypto.randomUUID(), cur.id, v, sha, d.pdf.length, d.name, d.note ?? '', actor.uid, actor.fullName], client);
       await q(`UPDATE dms_documents SET version = $2, sha256 = $3, size = $4, index_status = 'pending', updated_at = now() WHERE id = $1`, [cur.id, v, sha, d.pdf.length], client);
       await q(`INSERT INTO dms_jobs (id, kind, document_id) VALUES ($1,'extract',$2)`, [crypto.randomUUID(), cur.id], client);
+      await indexNow(cur.id, client);
       await markArchived(d.kind, d.ref, { folderId: d.folder.id, fingerprint: d.fingerprint, sha, version: v }, client);
       return { documentId: cur.id, archiveNo: cur.archive_no, version: v, created: false, changed: true };
     }
@@ -125,6 +135,7 @@ export async function storeAutoDoc(d: AutoDoc): Promise<{ documentId: string; ar
       folderId: d.folder.id, name: d.name, sha256: sha, size: d.pdf.length, emp: actor, source: 'system', status: 'final', locked: true, confidentiality: d.confidentiality ?? 1,
       title: d.title, docType: d.docType, category: d.category, ministryId: d.ministryId ?? null,
     }, client);
+    await indexNow(doc.id, client);
     await markArchived(d.kind, d.ref, { folderId: d.folder.id, documentId: doc.id, fingerprint: d.fingerprint, sha, version: 1 }, client);
     return { documentId: doc.id, archiveNo: doc.archiveNo, version: 1, created: true, changed: true };
   });

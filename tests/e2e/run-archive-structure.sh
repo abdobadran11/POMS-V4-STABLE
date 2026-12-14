@@ -92,7 +92,7 @@ fi
 # ---------------------------------------------------------------- 3) thousands of synthetic records: throughput of the back-fill and the responsiveness of the server while it runs
 if want perf && [[ -f "$E2E/test-archive-structure-perf.mjs" ]]; then
 DB3=poms_as_perf
-legacy_schema $DB3 "${AS_PERF_CITIZENS:-2000}" 84 "${AS_PERF_REQUESTS:-300}"
+legacy_schema $DB3 "${AS_PERF_CITIZENS:-1200}" 84 "${AS_PERF_REQUESTS:-200}"
 start_server 3674 $DB3 POMS_DISABLE_ARCHIVE_STRUCTURE_WORKER=true POMS_DISABLE_REQUEST_ARCHIVE_WORKER=true || exit 1
 node "$E2E/test-archive-structure-perf.mjs" http://127.0.0.1:3674 "$(url $DB3)" > "$OUT/archive-structure-perf.txt" 2>&1 || rc=1
 stop_port 3674

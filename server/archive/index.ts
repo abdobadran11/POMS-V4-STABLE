@@ -92,7 +92,8 @@ export function registerArchiveStructureRoutes(app: Express, ctx: ChatContext) {
   app.post('/api/archive-structure/run', requireAuth, requirePerm('archive.admin'), asyncHandler(async (req, res) => {
     const me = req.employee!;
     resetRootCache();
-    const report = await runArchiveBackfill({ batch: 200, maxRounds: 1000, ignoreBackoff: true, daily: req.body?.daily !== false });
+    const num = (v: unknown, d: number, max: number) => Math.max(1, Math.min(Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : d, max));
+    const report = await runArchiveBackfill({ batch: num(req.body?.batch, 200, 1000), maxRounds: num(req.body?.maxRounds, 1000, 1000), pauseMs: Math.min(1000, Math.max(0, Number(req.body?.pauseMs) || 0)), ignoreBackoff: true, daily: req.body?.daily !== false });
     await appendAuditPg({ actorUid: me.uid, actorUsername: me.username, actorName: me.fullName, action: 'معالجة الأرشيف المنظّم', module: 'archive', targetType: 'archive-structure', targetId: 'run',
       details: `مواطنون ${report.citizens}، جهات ${report.ministries}، ملفات طلبات ${report.requests}، ردود استمارات ${report.submissions}، فشل ${report.failed}، متبقٍ ${Object.values(report.remaining).reduce((a, b) => a + b, 0)}` });
     res.json({ report, status: await archiveStructureStatus() });
