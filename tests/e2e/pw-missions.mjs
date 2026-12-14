@@ -23,7 +23,7 @@ try {
   console.log('--- employee: request, start, return');
   const w = await open(worker); const page = w.page;
   await page.getByRole('heading', { name: 'المأموريات', exact: true }).waitFor({ timeout: 30000 });
-  check('the page is right-to-left and explains that no location is tracked', await page.locator('section[dir=rtl]').count() === 1 && await page.getByText('لا تتبع للموقع').count() === 1);
+  check('the page is right-to-left and explains that no location is tracked', await page.locator('section[dir=rtl]').count() === 1 && (await (async () => { await page.getByTestId('info-hint').first().click(); const t = await page.locator('dialog[open][data-testid=info-hint-dialog]').innerText(); await page.keyboard.press('Escape'); return /لا يوجد تتبع للموقع/.test(t); })()));
   await page.getByLabel('الجهة').fill('وزارة الاختبار'); await page.getByLabel('الهدف').fill('متابعة طلب اختباري');
   const dt = page.locator('input[type=datetime-local]'); await dt.nth(0).fill(wall(Date.now() - 5 * 60000)); await dt.nth(1).fill(wall(Date.now() + 2 * 3600000));
   await page.getByRole('button', { name: 'تسجيل الطلب' }).click();
