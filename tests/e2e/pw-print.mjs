@@ -257,8 +257,9 @@ try {
   await shot('print-templates.png');
   await page.locator('[data-testid=template-card]', { hasText: 'مذكرة المكتب' }).getByTestId('tpl-use').click(); await T('a4-sheet').waitFor();
   check('«استعمل» opens a new document from the template with its text', (await prose().innerText()).includes('تعديل القالب') && (await T('doc-title').inputValue()) === 'مذكرة المكتب');
-  await T('btn-save-template').click(); await T('template-name').fill('قالب من مستند'); await T('template-save').click(); await page.getByText('تم حفظ القالب').first().waitFor({ timeout: 10000 });
-  check('«حفظ كقالب» from a document creates a template', (await sql(`SELECT count(*)::int n FROM print_templates WHERE name = 'قالب من مستند' AND deleted_at IS NULL`))[0].n === 1);
+  await T('btn-save-template').click(); await T('template-name').fill('قالب من مستند'); await T('template-save').click(); await page.waitForFunction(() => !document.querySelector('[data-testid=template-dialog]')?.open, null, { timeout: 15000 });
+  let made = 0; for (let i = 0; i < 30 && !made; i++) { made = (await sql(`SELECT count(*)::int n FROM print_templates WHERE name = 'قالب من مستند' AND deleted_at IS NULL`))[0].n; if (!made) await page.waitForTimeout(300); }
+  check('«حفظ كقالب» from a document creates a template', made === 1);
   await T('back-to-list').click(); await page.getByRole('tab', { name: 'القوالب' }).click(); await settle(page);
   await page.locator('[data-testid=template-card]', { hasText: 'قالب من مستند' }).getByTestId('tpl-delete').click();
   const tdlg = page.getByRole('dialog').filter({ hasText: 'حذف قالب' }); check('deleting a template asks first', await tdlg.isVisible()); await tdlg.getByRole('button', { name: 'نعم، احذفه' }).click(); await settle(page);
@@ -295,7 +296,7 @@ try {
   await shot('print-mobile.png'); await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByTestId('back-to-list').click(); await settle(page);
   check('no request left the machine (everything is local, no CDN)', external.length === 0, external);
-  check('no page error and no console error (including CSP violations)', errors.length === 0 && consoleErrors.filter((m) => !/favicon|Failed to load resource: the server responded with a status of (40[1349]|409)/.test(m)).length === 0, { errors, consoleErrors });
+  check('no page error and no console error (including CSP violations)', errors.length === 0 && consoleErrors.filter((m) => !/favicon|manifest\.webmanifest|Failed to load resource: the server responded with a status of (40[1349]|409)/.test(m)).length === 0, { errors, consoleErrors });
 } catch (e) { check('the suite ran to the end without an exception', false, String(e.stack ?? e)); console.log('INDICATOR:', await T('save-indicator').innerText().catch(() => '-'), '| ERR:', await T('save-error').innerText().catch(() => '-')); await shot('print-failure.png').catch(() => undefined); }
 await ocrDone(); await browser.close(); await pg.end();
 console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);

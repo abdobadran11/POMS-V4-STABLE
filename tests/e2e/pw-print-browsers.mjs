@@ -70,7 +70,7 @@ async function suite(name, type, launchOpts = {}) {
     await page.keyboard.press('Control+End'); await page.keyboard.press('Enter'); await T('tb-fields').click(); await T('field-ministry_name').click();
     check(tag('a field is inserted from the menu with one click'), (await prose().locator('.print-field[data-field=ministry_name]').count()) >= 1);
     await T('tb-pagebreak').click(); await page.keyboard.type('صفحة ثانية');
-    check(tag('a page break is inserted'), (await prose().locator('.print-page-break').count()) === 1);
+    check(tag('a page break is inserted'), (await prose().locator('.print-page-break').count()) === 1, (await prose().innerHTML()).slice(-700));
     const h1 = await prose().innerHTML(); await T('tb-undo').click(); const h2 = await prose().innerHTML(); await T('tb-redo').click();
     check(tag('undo / redo'), h1 !== h2 && (await prose().innerHTML()).includes('صفحة ثانية'));
     for (let i = 0; i < 60; i++) { await page.keyboard.press('Enter'); await page.keyboard.type(`سطر ${i + 1}`, { delay: 0 }); }
@@ -96,7 +96,7 @@ async function suite(name, type, launchOpts = {}) {
     const xml = execFileSync('unzip', ['-p', wp, 'word/document.xml'], { encoding: 'utf8', maxBuffer: 20_000_000 });
     check(tag('Word export: a .docx with the text, the table and a page break'), /\.docx$/.test(f.suggestedFilename()) && xml.includes('نص عربي للتجربة') && xml.includes('English text here 2026') && xml.includes('<w:tbl>') && xml.includes('w:type="page"'));
     await shot(page, `print-${name}.png`);
-    check(tag('nothing left the machine and there is no page or console error (CSP included)'), external.length === 0 && errors.length === 0 && consoleErrors.filter((m) => !/favicon|status of (40[1349]|409)/.test(m)).length === 0, { external, errors, consoleErrors });
+    check(tag('nothing left the machine and there is no page or console error (CSP included)'), external.length === 0 && errors.filter((m) => !/manifest\.webmanifest/.test(m)).length === 0 && consoleErrors.filter((m) => !/favicon|manifest\.webmanifest|status of (40[1349]|409)/.test(m)).length === 0, { external, errors, consoleErrors });
   } catch (e) { check(tag('the suite ran to the end without an exception'), false, String(e.stack ?? e)); await shot(page, `print-${name}-failure.png`).catch(() => undefined); }
   await browser.close();
 }

@@ -38,12 +38,12 @@ export function PrintCenter({ legacy }: { legacy?: ReactNode }) {
   return (
     <div className="print-app" dir="rtl" data-testid="print-center">
       <PageHeader title="الطباعة" description="اكتب خطابًا أو مذكرة على صفحة A4، وأدرج البيانات بنقرة، ثم اطبعه أو احفظه في الأرشيف." actions={<Button variant="secondary" icon={<HelpCircle className="size-5" />} onClick={() => void replayTour()} data-testid="tour-again">جولة سريعة</Button>} />
+      <PrintTour open={tour} onDone={finishTour} />
       <Tabs<Tab> items={items} value={tab} onChange={setTab} label="أقسام الطباعة" idBase="print" className="mb-5" />
       <TabPanel base="print" id="documents" active={tab === 'documents'}><DocumentsTab state={state} onOpen={setOpen} refreshKey={tick} /></TabPanel>
       <TabPanel base="print" id="templates" active={tab === 'templates'}><TemplatesTab state={state} onUse={(id, name) => void useTemplate(id, name)} /></TabPanel>
       <TabPanel base="print" id="letterheads" active={tab === 'letterheads'}><LetterheadsTab state={state} /></TabPanel>
       {legacy && <TabPanel base="print" id="legacy" active={tab === 'legacy'}>{legacy}</TabPanel>}
-      <PrintTour open={tour} onDone={finishTour} />
     </div>
   );
 }

@@ -59,7 +59,8 @@ try {
   check('Excel export (citizens): a workbook with the imported citizen', exC.name.endsWith('.xlsx') && (() => { const w = XLSX.read(exC.buf); return XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]]).some((r) => String(r['الرقم القومي']) === nid); })(), exC.name);
 
   // ---- Word export loads docx on click
-  await open('letters'); check('letters screen open: docx not loaded yet', !(await resources()).some((u) => /docx/.test(u)));
+  await page.evaluate(() => localStorage.setItem('poms_show_legacy_ui', '1')); // the old letters screen (with «تصدير DOCX») sits in the «الخطابات القديمة» tab while the legacy switch is on
+  await open('letters'); await page.getByRole('tab', { name: 'الخطابات القديمة' }).click({ timeout: 15000 }); check('letters screen open: docx not loaded yet', !(await resources()).some((u) => /docx/.test(u)));
   const dx = await download(() => page.getByRole('button', { name: 'تصدير DOCX' }).click());
   check('Word export: a .docx file is downloaded (zip header, Word body part)', dx.name.endsWith('.docx') && dx.buf.subarray(0, 2).toString() === 'PK' && dx.buf.includes(Buffer.from('word/document.xml')), dx.name);
   check('Word export: success message', await toast(/تم تصدير ملف Word/));

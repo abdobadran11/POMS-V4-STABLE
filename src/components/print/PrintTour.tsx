@@ -1,6 +1,8 @@
-// A short first-time tour (four steps). Shown once per employee (the server remembers it); «جولة سريعة» shows it again.
+// A short first-time tour (a welcome and four steps). Shown once per employee (the server remembers it); «جولة سريعة» shows it again.
+// It is an ordinary card at the top of the screen, NOT a blocking dialog: the menu and the rest of the screen stay usable while it is open.
+import { X } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Modal } from '../../ui';
+import { Button, IconButton } from '../../ui';
 
 const STEPS = [
   { title: 'أهلًا بك في الطباعة', text: 'هنا تكتب الخطابات والمذكرات والإفادات وتطبعها في دقيقة. كل شيء في مكان واحد: المستندات، القوالب، والترويسات.' },
@@ -12,15 +14,20 @@ const STEPS = [
 
 export function PrintTour({ open, onDone }: { open: boolean; onDone: () => void }) {
   const [i, setI] = useState(0); const last = i === STEPS.length - 1; const s = STEPS[i];
+  if (!open) return null;
   return (
-    <Modal open={open} onClose={onDone} dismissOnBackdrop={false} title={s.title} testId="print-tour"
-      footer={<>
-        <Button size="lg" onClick={() => (last ? onDone() : setI(i + 1))} data-autofocus data-testid="tour-next">{last ? 'ابدأ الآن' : 'التالي'}</Button>
+    <section role="region" aria-label="جولة تعريفية قصيرة" data-testid="print-tour" className="pc-card" style={{ marginBottom: '1.5rem', borderColor: 'var(--ui-brand)' }}>
+      <div className="pc-row" style={{ justifyContent: 'space-between' }}>
+        <h2 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 700 }}>{s.title}</h2>
+        <IconButton label="إغلاق الجولة" onClick={onDone} data-testid="tour-close"><X className="size-5" /></IconButton>
+      </div>
+      <p style={{ fontSize: '1.0625rem', lineHeight: 1.9, color: 'var(--ui-text)' }}>{s.text}</p>
+      <div className="pc-row">
+        <Button size="lg" onClick={() => (last ? onDone() : setI(i + 1))} data-testid="tour-next">{last ? 'ابدأ الآن' : 'التالي'}</Button>
         {i > 0 && <Button size="lg" variant="secondary" onClick={() => setI(i - 1)}>السابق</Button>}
         {!last && <Button size="lg" variant="ghost" onClick={onDone} data-testid="tour-skip">تخطي</Button>}
-      </>}>
-      <p style={{ fontSize: '1.0625rem', lineHeight: 1.9 }}>{s.text}</p>
-      <div className="pc-tour-dots" aria-label={`الخطوة ${i + 1} من ${STEPS.length}`}>{STEPS.map((_, k) => <span key={k} aria-current={k === i} />)}</div>
-    </Modal>
+        <div className="pc-tour-dots" role="img" aria-label={`الخطوة ${i + 1} من ${STEPS.length}`} style={{ marginInlineStart: 'auto', marginTop: 0 }}>{STEPS.map((_, k) => <span key={k} aria-current={k === i} />)}</div>
+      </div>
+    </section>
   );
 }

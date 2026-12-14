@@ -82,6 +82,14 @@ export const A4Editor = forwardRef<A4EditorHandle, Props>(function A4Editor({ in
   const inTable = on('table'); const imageSelected = on('image');
   const off = !editable;
 
+  /** A page break belongs between blocks of the page, never inside a table cell (the PDF ignores it there): inside a table it goes right after the table. */
+  function insertBreak() {
+    const ed = editorRef.current; if (!ed) return; setMenu('');
+    const { $from } = ed.state.selection;
+    for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'table') { ed.chain().focus().insertContentAt($from.after(d), { type: 'pageBreak' }).run(); return; }
+    ed.chain().focus().insertPageBreak().run();
+  }
+
   async function addImage(f: File | undefined) {
     if (!f) return; setErr('');
     try { const src = await imageToDataUrl(f); run((c) => (c as { setImage: (a: unknown) => { run: () => void } }).setImage({ src, alt: f.name.replace(/\.[^.]+$/, ''), width: 360 }).run()); }
@@ -148,7 +156,7 @@ export const A4Editor = forwardRef<A4EditorHandle, Props>(function A4Editor({ in
               ))}
             </div>
           )}
-          <Btn label="فاصل صفحة" disabled={off} onClick={() => run((c) => (c as any).insertPageBreak().run())} testId="tb-pagebreak"><Scissors className="size-5" /></Btn>
+          <Btn label="فاصل صفحة" disabled={off} onClick={insertBreak} testId="tb-pagebreak"><Scissors className="size-5" /></Btn>
         </div>
         <div className="pe-group pe-pop">
           <button type="button" aria-haspopup="menu" aria-expanded={menu === 'fields'} disabled={off} onMouseDown={(ev) => ev.preventDefault()} onClick={() => setMenu(menu === 'fields' ? '' : 'fields')} className="ui-focus pe-btn pe-btn-text pe-btn-fields" data-testid="tb-fields"><Tag className="size-5" /> إدراج حقل</button>
