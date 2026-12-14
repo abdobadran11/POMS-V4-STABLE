@@ -53,6 +53,7 @@ try {
   await page.getByText('المحاولات المتبقية: 2').first().waitFor({ timeout: 15000 }).then(() => check('a wrong code shows the attempts left (2)', true), () => check('a wrong code shows the attempts left (2)', false, 'message not shown'));
   await codeBox.fill(acc.code); await page.getByRole('button', { name: 'تأكيد وتفعيل' }).click(); await page.getByText('تم تفعيل الجهاز').waitFor({ timeout: 20000 });
   await page.getByText('هاتف المالك التجريبي').first().waitFor({ timeout: 15000 }).catch(() => {});   // message first, device list refresh right after
+  await page.getByText('فعّال', { exact: true }).first().waitFor({ timeout: 15000 }).catch(() => {});   // …and the «active» chip of that row (the check below asserts exactly the same things; it only waits for the refresh instead of racing it)
   check('the right code activates the device: it appears as active with its fingerprint, and the first snapshot exists', await page.getByText('هاتف المالك التجريبي').count() >= 1 && await page.getByText('فعّال', { exact: true }).count() >= 1 && fs.existsSync(path.join(MONOUT, 'snapshot.json')));
   const first = await step(phone, new Uint8Array(fs.readFileSync(path.join(MONOUT, 'snapshot.json'))), Date.now() + 1000); check('the real consumer opens the snapshot the panel produced', first.action === 'ok', first);
   await shot(page, 'monitor-3-active');
