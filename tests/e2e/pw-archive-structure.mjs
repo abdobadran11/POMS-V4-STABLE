@@ -13,10 +13,19 @@ const external = []; const errors = [];
 const newContext = async () => { const ctx = await browser.newContext({ viewport: { width: 1366, height: 950 }, locale: 'ar-EG', reducedMotion: 'reduce' });
   await ctx.route('**/*', (r) => { const u = r.request().url(); if (/^(https?|wss?):\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u) || /^(data|blob|about|chrome|chrome-extension):/.test(u)) return r.continue(); external.push(u); return r.abort(); });
   const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e).slice(0, 200))); return { ctx, page }; };
-const login = async (page, u, p) => { await page.goto(BASE + '/'); return page.evaluate(async ([u, p]) => { const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: u, password: p }) }); return r.status; }, [u, p]); };
+let TOKEN = '';
+const login = async (page, u, p) => { await page.goto(BASE + '/'); return page.evaluate(async ([u, p]) => { const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ username: u, password: p }) }); const d = await r.json().catch(() => ({})); return [r.status, d.token ?? '']; }, [u, p]).then(([st, tok]) => { TOKEN = tok; return st; }); };
+const setLegacy = (page, on) => page.evaluate(async ([v, tok]) => { const h = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', Authorization: `Bearer ${tok}` }; const r = await fetch('/api/ui-flags', { method: 'PUT', credentials: 'same-origin', headers: h, body: JSON.stringify({ showLegacyUi: v }) }); const g = await (await fetch('/api/ui-flags', { credentials: 'same-origin', headers: h })).json(); return [r.status, g.showLegacyUi]; }, [on, TOKEN]);
 const shot = (page, n) => page.screenshot({ path: path.join(OUT, n) });
 const items = (page) => page.$$eval('[data-testid=dms-item]', (els) => els.map((e) => e.getAttribute('data-name')));
-const openArchive = async (page) => { await page.goto(BASE + '/#archive'); await page.reload(); await page.getByRole('tab', { name: 'المستكشف', exact: true }).waitFor({ timeout: 20000 }); await page.getByRole('tab', { name: 'المستكشف', exact: true }).click(); await settle(page); };
+const openArchive = async (page) => {   // the app loads the account and the interface switches before it draws the tabs: wait generously and, if the tab bar did not come, load the page once more
+  const tab = page.getByRole('tab', { name: 'المستكشف', exact: true });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.goto(BASE + '/#archive'); await page.reload();
+    if (await tab.waitFor({ timeout: attempt ? 45000 : 25000 }).then(() => true, () => false)) break;
+  }
+  await tab.waitFor({ timeout: 5000 }); await tab.click(); await settle(page);
+};
 const into = async (page, name) => { await page.locator(`[data-testid=dms-item][data-name="${name}"]`).first().dblclick(); await page.waitForFunction((n) => !document.querySelector(`[data-testid=dms-item][data-name="${n}"]`), name, { timeout: 15000 }).catch(() => undefined); await page.waitForTimeout(300); await settle(page); };
 const has = async (page, name) => (await items(page)).includes(name);
 try {
@@ -34,7 +43,7 @@ try {
   check('the citizen folder: data card + «الطلبات (وارد وصادر)» + «الأوراق التي قدّمها»', await has(page, 'بطاقة البيانات.pdf') && await has(page, 'الطلبات (وارد وصادر)') && await has(page, 'الأوراق التي قدّمها'), await items(page));
   await shot(page, 'as-citizen.png');
   await into(page, 'الأوراق التي قدّمها'); check('the paper the citizen brought with the request shows in «الأوراق التي قدّمها»', (await items(page)).some((n) => n.includes('طلب_يدوي')), await items(page));
-  await page.goBack().catch(() => undefined); await openArchive(page); await into(page, 'المواطنون'); await into(page, `${c.full_name} — ${c.national_id}`);
+  await openArchive(page); await into(page, 'المواطنون'); await into(page, `${c.full_name} — ${c.national_id}`);
   await into(page, 'الطلبات (وارد وصادر)');
   const fileFolder = (await items(page)).find((n) => n.startsWith(c.request_number));
   check('«الطلبات (وارد وصادر)» shows the request file folder and the request PDF', !!fileFolder && await has(page, `${c.request_number}.pdf`), await items(page));
@@ -55,7 +64,14 @@ try {
   check('«السجل الأمني/السنة/الشهر» holds the daily document (the administrator is the system administrator)', await has(page, `${R}.pdf`), await items(page)); await shot(page, 'as-security.png');
   await openArchive(page); await into(page, 'الاستمارات الإلكترونية'); check('«الاستمارات الإلكترونية» shows the forms', (await items(page)).length >= 2, await items(page));
   const bodyText = await page.evaluate(() => document.body.innerText);
-  check('the old screens stay: the explorer still has «المستندات الآلية» and the classic archive tab', !!(await page.getByRole('tab', { name: /الأرشيف التقليدي/ }).count()) && bodyText.length > 100);
+  // the interface switch «showLegacyUi» (ui-simplify) hides the classic archive tab by default; the data and the explorer folder «المستندات الآلية» stay, and the switch brings the tab back
+  await openArchive(page);
+  check('the existing «المستندات الآلية» folder stays in the explorer; the classic archive tab is hidden by default (legacy switch OFF) and comes back with the switch', (await items(page)).includes('المستندات الآلية') && (await page.getByRole('tab', { name: /الأرشيف التقليدي/ }).count()) === 0 && bodyText.length > 100);
+  const onRes = await setLegacy(page, true);
+  const flagOn = onRes[1];
+  await openArchive(page); const tabs = await page.getByRole('tab').allInnerTexts();
+  check('legacy switch ON: the classic archive tab is back next to the new structure', flagOn === true && tabs.some((t) => /الأرشيف التقليدي/.test(t)) && (await items(page)).includes('المواطنون'), { onRes, tabs });
+  await setLegacy(page, false);
   // limited accounts
   for (const [label, cred, want, notWant] of [['an archive account without citizen / request permission', S.archonly, ['المستندات الآلية'].filter(() => false), ['المواطنون', 'الوارد', 'الصادر', 'السجل الأمني', 'حركة الموظفين']], ['an account that sees citizens but not requests', S.citonly, ['المواطنون'], ['الوارد', 'الصادر', 'السجل الأمني', 'حركة الموظفين']], ['the office owner', S.owner, ['السجل الأمني', 'حركة الموظفين'], []]]) {
     const { page: p2 } = await newContext(); await login(p2, cred[0], cred[1]); await openArchive(p2); const r = await items(p2);
