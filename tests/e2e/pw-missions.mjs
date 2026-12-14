@@ -22,7 +22,7 @@ async function open(user, viewport = { width: 1280, height: 900 }) {
 try {
   console.log('--- employee: request, start, return');
   const w = await open(worker); const page = w.page;
-  await page.getByRole('heading', { name: 'المأموريات والعمل الميداني' }).waitFor({ timeout: 30000 });
+  await page.getByRole('heading', { name: 'المأموريات', exact: true }).waitFor({ timeout: 30000 });
   check('the page is right-to-left and explains that no location is tracked', await page.locator('section[dir=rtl]').count() === 1 && await page.getByText('لا تتبع للموقع').count() === 1);
   await page.getByLabel('الجهة').fill('وزارة الاختبار'); await page.getByLabel('الهدف').fill('متابعة طلب اختباري');
   const dt = page.locator('input[type=datetime-local]'); await dt.nth(0).fill(wall(Date.now() - 5 * 60000)); await dt.nth(1).fill(wall(Date.now() + 2 * 3600000));
@@ -33,7 +33,7 @@ try {
   const mine = (await (await fetch(BASE + '/api/missions', { headers: hdr((await api('POST', '/api/auth/login', { username: worker.username, password: worker.password })).data.token) })).json()).missions;
   check('the server stored exactly one pending mission for the employee', mine.length === 1 && mine[0].status === 'pending' && mine[0].employee_uid === worker.uid, mine);
   console.log('--- manager approves in the browser');
-  const m = await open({ username: admin.user, password: admin.pass }); await m.page.getByRole('heading', { name: 'المأموريات والعمل الميداني' }).waitFor({ timeout: 30000 });
+  const m = await open({ username: admin.user, password: admin.pass }); await m.page.getByRole('heading', { name: 'المأموريات', exact: true }).waitFor({ timeout: 30000 });
   await m.page.getByText('مأموريات المكتب').waitFor({ timeout: 10000 });
   await m.page.locator('div').filter({ hasText: 'pw_msn_worker' }).filter({ has: m.page.getByRole('button', { name: 'اعتماد', exact: true }) }).last().getByRole('button', { name: 'اعتماد', exact: true }).click(); await m.page.getByRole('button', { name: 'تأكيد الإجراء' }).click();
   await m.page.getByText('معتمدة').first().waitFor({ timeout: 15000 }).then(() => check('the manager approves from the screen', true), () => check('the manager approves from the screen', false));
@@ -46,14 +46,14 @@ try {
   await page.screenshot({ path: path.join(OUT, 'missions-desktop.png') });
   await w.ctx.close();
   console.log('--- phone width');
-  const ph = await open(worker, { width: 390, height: 844 }); await ph.page.getByRole('heading', { name: 'المأموريات والعمل الميداني' }).waitFor({ timeout: 30000 });
+  const ph = await open(worker, { width: 390, height: 844 }); await ph.page.getByRole('heading', { name: 'المأموريات', exact: true }).waitFor({ timeout: 30000 });
   check('no sideways scrolling at 390px', await ph.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   const small = await ph.page.evaluate(() => [...document.querySelectorAll('section button, section input, section select, section textarea')].filter((e) => e.offsetParent && !(e instanceof HTMLInputElement && e.type === 'hidden')).map((e) => ({ t: (e.textContent || e.getAttribute('aria-label') || e.type || '').slice(0, 20), h: Math.round(e.getBoundingClientRect().height) })).filter((x) => x.h < 44));
   check('every button and field in the mission page is at least 44px tall', small.length === 0, small);
   await ph.page.screenshot({ path: path.join(OUT, 'missions-phone.png'), fullPage: true }); await ph.ctx.close();
   console.log('--- employee without the permission');
   const o = await open(outsider); await o.page.waitForTimeout(1500);
-  check('the page content is not shown and the menu has no missions entry', await o.page.getByRole('heading', { name: 'المأموريات والعمل الميداني' }).count() === 0 && await o.page.getByRole('link', { name: 'المأموريات' }).count() + await o.page.getByRole('button', { name: 'المأموريات' }).count() === 0);
+  check('the page content is not shown and the menu has no missions entry', await o.page.getByRole('heading', { name: 'المأموريات', exact: true }).count() === 0 && await o.page.getByRole('link', { name: 'المأموريات' }).count() + await o.page.getByRole('button', { name: 'المأموريات' }).count() === 0);
   const direct = await api('GET', '/api/missions', undefined, (await api('POST', '/api/auth/login', { username: outsider.username, password: outsider.password })).data.token);
   check('and the server answers 403 to the same employee', direct.status === 403); await o.ctx.close();
   check('no page errors in the browser', errors.length === 0, errors);

@@ -22,7 +22,7 @@ try {
   await hb(1, false); await sleep(2300); await hb(2, true);
   console.log('--- the owner');
   const o = await open(owner); const page = o.page; await page.getByRole('heading', { name: 'المتابعة الحية' }).waitFor({ timeout: 30000 });
-  check('right-to-left page that says what the figure is and is not (estimate, no other applications, not an attendance record)', await page.locator('section[dir=rtl]').count() === 1 && await page.getByRole('note').filter({ hasText: 'لا يراقب أي برنامج آخر' }).count() === 1);
+  check('right-to-left page that says what the figure is and is not (estimate, no other applications, not an attendance record)', await page.locator('section[dir=rtl]').count() === 1 && (await (async () => { await page.getByTestId('info-hint').first().click(); const t = await page.locator('dialog[open][data-testid=info-hint-dialog]').innerText(); await page.keyboard.press('Escape'); return /لا يراقب أي برنامج آخر/.test(t) && /ليس سجل حضور رسميًا/.test(t); })()));
   const card = page.getByTestId('person-' + emp.uid); await card.waitFor({ timeout: 15000 });
   check('the scope shown is «جميع الموظفين»', await page.getByText('النطاق: جميع الموظفين').count() === 1);
   check('the employee who just interacted is «يعمل الآن» with the time they came', (await card.textContent()).includes('يعمل الآن') && (await card.textContent()).includes('حضر اليوم'), await card.textContent());
@@ -37,7 +37,7 @@ try {
   const e = await open(emp); await e.page.getByRole('heading', { name: 'المتابعة الحية' }).waitFor({ timeout: 30000 });
   await e.page.getByTestId('person-' + emp.uid).waitFor({ timeout: 15000 });
   check('the employee sees only their own card and no other name', await e.page.locator('[data-testid^="person-"]').count() === 1 && await e.page.getByText(other.fullName).count() === 0 && await e.page.getByText('النطاق: الحساب نفسه').count() === 1);
-  check('the employee has no access-log tab', await e.page.getByRole('tab').count() === 0);
+  check('the employee has no access-log tab', await e.page.locator('section[aria-label="المتابعة الحية"] [role=tab]').count() === 0);
   await e.ctx.close();
   console.log('--- phone width');
   const ph = await open(owner, { width: 390, height: 844 }); await ph.page.getByTestId('person-' + emp.uid).waitFor({ timeout: 30000 });
