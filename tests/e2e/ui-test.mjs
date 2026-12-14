@@ -68,6 +68,7 @@ try {
   check('page uses the MP photo icon', brand.icon);
   check('developer credit kept', await admin.evaluate(`return document.body.innerText.includes('© ٢٠٢٦ عبده بدران — جميع الحقوق محفوظة');`));
   check('admin login', (await admin.evaluate(login('boss', st.admin))) === 200);
+  await (await import('./lib/legacy.mjs')).enableLegacyUi(BASE, 'boss', st.admin); // the KPI tiles / charts checked below are the previous dashboard, hidden behind the office switch since phase D
   await emp.go(BASE + '/');
   check('employee login', (await emp.evaluate(login('emp_a', st.a))) === 200);
 

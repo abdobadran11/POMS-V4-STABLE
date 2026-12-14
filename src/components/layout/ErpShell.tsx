@@ -142,6 +142,7 @@ export function ErpShell({
   const [sendTaskOpen, setSendTaskOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => { const open = () => setNotifOpen(true); window.addEventListener('poms:open-notifications', open); return () => window.removeEventListener('poms:open-notifications', open); }, []);
 
   const isSuperAdmin = employee?.role === 'super_admin';
   const isOwner = employee?.role === 'office_owner';

@@ -53,7 +53,7 @@ import type { FollowUpFilter } from './components/c360/followUp';
 import { DashWidgets } from './components/c360/DashWidgets';
 import { NewFileDialog, type FileDirection } from './components/requests/NewFileDialog';
 import { FollowTabs } from './components/layout/FollowTabs';
-import { TourBanner } from './components/layout/OnboardingTour';
+import { HomeDashboard } from './components/home/HomeDashboard';
 import { MoreHub } from './components/layout/MoreHub';
 import { FOLLOW_SECTIONS } from './components/layout/navConfig';
 
@@ -248,8 +248,10 @@ function PomsAppContent() {
       onRefreshNotifications={data.refreshNotifications}
     >
       <Suspense fallback={<div role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-500" data-testid="section-loading">جارٍ التحميل…</div>}>
-      {activeSection === 'dashboard' && <TourBanner />}
-      {activeSection === 'dashboard' && <DashWidgets onNavigate={(section, filter) => { setOutgoingFilter(filter ?? ''); setActiveSection(section); }} onNewFile={setNewFile} refreshKey={c3Version} />}
+      {activeSection === 'dashboard' && <HomeDashboard onNavigate={(section, filter) => { setOutgoingFilter(filter ?? ''); setActiveSection(section); }} onNewFile={setNewFile} refreshKey={c3Version + data.dataVersion} />}
+      {/* the previous dashboards stay in the code and come back with the office switch «وظائف قديمة» (showLegacyUi); the new home carries the quick buttons, so the old strip gets none */}
+      {activeSection === 'dashboard' && showLegacyUi && <div data-testid="legacy-dashboard" className="mt-8">
+      {activeSection === 'dashboard' && <DashWidgets onNavigate={(section, filter) => { setOutgoingFilter(filter ?? ''); setActiveSection(section); }} refreshKey={c3Version} />}
       {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
         <ExecutiveDashboard
           employees={data.employees}
@@ -319,6 +321,7 @@ function PomsAppContent() {
           }}
         />
       )}
+      </div>}
 
       {(activeSection === 'citizens' || activeSection === 'citizens360') && (
         <CitizensHub

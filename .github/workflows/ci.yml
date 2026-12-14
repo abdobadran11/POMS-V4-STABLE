@@ -47,15 +47,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [security, backup, eforms, c360, lifecycle, simplify, identity, archive-structure, archive, completion, network, connectivity, functional, monitor, system, search]
+        stage: [security, backup, eforms, c360, lifecycle, simplify, identity, dashboard, archive-structure, archive, completion, network, connectivity, functional, monitor, system, search]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - name: Environment (PostgreSQL 18 binaries, Chrome link, npm ci, isolation guard)
         run: bash tools/cloud/setup.sh
-      - name: Firefox and WebKit (identity stage only; official Playwright builds)
-        if: matrix.stage == 'identity'
+      - name: Firefox and WebKit (identity stage; Firefox for the dashboard stage; official Playwright builds)
+        if: matrix.stage == 'identity' || matrix.stage == 'dashboard'
         run: npx playwright-core install --with-deps firefox webkit
       - name: Stage ${{ matrix.stage }}
         run: bash tools/cloud/gate.sh ${{ matrix.stage }}

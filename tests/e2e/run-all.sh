@@ -136,6 +136,9 @@ bash "$E2E/run-eforms.sh" "$OUT/eforms-run" > "$OUT/eforms-run.log" 2>&1 || rc=1
 for f in eforms pw-eforms pw-eforms-perf; do cp -f "$OUT/eforms-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 cp -f "$OUT/eforms-run/screenshots/eforms-perf.json" "$OUT/eforms-perf.json" 2>/dev/null
 
+bash "$E2E/run-dashboard.sh" "$OUT/dashboard-run" > "$OUT/dashboard-run.log" 2>&1 || rc=1 # professional home screen: role API + rules + every role in Chrome and Firefox + click count for a new user (own throwaway cluster)
+for f in home-math home pw-dashboard; do cp -f "$OUT/dashboard-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
+
 bash "$E2E/run-backup.sh" "$OUT/backup-run" > "$OUT/backup-run.log" 2>&1 || rc=1 # Backup / restore integrity: every table, row-by-row restore, all-or-nothing, previous-release (v1) file, restore dialog in Chrome (own throwaway cluster)
 for f in backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys backup-credentials pw-backup; do cp -f "$OUT/backup-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
@@ -145,7 +148,7 @@ for f in eforms-vault-keys xlsx-safe crash-guards sec-completion security-api pw
 bash "$E2E/run-system.sh" "$OUT/system-run" > "$OUT/system-run.log" 2>&1 || rc=1 # System center: units, API (control center, devices, remote access, 2FA, idempotency, Update Center), real Chrome, updater with rollback (own throwaway cluster)
 for f in system-units system pw-system updater; do cp -f "$OUT/system-run/$f.txt" "$OUT/$f.txt" 2>/dev/null; done
 
-for f in whatsapp auth chat chat-restart ui pw-comms lifecycle pw-lifecycle lifecycle-boot pw-simplify pw-identity archive-structure pw-archive-structure archive-structure-backup archive-structure-boot archive-structure-perf archive ui-archive completion pw-archive pw-classic nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 eforms pw-eforms pw-eforms-perf route-auth pw-portal portal-security pw-c360 pw-register pw-theme backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys backup-credentials pw-backup eforms-vault-keys xlsx-safe security-api pw-csp pw-csp-archive pw-csp-classic pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
+for f in whatsapp auth chat chat-restart ui pw-comms lifecycle pw-lifecycle lifecycle-boot pw-simplify pw-identity home-math home pw-dashboard archive-structure pw-archive-structure archive-structure-backup archive-structure-boot archive-structure-perf archive ui-archive completion pw-archive pw-classic nlu static-compress bundle-budget search pw-search search-stress search-stress-whatsapp search-stress-auth post network pw-network c360 eforms pw-eforms pw-eforms-perf route-auth pw-portal portal-security pw-c360 pw-register pw-theme backup backup-v1 backup-hardening backup-policy backup-keydir backup-keys backup-credentials pw-backup eforms-vault-keys xlsx-safe security-api pw-csp pw-csp-archive pw-csp-classic pw-a11y pw-ui pw-shell pw-perf lists pw-admin pw-lists system-units system pw-system updater; do
   [[ -f "$OUT/$f.txt" ]] && printf '%-14s %s\n' "$f" "$(grep -E 'passed|all passed' "$OUT/$f.txt" | tail -1)" && grep '^FAIL' "$OUT/$f.txt"
 done
 echo "-- search timings (limit 1500 ms) --"
