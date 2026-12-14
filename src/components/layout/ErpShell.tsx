@@ -57,12 +57,12 @@ interface SidebarProps {
 function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, onNavigate, onLinkFolder, onOpenCitizenPortal, onAbout, onToggleCollapsed, onClose }: SidebarProps) {
   const rail = collapsed;
   return (
-    <div className="flex h-full min-h-0 flex-col bg-ui-side-bg text-ui-side-text">
-      <div className={cn('flex items-center gap-3 border-b border-ui-side-border px-4 py-4', rail && 'justify-center px-2')}>
+    <div className="ui-on-dark flex h-full min-h-0 flex-col bg-ui-side-bg text-ui-side-text">
+      <div className={cn('ui-side-brand flex items-center gap-3 border-b border-ui-side-border px-4 py-5', rail && 'justify-center px-2')}>
         <img src="/assets/aistudio/emblem-160.webp" alt="النائب محمد كليب" width={44} height={44} className="size-11 shrink-0 rounded-ui-sm border-2 border-ui-accent object-cover object-top" />
         {!rail && (
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-extrabold leading-tight text-white">{OFFICE}</p>
+            <p className="text-base font-extrabold leading-tight text-white">{OFFICE}</p>
             <p className="mt-0.5 text-sm font-semibold text-ui-side-gold">نظام الإدارة الموحد</p>
           </div>
         )}
@@ -74,10 +74,10 @@ function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, on
           const Icon = item.icon; const active = activeKey === item.key; const badge = badges[item.key];
           return (
             <button key={item.key} type="button" data-nav={item.key} onClick={() => onNavigate(item.open)} aria-current={active ? 'page' : undefined} title={rail ? item.label : undefined}
-              className={cn('ui-focus ui-motion relative mb-0.5 flex min-h-11 w-full items-center gap-3 rounded-ui-sm px-3 py-2.5 text-start text-sm font-semibold transition-colors', rail && 'justify-center px-0',
-                active ? 'bg-ui-side-active text-ui-side-gold' : 'text-ui-side-text hover:bg-ui-side-hover')}>
-              {active && <span aria-hidden="true" className="absolute inset-y-2 start-0 w-1 rounded-full bg-ui-accent" />}
-              <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+              className={cn('ui-focus ui-motion relative mb-1 flex min-h-12 w-full items-center gap-3 rounded-ui-sm px-3.5 py-2.5 text-start text-base font-semibold transition-colors', rail && 'justify-center px-0',
+                active ? 'bg-ui-side-active font-bold text-ui-side-gold' : 'text-ui-side-text hover:bg-ui-side-hover')}>
+              {active && <span aria-hidden="true" className="absolute inset-y-2.5 start-0 w-1.5 rounded-full bg-ui-accent" />}
+              <Icon className="size-5 shrink-0" aria-hidden="true" />
               <span className={cn('min-w-0 flex-1 truncate', rail && 'sr-only')}>{item.label}</span>
               {badge !== undefined && <span className={cn('font-mono-num rounded-full bg-ui-accent px-1.5 text-sm font-bold leading-5 text-ui-on-accent', rail && 'absolute end-1 top-0.5 px-1 text-sm leading-4')} aria-label={`${badge} بانتظار الإجراء`}>{badge}</span>}
             </button>
@@ -94,16 +94,16 @@ function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, on
           </button>
         )}
         <button type="button" onClick={onOpenCitizenPortal} title={rail ? 'بوابة المواطن' : undefined}
-          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm bg-ui-side-hover px-3 py-2 text-xs font-semibold text-ui-side-text hover:bg-ui-side-active">
+          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm bg-ui-side-hover px-3 py-2 text-sm font-semibold text-ui-side-text hover:bg-ui-side-active">
           <UserPlus className="size-4 shrink-0 text-ui-side-gold" aria-hidden="true" />
           <span className={cn(rail && 'sr-only')}>بوابة المواطنين</span>
         </button>
         <button type="button" onClick={() => { window.dispatchEvent(new Event(OPEN_TOUR_EVENT)); onClose?.(); }} data-testid="help-button" title={rail ? 'مساعدة' : undefined}
-          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-2 text-xs font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
+          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-2 text-sm font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
           <CircleHelp className="size-4 shrink-0" aria-hidden="true" /><span className={cn(rail && 'sr-only')}>مساعدة</span>
         </button>
         <button type="button" onClick={onAbout} data-testid="about-button" title={rail ? 'حول البرنامج' : undefined}
-          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-2 text-xs font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
+          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm px-3 py-2 text-sm font-semibold text-ui-side-muted hover:bg-ui-side-hover hover:text-white">
           <Info className="size-4 shrink-0" aria-hidden="true" /><span className={cn(rail && 'sr-only')}>حول البرنامج</span>
         </button>
         {onClose && <div className="flex justify-center md:hidden"><PWAInstallButton compact /></div>}
@@ -194,7 +194,7 @@ export function ErpShell({
       </Drawer>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex items-center gap-2 border-b border-ui-border bg-ui-surface px-3 py-2.5 sm:gap-3 sm:px-5">
+        <header className="ui-topbar no-print sticky top-0 z-30 flex items-center gap-2 border-b border-ui-border bg-ui-surface px-3 py-2.5 shadow-ui-1 sm:gap-3 sm:px-5 max-sm:gap-1 max-sm:px-1.5">
           <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="فتح القائمة" aria-haspopup="dialog" aria-expanded={mobileMenuOpen}
             className="ui-focus inline-flex size-10 shrink-0 items-center justify-center rounded-ui-sm border border-ui-border-strong text-ui-text hover:bg-ui-surface-2 lg:hidden">
             <MenuIcon className="size-5" />
@@ -208,7 +208,7 @@ export function ErpShell({
           {/* Global search: server engine (all sections), voice, Ctrl+K */}
           <GlobalSearch onOpen={onOpenSearchResult} />
 
-          <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <div className="hidden xl:block"><PWAInstallButton compact /></div>
             <ConnectionBadge />
             <ThemeToggle />
@@ -234,7 +234,7 @@ export function ErpShell({
           <div className="sr-only" role="status" aria-live="polite">{currentLabel}</div>
           {children}
         </main>
-        <footer className="border-t border-ui-border bg-ui-surface px-4 py-3 text-center text-sm text-ui-muted">{COPYRIGHT_SHORT}</footer>
+        <footer className="no-print border-t border-ui-border bg-ui-surface px-4 py-3.5 text-center text-sm text-ui-muted" data-testid="app-footer">{COPYRIGHT_SHORT}</footer>
       </div>
 
       <NotificationsDrawer open={notifOpen} onClose={() => setNotifOpen(false)} notifications={notifications} isSuperAdmin={isSuperAdmin} unreadCount={unreadCount} adminAlertsCount={adminAlertsCount}

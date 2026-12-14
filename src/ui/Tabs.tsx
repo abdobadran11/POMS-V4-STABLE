@@ -28,7 +28,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, idBase, 
         const selected = t.id === value;
         return (
           <button key={t.id} id={`${base}-tab-${t.id}`} type="button" role="tab" data-testid={t.testId} aria-selected={selected} aria-controls={selected ? panelId ?? undefined : undefined} tabIndex={selected ? 0 : -1} disabled={t.disabled} onClick={() => onChange(t.id)}
-            className={cn('ui-focus ui-motion -mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50', selected ? 'border-ui-brand text-ui-link' : 'border-transparent text-ui-muted hover:text-ui-text')}>
+            className={cn('ui-focus ui-motion -mb-px inline-flex min-h-11 items-center gap-2 whitespace-nowrap border-b-[3px] px-4 py-2.5 text-base font-semibold transition-colors disabled:opacity-50', selected ? 'border-ui-accent font-bold text-ui-link' : 'border-transparent text-ui-muted hover:text-ui-text')}>
             {t.label}{t.badge}
           </button>
         );

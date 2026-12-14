@@ -26,7 +26,7 @@ try {
   if (kit) {
     const tok = () => page.evaluate(() => { const c = getComputedStyle(document.documentElement); return { theme: document.documentElement.dataset.pomsTheme, brand: c.getPropertyValue('--ui-brand').trim(), surface: c.getPropertyValue('--ui-surface').trim(), focus: c.getPropertyValue('--ui-focus').trim(), dir: getComputedStyle(document.body).direction, bg: getComputedStyle(document.querySelector('[data-testid=ui-kit]')).backgroundColor }; });
     await setTheme('light'); const L = await tok();
-    check('light tokens: brand #0F2C59, surface #FFFFFF, direction rtl', L.brand.toUpperCase() === '#0F2C59' && L.surface.toUpperCase() === '#FFFFFF' && L.dir === 'rtl', L);
+    check('light tokens: brand #0F2540 (identity navy), surface #FFFFFF, direction rtl', L.brand.toUpperCase() === '#0F2540' && L.surface.toUpperCase() === '#FFFFFF' && L.dir === 'rtl', L);
     await page.screenshot({ path: path.join(OUT, 'ui-kit-desktop-light.png'), fullPage: true });
     await setTheme('dark'); const D = await tok();
     check('dark tokens differ (surface #131E31) and the page background follows them', D.theme === 'dark' && D.surface.toUpperCase() === '#131E31' && D.bg !== L.bg, { L, D });

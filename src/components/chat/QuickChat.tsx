@@ -13,7 +13,7 @@ export function ChatTopbarButton() {
     <Button
      
       onClick={() => chat.setQuickOpen(!chat.quickOpen)}
-      variant="secondary" size="md" className="relative"
+      variant="secondary" size="md" className="relative w-11 px-0"
       title="الدردشة الداخلية"
       aria-label="الدردشة الداخلية"
     >

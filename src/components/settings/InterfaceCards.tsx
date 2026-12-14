@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useUiFlags } from '../../context/UiFlagsContext';
+import { useTheme, type Skin } from '../../context/ThemeContext';
 import { Button, Card } from '../../ui';
 import { AboutDialog } from '../layout/AboutDialog';
 
@@ -18,6 +19,24 @@ export function LegacySwitchCard() {
         <input type="checkbox" role="switch" data-testid="legacy-switch" className="size-5" checked={showLegacyUi} disabled={busy} onChange={() => void toggle()} />
         إظهار الشاشات القديمة (الأرشيف التقليدي، سجل المواطنين التقليدي، اختصارات الرئيسية)
       </label>
+    </Card>
+  );
+}
+
+/** «المظهر»: the luxury identity (navy, gold, ivory) or the earlier look. Per device; nothing else changes. */
+export function AppearanceCard() {
+  const { skin, setSkin } = useTheme();
+  const opts: { id: Skin; label: string }[] = [{ id: 'premium', label: 'فاخر (كحلي وذهبي)' }, { id: 'classic', label: 'كلاسيكي (المظهر السابق)' }];
+  return (
+    <Card className="space-y-3 p-5" data-testid="appearance-card">
+      <h2 className="text-base font-bold text-ui-link">المظهر</h2>
+      <div role="radiogroup" aria-label="المظهر" className="flex flex-wrap gap-3">
+        {opts.map((o) => (
+          <label key={o.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-ui-sm border border-ui-border-strong bg-ui-surface px-4 text-base font-semibold has-[:checked]:border-ui-accent has-[:checked]:bg-ui-gold-soft has-[:checked]:text-ui-text">
+            <input type="radio" name="poms-skin" data-testid={`skin-${o.id}`} className="size-5" checked={skin === o.id} onChange={() => setSkin(o.id)} />{o.label}
+          </label>
+        ))}
+      </div>
     </Card>
   );
 }

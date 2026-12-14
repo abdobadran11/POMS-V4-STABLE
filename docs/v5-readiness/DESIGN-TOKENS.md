@@ -7,6 +7,47 @@ The V4 look (navy `--ui-brand`, gold `--ui-accent`, Cairo for text, IBM Plex Mon
 
 | Token | Value |
 |---|---|
+| `--ui-bg` | `#FAF7F0` |
+| `--ui-surface` | `#FFFFFF` |
+| `--ui-surface-2` | `#F4EFE3` |
+| `--ui-raised` | `#FFFFFF` |
+| `--ui-border` | `#E7E0CF` |
+| `--ui-border-strong` | `#837B68` |
+| `--ui-text` | `#14203A` |
+| `--ui-muted` | `#4B5568` |
+| `--ui-brand` | `#0F2540` |
+| `--ui-brand-hover` | `#0A1B31` |
+| `--ui-on-brand` | `#FFFFFF` |
+| `--ui-brand-soft` | `#E9EDF4` |
+| `--ui-link` | `#0F2540` |
+| `--ui-accent` | `#C9A24B` |
+| `--ui-gold-ink` | `#7A5A10` |
+| `--ui-gold-soft` | `#F6EDD3` |
+| `--ui-on-accent` | `#0F2540` |
+| `--ui-success` | `#047857` |
+| `--ui-success-soft` | `#E9F8F1` |
+| `--ui-warn` | `#B45309` |
+| `--ui-warn-soft` | `#FEF5E4` |
+| `--ui-danger` | `#B91C1C` |
+| `--ui-danger-soft` | `#FDECEC` |
+| `--ui-info` | `#0369A1` |
+| `--ui-info-soft` | `#E7F3FB` |
+| `--ui-focus` | `#0F2540` |
+| `--ui-side-bg` | `#0F2540` |
+| `--ui-side-hover` | `#193259` |
+| `--ui-side-active` | `#21406F` |
+| `--ui-side-text` | `#DCE4F0` |
+| `--ui-side-muted` | `#AFBDD3` |
+| `--ui-side-gold` | `#E3C677` |
+| `--ui-side-border` | `#2B4468` |
+| `--ui-overlay` | `rgb(15 37 64 / 0.5)` |
+| `--ui-shadow-1` | `0 1px 2px rgb(15 37 64 / 0.04), 0 2px 8px rgb(15 37 64 / 0.06)` |
+| `--ui-shadow-2` | `0 16px 40px rgb(15 37 64 / 0.18)` |
+| `--ui-radius-sm` | `0.625rem` |
+| `--ui-radius-md` | `0.875rem` |
+| `--ui-radius-lg` | `1.25rem` |
+| `--ui-ease` | `cubic-bezier(0.2, 0, 0, 1)` |
+| `--ui-dur` | `150ms` |
 | `--ui-bg` | `#F5F7FA` |
 | `--ui-surface` | `#FFFFFF` |
 | `--ui-surface-2` | `#F1F5F9` |
@@ -21,6 +62,8 @@ The V4 look (navy `--ui-brand`, gold `--ui-accent`, Cairo for text, IBM Plex Mon
 | `--ui-brand-soft` | `#E6ECF6` |
 | `--ui-link` | `#0F2C59` |
 | `--ui-accent` | `#C5A253` |
+| `--ui-gold-ink` | `#7A5A10` |
+| `--ui-gold-soft` | `#F6EDD3` |
 | `--ui-on-accent` | `#0F2C59` |
 | `--ui-success` | `#047857` |
 | `--ui-success-soft` | `#E9F8F1` |
@@ -39,6 +82,9 @@ The V4 look (navy `--ui-brand`, gold `--ui-accent`, Cairo for text, IBM Plex Mon
 | `--ui-side-gold` | `#E0C27A` |
 | `--ui-side-border` | `#2A416A` |
 | `--ui-overlay` | `rgb(15 23 42 / 0.5)` |
+| `--ui-radius-sm` | `0.5rem` |
+| `--ui-radius-md` | `0.75rem` |
+| `--ui-radius-lg` | `1rem` |
 | `--ui-shadow-1` | `0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.08)` |
 | `--ui-shadow-2` | `0 12px 32px rgb(15 23 42 / 0.2)` |
 | `--ui-ease` | `cubic-bezier(0.2, 0, 0, 1)` |
@@ -61,7 +107,9 @@ The V4 look (navy `--ui-brand`, gold `--ui-accent`, Cairo for text, IBM Plex Mon
 | `--ui-on-brand` | `#FFFFFF` |
 | `--ui-brand-soft` | `#1B2C4A` |
 | `--ui-link` | `#B2CBFA` |
-| `--ui-accent` | `#C5A253` |
+| `--ui-accent` | `#C9A24B` |
+| `--ui-gold-ink` | `#E3C677` |
+| `--ui-gold-soft` | `#2F2A18` |
 | `--ui-on-accent` | `#0F2C59` |
 | `--ui-success` | `#6EE7B7` |
 | `--ui-success-soft` | `#123226` |
@@ -72,7 +120,7 @@ The V4 look (navy `--ui-brand`, gold `--ui-accent`, Cairo for text, IBM Plex Mon
 | `--ui-info` | `#7DD3FC` |
 | `--ui-info-soft` | `#10304A` |
 | `--ui-focus` | `#B2CBFA` |
-| `--ui-side-bg` | `#070E1B` |
+| `--ui-side-bg` | `#08152A` |
 | `--ui-side-hover` | `#101B30` |
 | `--ui-side-active` | `#1A2D4D` |
 | `--ui-side-text` | `#D5DEEB` |

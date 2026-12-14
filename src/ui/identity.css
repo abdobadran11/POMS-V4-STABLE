@@ -1,0 +1,64 @@
+/*
+ * POMS identity layer (V4.3 phase B «الهوية الفاخرة»): navy + gold on ivory.
+ * tokens.css holds the values; this file makes the screens that were written before the token system follow them
+ * (arbitrary-hex utilities, the slate neutrals, corners, touch size) without editing each screen. Everything is
+ * scoped to «not classic»: html[data-poms-skin="classic"] (Settings → المظهر) gets the earlier look back untouched.
+ * The selectors are wrapped in :where() so they add no specificity: the dark-theme rules in index.css still win.
+ * Screen only; printed documents keep their own paper styles.
+ */
+@media screen {
+  :where(:root:not([data-poms-skin="classic"])) {
+    /* warm neutrals for borders and fills (text greys stay as they are) */
+    --color-slate-50: #F8F5EC;
+    --color-slate-100: #F4EFE3;
+    --color-slate-200: #E7E0CF;
+    --color-slate-300: #D5CDB9;
+    --color-gray-50: #F8F5EC;
+    --color-gray-100: #F4EFE3;
+    --color-gray-200: #E7E0CF;
+    --color-gray-300: #D5CDB9;
+  }
+
+  /* older screens that hard-code the previous navy / gold / page colour */
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#F5F7FA\]) { background-color: var(--ui-bg); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#F5F7FA\]\/50) { background-color: color-mix(in srgb, var(--ui-bg) 50%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#F5F7FA\]\/60) { background-color: color-mix(in srgb, var(--ui-bg) 60%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#F5F7FA\]\/70) { background-color: color-mix(in srgb, var(--ui-bg) 70%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#0F2C59\]) { background-color: var(--ui-brand); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.hover\:bg-\[\#0A1E3D\]:hover) { background-color: var(--ui-brand-hover); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.text-\[\#0F2C59\]) { color: var(--ui-link); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.hover\:text-\[\#0F2C59\]:hover) { color: var(--ui-link); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.border-\[\#0F2C59\], .focus\:border-\[\#0F2C59\]:focus, .hover\:border-\[\#0F2C59\]:hover) { border-color: var(--ui-brand); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#0F2C59\]\/5, .hover\:bg-\[\#0F2C59\]\/5:hover) { background-color: color-mix(in srgb, var(--ui-brand) 5%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#0F2C59\]\/10, .hover\:bg-\[\#0F2C59\]\/10:hover) { background-color: color-mix(in srgb, var(--ui-brand) 10%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.text-\[\#C5A253\]) { color: var(--ui-accent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.border-\[\#C5A253\]) { border-color: var(--ui-accent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#C5A253\]) { background-color: var(--ui-accent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.hover\:bg-\[\#d6b262\]:hover, .hover\:bg-\[\#d4b366\]:hover) { background-color: color-mix(in srgb, var(--ui-accent) 85%, white); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#C5A253\]\/10) { background-color: color-mix(in srgb, var(--ui-accent) 10%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.bg-\[\#C5A253\]\/15) { background-color: color-mix(in srgb, var(--ui-accent) 15%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.hover\:bg-\[\#C5A253\]\/20:hover) { background-color: color-mix(in srgb, var(--ui-accent) 20%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.hover\:bg-\[\#C5A253\]\/25:hover) { background-color: color-mix(in srgb, var(--ui-accent) 25%, transparent); }
+
+  /* one family of corners and soft shadows */
+  :where(:root:not([data-poms-skin="classic"])) :where(.rounded-lg) { border-radius: var(--ui-radius-sm); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.rounded-xl) { border-radius: var(--ui-radius-md); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.rounded-2xl) { border-radius: var(--ui-radius-lg); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.shadow-sm, .shadow, .shadow-md) { box-shadow: var(--ui-shadow-1); }
+  :where(:root:not([data-poms-skin="classic"])) :where(.shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: var(--ui-shadow-2); }
+
+  /* touch size 44 px for every control on every pointer (the coarse-pointer rule in tokens.css already does it on touch screens); `.ui-compact` opts out */
+  :where(:root:not([data-poms-skin="classic"])) :where(button, summary, select, [role=button], [role=tab], [role=menuitem], input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=file], [type=color])):not(.ui-compact) { min-block-size: 44px; }
+  :where(:root:not([data-poms-skin="classic"])) :where(button[aria-label]):is(:has(> svg):not(:has(> :not(svg))), :not(:has(> *))):not(.ui-compact) { min-inline-size: 44px; flex-shrink: 0; }
+  :where(:root:not([data-poms-skin="classic"])) :where(input[type=checkbox], input[type=radio]):not(.ui-compact) { inline-size: 20px; block-size: 20px; accent-color: var(--ui-brand); }
+
+  /* focus ring on the navy sidebar must be visible: gold */
+  .ui-on-dark .ui-focus:focus-visible, .ui-on-dark :focus-visible { outline: 2px solid var(--ui-side-gold); outline-offset: 2px; }
+  /* a gold hairline under the sidebar brand block */
+  :where(:root:not([data-poms-skin="classic"])) .ui-side-brand { border-bottom-color: color-mix(in srgb, var(--ui-accent) 55%, transparent); }
+  /* the top bar carries a thin gold line */
+  :where(:root:not([data-poms-skin="classic"])) .ui-topbar { border-top: 3px solid var(--ui-accent); }
+
+  ::selection { background: color-mix(in srgb, var(--ui-accent) 40%, transparent); }
+  :where(:root:not([data-poms-skin="classic"])) { scrollbar-color: color-mix(in srgb, var(--ui-brand) 35%, transparent) transparent; }
+}

@@ -42,7 +42,7 @@ import {
 } from '../../utils/localFolderSync';
 import { MultiDevicePanel } from '../common/MultiDevicePanel';
 import { RecoveryKeyPanel } from '../auth/RecoveryKeyPanel';
-import { AboutButton, LegacySwitchCard } from './InterfaceCards';
+import { AboutButton, AppearanceCard, LegacySwitchCard } from './InterfaceCards';
 
 interface SettingsViewProps {
   officeSettings: OfficeSettings | null;
@@ -402,6 +402,7 @@ export function SettingsView({
         </div>
       </div>
 
+      <AppearanceCard />
       <LegacySwitchCard />
       <div className="flex flex-wrap gap-3"><AboutButton /></div>
 

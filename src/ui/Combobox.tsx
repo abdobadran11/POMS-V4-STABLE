@@ -49,7 +49,7 @@ export function Combobox({ options = [], value, onChange, search, placeholder = 
         aria-describedby={aria['aria-describedby']} aria-invalid={aria['aria-invalid']} aria-required={aria['aria-required']} name={aria.name} placeholder={placeholder} value={text}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={onKey}
         onChange={(e) => { setText(e.target.value); setTyping(true); setOpen(true); setActive(0); if (value && e.target.value === '') onChange(''); }}
-        className="ui-focus ui-motion h-10 w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3 text-sm text-ui-text placeholder:text-ui-muted aria-[invalid=true]:border-ui-danger" />
+        className="ui-focus ui-motion h-11 w-full rounded-ui-sm border border-ui-border-strong bg-ui-surface px-3.5 text-base text-ui-text placeholder:text-ui-muted aria-[invalid=true]:border-ui-danger" />
       {open && (
         <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-ui-sm border border-ui-border bg-ui-raised py-1 text-sm shadow-ui-2">
           {matches.out.map((o, i) => (

@@ -1,6 +1,7 @@
 @import "tailwindcss" source(".");
 @source "../index.html";
 @import "./ui/tokens.css";
+@import "./ui/identity.css";
 
 @layer base {
   :root {
@@ -13,8 +14,8 @@
   html, body {
     font-family: 'Cairo', system-ui, -apple-system, sans-serif;
     direction: rtl;
-    background-color: #F5F7FA;
-    color: #0F172A;
+    background-color: var(--ui-bg);
+    color: var(--ui-text);
     /* the off-canvas sidebar (translate-x-full) must never create a horizontal scroll bar on tablets */
     overflow-x: clip;
   }

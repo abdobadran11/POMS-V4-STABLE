@@ -7,8 +7,8 @@ export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
 }
 export function CardHeader({ title, actions, className }: { title: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex items-center justify-between gap-3 border-b border-ui-border px-4 py-3', className)}>
-      <h3 className="text-base font-bold">{title}</h3>
+    <div className={cn('flex items-center justify-between gap-3 border-b border-ui-border px-5 py-3.5', className)}>
+      <h3 className="border-s-4 border-ui-accent ps-3 text-base font-extrabold leading-6">{title}</h3>
       {actions}
     </div>
   );

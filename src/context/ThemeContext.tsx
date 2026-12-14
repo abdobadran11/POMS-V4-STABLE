@@ -2,7 +2,9 @@ import { createContext, useContext, useLayoutEffect, useState, type ReactNode } 
 import { Moon, Sun } from 'lucide-react';
 
 const themeKey = 'poms_theme';
-const ThemeContext = createContext({ dark: false, toggle: () => {} });
+const skinKey = 'poms_skin';
+export type Skin = 'premium' | 'classic';
+const ThemeContext = createContext<{ dark: boolean; toggle: () => void; skin: Skin; setSkin: (s: Skin) => void }>({ dark: false, toggle: () => {}, skin: 'premium', setSkin: () => {} });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [dark, setDark] = useState(() => {
@@ -14,6 +16,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   });
 
+  // «المظهر»: the luxury identity is the default; «كلاسيكي» brings back the earlier colours (tokens.css, html[data-poms-skin="classic"]). Per device, like the dark switch.
+  const [skin, setSkinState] = useState<Skin>(() => { try { return localStorage.getItem(skinKey) === 'classic' ? 'classic' : 'premium'; } catch { return 'premium'; } });
+  useLayoutEffect(() => {
+    if (skin === 'classic') document.documentElement.dataset.pomsSkin = 'classic'; else delete document.documentElement.dataset.pomsSkin;
+    try { localStorage.setItem(skinKey, skin); } catch { /* the choice lasts for this session */ }
+  }, [skin]);
+
   useLayoutEffect(() => {
     const theme = dark ? 'dark' : 'light';
     document.documentElement.dataset.pomsTheme = theme;
@@ -24,7 +33,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [dark]);
 
-  return <ThemeContext.Provider value={{ dark, toggle: () => setDark((current) => !current) }}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={{ dark, toggle: () => setDark((current) => !current), skin, setSkin: setSkinState }}>{children}</ThemeContext.Provider>;
 }
 
 export const useTheme = () => useContext(ThemeContext);
