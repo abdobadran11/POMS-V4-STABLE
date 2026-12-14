@@ -5,7 +5,7 @@ import { apiRequest } from '../../lib/api';
 import { ago, firstName, greetingFor, homeActions, homeProfile, PROFILE_TITLE, waitingLines, waitingTarget, type HomeAction, type HomeSummary, type WaitingLine } from '../../lib/homeModel';
 import { cairo, fmtNum, numLocale } from '../../lib/locale';
 import type { AppSection } from '../../types/poms';
-import { Button, Card, CardHeader, EmptyState, Skeleton } from '../../ui';
+import { Button, Card, EmptyState, Skeleton } from '../../ui';
 import { TourBanner } from '../layout/OnboardingTour';
 import type { FileDirection } from '../requests/NewFileDialog';
 
@@ -25,6 +25,9 @@ function Stat({ value, label, tone, testId }: { value: number; label: string; to
     </div>
   );
 }
+
+/** Card title: an h2 under the page's h1 (the shared CardHeader is an h3, which would skip a level here). */
+const SectionTitle = ({ children }: { children: ReactNode }) => <div className="border-b border-ui-border px-5 py-3.5"><h2 className="border-s-4 border-ui-accent ps-3 text-base font-extrabold leading-6">{children}</h2></div>;
 
 /** Whole-card button: opens the screen behind the numbers. */
 function TileCard({ title, icon: Icon, onOpen, testId, children }: { title: string; icon: typeof Inbox; onOpen: () => void; testId: string; children: ReactNode }) {
@@ -101,7 +104,7 @@ export function HomeDashboard({ onNavigate, onNewFile, refreshKey = 0 }: { onNav
           </>)}
 
           <Card className="sm:col-span-2 xl:col-span-1" data-testid="home-waiting">
-            <CardHeader title="ما ينتظرني" />
+            <SectionTitle>ما ينتظرني</SectionTitle>
             <div className="p-3">
               {lines.length === 0 ? <EmptyState icon={CheckCircle2} title="لا شيء ينتظرك الآن" /> : (
                 <ul className="flex flex-col gap-1">
@@ -144,7 +147,7 @@ export function HomeDashboard({ onNavigate, onNewFile, refreshKey = 0 }: { onNav
           )}
 
           <Card className="sm:col-span-2 xl:col-span-3" data-testid="home-activity">
-            <CardHeader title={data.activity.scope === 'office' ? 'آخر ما حدث في المكتب' : 'آخر ما فعلته'} />
+            <SectionTitle>{data.activity.scope === 'office' ? 'آخر ما حدث في المكتب' : 'آخر ما فعلته'}</SectionTitle>
             {data.activity.items.length === 0 ? <EmptyState icon={Bell} title="لا يوجد نشاط بعد" description="سيظهر هنا ما تسجله وما يسجله زملاؤك." /> : (
               <ul className="divide-y divide-ui-border">
                 {data.activity.items.map((a) => (
