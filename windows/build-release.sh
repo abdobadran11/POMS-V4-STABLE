@@ -54,11 +54,13 @@ cp "$ROOT/docs/دليل_التشغيل_ويندوز.html" "$ST/"
 const fs=require("fs"),path=require("path"),crypto=require("crypto");const files=[];
 const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);const rel=path.relative(".",p).split(path.sep).join("/");if(rel.startsWith("server/node_modules")||rel.startsWith("server/fonts"))continue;if(e.isDirectory())walk(p);else if(e.isFile()&&rel!=="integrity.json")files.push({path:rel,sha256:crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")});}};
 walk(".");fs.writeFileSync("integrity.json",JSON.stringify({version:process.argv[1],files},null,0));' "$VERSION" )
+echo "==> license page text (repository LICENSE as UTF-16LE with BOM, which the Unicode NSIS license page reads)"
+LICTXT="$TMP/POMS-LICENSE.txt"; { printf '\xff\xfe'; sed 's/$/\r/' "$APP/LICENSE" | iconv -f UTF-8 -t UTF-16LE; } > "$LICTXT"
 echo "==> Client installer"
-( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DOUTFILE="$OUT/POMS-Client-Setup.exe" poms-client-setup.nsi ); cp "$OUT/POMS-Client-Setup.exe" "$ST/downloads/"
+( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DLICENSE_FILE="$LICTXT" -DOUTFILE="$OUT/POMS-Client-Setup.exe" poms-client-setup.nsi ); cp "$OUT/POMS-Client-Setup.exe" "$ST/downloads/"
 node "$APP/tools/release/audit-installer.mjs" "$ST"
 echo "==> Server installer"
-( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DOUTFILE="$OUT/POMS-Setup.exe" poms-server-setup.nsi )
+( cd "$ROOT/installer" && makensis -V2 -DVERSION="$VERSION" -DNUMVER="$NUMERIC.0" -DLICENSE_FILE="$LICTXT" -DOUTFILE="$OUT/POMS-Setup.exe" poms-server-setup.nsi )
 echo "==> signed update package"
 UPD="$OUT/POMS-Update-$VERSION.zip"; UST="$TMP/upd"; mkdir -p "$UST"; cp -r "$ST/app" "$ST/scripts" "$UST/"; mkdir -p "$UST/docs" "$UST/app/downloads"; cp "$OUT/POMS-Client-Setup.exe" "$UST/app/downloads/"; cp "$ST/دليل_التشغيل_ويندوز.html" "$UST/docs/"
 NOTES="$ROOT/release-notes-ar.txt"; [[ -f "$NOTES" ]] || echo "" > "$TMP/notes.txt"; [[ -f "$NOTES" ]] && cp "$NOTES" "$TMP/notes.txt"

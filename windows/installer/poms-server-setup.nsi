@@ -30,7 +30,7 @@ VIProductVersion "${NUMVER}"
 VIAddVersionKey /LANG=1025 "ProductName" "POMS Enterprise"
 VIAddVersionKey /LANG=1025 "FileDescription" "POMS Enterprise Server Setup"
 VIAddVersionKey /LANG=1025 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1025 "LegalCopyright" "مكتب النائب محمد كليب"
+VIAddVersionKey /LANG=1025 "LegalCopyright" "© 2025-2026 عبدالرحمن إبراهيم بدران (عبده بدران) 01120151119 — مرخّص لمكتب النائب محمد كليب"
 
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -78,6 +78,14 @@ Var hDesktop
 Var TestSummary
 
 !insertmacro MUI_PAGE_WELCOME
+; License and copyright page (the text is the repository LICENSE, converted to UTF-16LE by build-release.sh). Silent installs (/S) skip it.
+!ifdef LICENSE_FILE
+  !define MUI_PAGE_HEADER_TEXT "ترخيص البرنامج وحقوق الطبع والنشر"
+  !define MUI_PAGE_HEADER_SUBTEXT "© عبدالرحمن إبراهيم بدران (عبده بدران) — 01120151119. اقرأ الترخيص ثم وافق للمتابعة."
+  !define MUI_LICENSEPAGE_CHECKBOX
+  !define MUI_LICENSEPAGE_CHECKBOX_TEXT "قرأتُ الترخيص وأوافق عليه"
+  !insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
+!endif
 Page custom ModePage ModePageLeave
 !define MUI_PAGE_HEADER_TEXT "مكان تثبيت البرنامج"
 !define MUI_PAGE_HEADER_SUBTEXT "ملفات البرنامج فقط؛ البيانات تُحفظ في مكان منفصل تختاره في الخطوة التالية."
