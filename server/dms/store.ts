@@ -8,6 +8,7 @@ import type { Pool, PoolClient } from 'pg';
 import { createPool } from '../../src/db/index.ts';
 import { hasPermission } from '../rbac.ts';
 import { OFFICE_BASE_DIR } from '../storage.ts';
+import { sectionPerm } from '../eforms/model.ts';
 
 export const pool = (): Pool => createPool();
 export const q = async <T = any>(text: string, params: unknown[] = [], client?: PoolClient): Promise<T[]> =>
@@ -153,15 +154,42 @@ export async function createDocument(d: NewDoc, client?: PoolClient): Promise<{ 
 }
 
 // ------------------------------------------------------------------------------------------------ access scope (server-side ACL)
-export interface Scope { admin: boolean; maxConf: number; deniedPaths: string[]; deniedDocs: string[]; readOnlyPaths: string[] }
+/** hiddenPaths: folders nobody without the right role may open, not even an archive administrator (staff movement, security log, and the organised-archive roots whose permission the account lacks). */
+export interface Scope { admin: boolean; maxConf: number; deniedPaths: string[]; deniedDocs: string[]; readOnlyPaths: string[]; hiddenPaths: string[] }
 const matches = (e: Emp) => (a: { subject_type: string; subject: string }) => (a.subject_type === 'role' ? a.subject === e.role : a.subject === e.uid);
 /** System folders of the automatic archive: the request copies live under SYSTEM_ARCHIVE_FOLDER / REQUEST_ARCHIVE_FOLDER and follow the permission to see requests. */
 export const SYSTEM_ARCHIVE_FOLDER = 'المستندات الآلية';
 export const REQUEST_ARCHIVE_FOLDER = 'سجل الطلبات';
+/** Root folders of the organised electronic archive and who may open each of them (the server decides; everybody else gets 404). */
+export const ARCHIVE_ROOTS = {
+  citizens: 'المواطنون', ministries: 'الوزارات والجهات', outgoing: 'الصادر', incoming: 'الوارد', eforms: 'الاستمارات الإلكترونية',
+  daily: 'التقارير اليومية', staff: 'حركة الموظفين', security: 'السجل الأمني',
+} as const;
+export const OWNER_ONLY_ROOTS: readonly string[] = [ARCHIVE_ROOTS.staff, ARCHIVE_ROOTS.security];
+export const isOwnerOrSystemAdmin = (e: Pick<Emp, 'role'>) => e.role === 'office_owner' || e.role === 'super_admin';
+const ROOT_RULE: Record<string, (e: Emp) => boolean> = {
+  [ARCHIVE_ROOTS.citizens]: (e) => hasPermission(e, 'citizens.view') || hasPermission(e, 'c360.view'),
+  [ARCHIVE_ROOTS.ministries]: (e) => hasPermission(e, 'ministries.view') || hasPermission(e, 'requests.view'),
+  [ARCHIVE_ROOTS.outgoing]: (e) => hasPermission(e, 'requests.view'),
+  [ARCHIVE_ROOTS.incoming]: (e) => hasPermission(e, 'requests.view'),
+  [ARCHIVE_ROOTS.eforms]: (e) => ['graduates', 'complaints', 'memberships', 'custom'].some((s) => hasPermission(e, `eforms.${s}.view`)),
+  [ARCHIVE_ROOTS.daily]: (e) => hasPermission(e, 'reports.view'),
+  [ARCHIVE_ROOTS.staff]: isOwnerOrSystemAdmin,
+  [ARCHIVE_ROOTS.security]: isOwnerOrSystemAdmin,
+};
+async function hiddenRootPaths(emp: Emp): Promise<string[]> {
+  const roots = await q<{ name: string; path: string }>(`SELECT name, path FROM dms_folders WHERE parent_id IS NULL AND is_system AND deleted_at IS NULL AND name = ANY($1::text[])`, [Object.keys(ROOT_RULE)]);
+  const hidden = roots.filter((r) => !ROOT_RULE[r.name](emp)).map((r) => r.path);
+  // each e-form folder follows the permission of its own section (a reviewer of graduates never sees complaints)
+  const forms = await q<{ path: string; section: string }>(`SELECT f.path, t.section FROM archive_items i JOIN dms_folders f ON f.id = i.folder_id AND f.deleted_at IS NULL JOIN ef_forms ef ON ef.id = i.ref JOIN ef_types t ON t.id = ef.type_id WHERE i.kind = 'eform-folder'`);
+  for (const f of forms) if (!hasPermission(emp, sectionPerm(f.section, 'view'))) hidden.push(f.path);
+  return hidden;
+}
 export async function scopeFor(emp: Emp): Promise<Scope> {
   const admin = hasPermission(emp, 'archive.admin');
   const maxConf = hasPermission(emp, 'archive.confidential') ? 3 : 1;
-  if (admin) return { admin, maxConf: 3, deniedPaths: [], deniedDocs: [], readOnlyPaths: [] };
+  const hiddenPaths = await hiddenRootPaths(emp);
+  if (admin) return { admin, maxConf: 3, deniedPaths: [], deniedDocs: [], readOnlyPaths: [], hiddenPaths };
   // without requests.view the copies of requests are as hidden (404) as any other folder the account may not open
   const hiddenRequests = hasPermission(emp, 'requests.view') ? [] : (await q<{ path: string }>(
     `SELECT f.path FROM dms_folders f JOIN dms_folders p ON p.id = f.parent_id WHERE p.parent_id IS NULL AND p.name = $1 AND f.name = $2`, [SYSTEM_ARCHIVE_FOLDER, REQUEST_ARCHIVE_FOLDER])).map((r) => r.path);
@@ -180,11 +208,12 @@ export async function scopeFor(emp: Emp): Promise<Scope> {
     if (!my.length) deniedPaths.push(p); else if (!my.some((r) => r.level === 'edit')) readOnlyPaths.push(p);
   }
   for (const [id, list] of byDoc) if (!list.some(mine)) deniedDocs.push(id);
-  return { admin, maxConf, deniedPaths, deniedDocs, readOnlyPaths };
+  return { admin, maxConf, deniedPaths, deniedDocs, readOnlyPaths, hiddenPaths };
 }
 /** SQL condition (and params appended to `params`) hiding documents the user may not see, used by listing, search and statistics alike. */
 export function docScopeSql(s: Scope, params: unknown[], a = 'd'): string {
   const c = [`${a}.deleted_at IS NULL`];
+  if (s.hiddenPaths.length) { params.push(s.hiddenPaths.map((p) => `${p}%`)); c.push(`NOT (${a}.folder_path LIKE ANY($${params.length}::text[]))`); }
   if (!s.admin) {
     params.push(s.maxConf); c.push(`${a}.confidentiality <= $${params.length}`);
     if (s.deniedPaths.length) { params.push(s.deniedPaths.map((p) => `${p}%`)); c.push(`NOT (${a}.folder_path LIKE ANY($${params.length}::text[]))`); }
@@ -192,8 +221,8 @@ export function docScopeSql(s: Scope, params: unknown[], a = 'd'): string {
   }
   return c.join(' AND ');
 }
-export const folderAllowed = (s: Scope, folderPath: string) => s.admin || !s.deniedPaths.some((p) => folderPath.startsWith(p));
-export const folderWritable = (s: Scope, folderPath: string) => s.admin || (folderAllowed(s, folderPath) && !s.readOnlyPaths.some((p) => folderPath.startsWith(p)));
+export const folderAllowed = (s: Scope, folderPath: string) => !s.hiddenPaths.some((p) => folderPath.startsWith(p)) && (s.admin || !s.deniedPaths.some((p) => folderPath.startsWith(p)));
+export const folderWritable = (s: Scope, folderPath: string) => folderAllowed(s, folderPath) && (s.admin || !s.readOnlyPaths.some((p) => folderPath.startsWith(p)));
 export function docAllowed(s: Scope, d: { id: string; folder_path: string; confidentiality: number }) {
-  return s.admin || (d.confidentiality <= s.maxConf && folderAllowed(s, d.folder_path) && !s.deniedDocs.includes(d.id));
+  return folderAllowed(s, d.folder_path) && (s.admin || (d.confidentiality <= s.maxConf && !s.deniedDocs.includes(d.id)));
 }

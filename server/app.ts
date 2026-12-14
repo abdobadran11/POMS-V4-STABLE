@@ -25,6 +25,7 @@ import { registerSpreadsheetRoutes } from './spreadsheets.ts';
 import { registerHealthRoutes } from './directory/health.ts';
 import { registerLetterIssues } from './directory/letter-issues.ts';
 import { registerCorrRoutes } from './directory/corr.ts';
+import { kickArchiveStructure, requestStep, resumeCitizenFolder, resumeRequestFile, suspendCitizenFolder, suspendRequestFile, syncCitizen, syncMinistry, registerArchiveStructureRoutes } from './archive/index.ts';
 import { archiveRequest, kickRequestArchive, reconcileRequestArchives, requestArchiveStatus, suspendRequestArchive } from './requestArchive.ts';
 import { getLanController, tlsDirPath, httpsPortNum, networkInterfacesSafe } from './network/lan.ts';
 import { q as dmsQuery, scopeFor as correspondenceScope, docScopeSql as correspondenceScopeSql } from './dms/store.ts';
@@ -1498,6 +1499,7 @@ export function createPomsApp() {
         : { action: 'تجاوز حد طلبات البوابة لملف مسجل', details: `المرجع ${reference} — أُهمل الطلب (أكثر من 3 في 24 ساعة)` };
     await appendAuditPg({ actorUid: 'public', actorName: 'بوابة المواطن', action: audit.action, module: 'citizens', targetType: 'citizen', targetId: out.citizenId, details: audit.details, ipAddress: p.ip, userAgent: p.ua });
     kickRequestArchive();
+    kickArchiveStructure();
     void syncLocalOfficeMirrorFromPg();
   }
 
@@ -1947,6 +1949,7 @@ export function createPomsApp() {
         userAgent: getUserAgent(req),
         newValues: { registrationNumber: created.registrationNumber, nationalId: created.nationalId },
       });
+      await syncCitizen(created.id); // one folder (+ card, requests, papers) per citizen, right away; a failure is recorded and retried by the archive worker
       void syncLocalOfficeMirrorFromPg();
       res.json({ citizen: created });
     })
@@ -2037,6 +2040,7 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
+      kickArchiveStructure(); // folders + cards of the imported citizens (small batches in the background)
       void syncLocalOfficeMirrorFromPg();
       res.json({ importedCount, skippedCount });
     })
@@ -2174,6 +2178,7 @@ export function createPomsApp() {
         prevValues: { fullName: existing.fullName, reviewStatus: existing.reviewStatus, phone: existing.phone },
         newValues: { fullName: updated.fullName, reviewStatus: updated.reviewStatus, phone: updated.phone },
       });
+      await syncCitizen(existingRow.id); // a new version of the data card when anything changed (old versions stay)
       void syncLocalOfficeMirrorFromPg();
       res.json({ citizen: updated });
     })
@@ -2274,6 +2279,7 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
+      await suspendCitizenFolder(target.id).catch((err) => console.warn('[Archive structure] could not hide the citizen folder:', err?.message ?? err));
       void syncLocalOfficeMirrorFromPg();
       res.json({ ok: true, trashedId: trashId });
     })
@@ -2495,6 +2501,7 @@ export function createPomsApp() {
       });
       // the request's own PDF goes to the Smart Archive right away (a failure is recorded and retried by the background worker; the registration itself is already saved)
       const archive = await archiveRequest(created.mapped.id, emp);
+      await requestStep(created.mapped.id, null, { actor: emp }); // the request's own folder, step log (registration), links to the citizen / ministry folders
       void syncLocalOfficeMirrorFromPg();
       res.json({ request: sanitizeRequestForClient(created.mapped), archive: { status: archive.status, documentId: archive.documentId, archiveNo: archive.archiveNo } });
     })
@@ -2812,6 +2819,7 @@ export function createPomsApp() {
         },
       });
 
+      await requestStep(requestId, null, { actor: emp });
       void syncLocalOfficeMirrorFromPg();
 
       res.json({
@@ -3011,6 +3019,8 @@ export function createPomsApp() {
         prevValues: { status: existingRow.status },
         newValues: { status: nextStatus },
       });
+      const reassigned = Boolean(nextAssignee) && nextAssignee!.uid !== existingRow.assignedToUid;
+      await requestStep(existingRow.id, reassigned ? { key: `assign:${historyId}`, kind: 'assign', label: 'إسناد / تحويل الطلب', details: `من ${existingRow.assignedToName || '—'} إلى ${nextAssignee!.fullName}`, actor: emp } : null, { actor: emp });
       void syncLocalOfficeMirrorFromPg();
       res.json({ request: sanitizeRequestForClient(updated.mapped) });
     })
@@ -3107,6 +3117,7 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
+      await requestStep(existingRow.id, null, { actor: emp });
       void syncLocalOfficeMirrorFromPg();
       res.json({ request: sanitizeRequestForClient(result.mapped), addedCount: result.addedCount });
     })
@@ -3199,6 +3210,10 @@ export function createPomsApp() {
         await tx.delete(requests).where(eq(requests.id, target.id));
       });
       await suspendRequestArchive(target.id).catch((err) => console.warn('[Request archive] could not hide the archive copy:', err?.message ?? err));
+      await suspendRequestFile({ id: target.id, request_number: target.requestNumber, direction: target.direction, sader_number: target.saderNumber, wared_number: target.waredNumber, request_type: target.requestType, title: target.title,
+        description: target.description, citizen_id: target.citizenId, citizen_name: target.citizenName, ministry_id: target.ministryId, ministry_name: target.ministryName, status: target.status, priority: target.priority,
+        assigned_to_name: target.assignedToName, created_by_name: target.createdByName, submission_date: target.submissionDate, deadline_date: target.deadlineDate, completion_date: target.completionDate,
+        official_response: target.officialResponse, version: target.version }, emp).catch((err) => console.warn('[Archive structure] could not hide the request file:', err?.message ?? err));
 
       await notifyAdminsPg(emp, {
         kind: 'delete',
@@ -3267,6 +3282,7 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
+      await syncMinistry(inserted.id);
       void syncLocalOfficeMirrorFromPg();
       res.json({
         ministry: { ...inserted, createdAt: inserted.createdAt.toISOString(), updatedAt: inserted.updatedAt.toISOString() },
@@ -3329,6 +3345,7 @@ export function createPomsApp() {
           userAgent: getUserAgent(req),
         });
       }
+      kickArchiveStructure();
       void syncLocalOfficeMirrorFromPg();
       res.json({ added });
     })
@@ -3355,6 +3372,7 @@ export function createPomsApp() {
           userAgent: getUserAgent(req),
         });
         void syncLocalOfficeMirrorFromPg();
+        kickArchiveStructure();
       }
       res.json({ added, total });
     })
@@ -3416,6 +3434,7 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
+      await syncMinistry(updated.id);
       void syncLocalOfficeMirrorFromPg();
       res.json({
         ministry: { ...updated, createdAt: updated.createdAt.toISOString(), updatedAt: updated.updatedAt.toISOString() },
@@ -5238,7 +5257,8 @@ export function createPomsApp() {
         ipAddress: getClientIp(req),
         userAgent: getUserAgent(req),
       });
-      if (item.entityType === 'request') kickRequestArchive();
+      if (item.entityType === 'request') { kickRequestArchive(); await resumeRequestFile(item.entityId, admin).catch((err) => console.warn('[Archive structure] could not bring the request file back:', err?.message ?? err)); }
+      if (item.entityType === 'citizen') await resumeCitizenFolder(item.entityId).catch((err) => console.warn('[Archive structure] could not bring the citizen folder back:', err?.message ?? err));
       void syncLocalOfficeMirrorFromPg();
       res.json({ ok: true, restoredType: item.entityType, title: item.title });
     })
@@ -5667,6 +5687,7 @@ export function createPomsApp() {
   registerListRoutes(app, chatCtx);
   registerEformsRoutes(app, chatCtx);
   registerDmsRoutes(app, chatCtx);
+  registerArchiveStructureRoutes(app, chatCtx);
   registerSearchRoutes(app, chatCtx);
   registerVoiceRoutes(app, chatCtx);
   registerC360Routes(app, chatCtx);

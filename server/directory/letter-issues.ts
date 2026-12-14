@@ -5,6 +5,7 @@ import type { Express, Request, Response } from 'express';
 import type { ChatContext } from '../chat.ts';
 import { appendAuditPg } from '../pgStore.ts';
 import { hasPermission } from '../rbac.ts';
+import { requestStepForIssue } from '../archive/index.ts';
 import { createDocument, createFolder, docScopeSql, folderWritable, putBlob, q, scopeFor, tmpDir, tx, type Emp } from '../dms/store.ts';
 import { kickQueue } from '../dms/jobs.ts';
 import { letterForm, validateLetterFields, withLetterFields } from '../../src/lib/letterForms.ts';
@@ -50,6 +51,7 @@ export async function sendTrackedLetterCopy(req: Request, res: Response, issue: 
     return true;
   });
   if (!stored) return res.status(409).json({ error: 'الخطاب ملغي' });
+  await requestStepForIssue(issue.id, emp);
   const name = `${issue.tracking_number}-${code}.pdf`;
   res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff').type('application/pdf');
   if (inline) res.set('Content-Disposition', `inline; filename="${name}"`);
@@ -223,7 +225,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       return { row, created: true };
     });
     if (!result) return res.status(409).json({ error: 'المسودة اتغيّرت. افتح أحدث نسخة قبل إصدار الخطاب' });
-    if (result.created) { kickQueue(); await audit(req, 'إصدار خطاب رسمي', issueId, tracking); }
+    if (result.created) { kickQueue(); await audit(req, 'إصدار خطاب رسمي', issueId, tracking); await requestStepForIssue(issueId, emp); }
     res.status(result.created ? 201 : 200).json(result.row);
   }));
 
@@ -244,6 +246,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       WHERE id=$1 AND cancelled_at IS NULL RETURNING id`, [issue.id, dueOn, emp.uid, emp.fullName]);
     if (!changed.length) return res.status(409).json({ error: 'لا يمكن تغيير موعد متابعة خطاب ملغي' });
     await audit(req, 'تعديل موعد متابعة خطاب', issue.id, dueOn ?? 'إزالة الموعد');
+    await requestStepForIssue(issue.id, emp);
     res.json({ ok: true });
   }));
 
@@ -267,6 +270,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     });
     if (!rows.length) return res.status(409).json({ error: 'الخطاب ملغي أو تم تسجيل إرساله مسبقًا' });
     await audit(req, 'تسجيل إرسال خطاب', issue.id, method);
+    await requestStepForIssue(issue.id, emp);
     res.json({ ok: true });
   }));
 
@@ -284,6 +288,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
     });
     if (!changed.length) return res.status(409).json({ error: 'الخطاب ملغي بالفعل' });
     await audit(req, 'إلغاء خطاب رسمي', issue.id, reason);
+    await requestStepForIssue(issue.id, emp);
     res.json({ ok: true });
   }));
 
@@ -311,6 +316,7 @@ export function registerLetterIssues(app: Express, ctx: ChatContext) {
       [issue.id, emp.uid, emp.fullName, name, mime, bytes]);
     if (!changed.length) return res.status(409).json({ error: 'سجّل الإرسال أولاً. الخطاب الملغي أو المثبت تسليمه لا يقبل إثباتاً جديداً' });
     await audit(req, 'تسجيل إثبات تسليم خطاب', issue.id, name);
+    await requestStepForIssue(issue.id, emp);
     res.json({ ok: true });
   }));
 

@@ -1,6 +1,7 @@
 // Electronic forms API (/api/eforms/*): Google-Sheets connections (read-only service account), credentials vault, sync, per-section review inboxes, export, complaint → official request.
 // Every permission is enforced HERE (a hidden section answers 404, a missing action 403); the UI only mirrors it. Audit entries never contain record values or keys.
 import { kickRequestArchive } from './requestArchive.ts';
+import { kickArchiveStructure } from './archive/index.ts';
 import type { Express, Request, Response } from 'express';
 import type { ChatContext } from './chat.ts';
 import { appendAuditPg } from './pgStore.ts';
@@ -303,7 +304,7 @@ export function registerEformsRoutes(app: Express, ctx: ChatContext) {
       return { already: false as const, requestId: reqId, requestNumber };
     });
     if ('error' in result && result.error) return fail(res, result.error, result.message ?? '');
-    if (!result.already) kickRequestArchive();
+    if (!result.already) { kickRequestArchive(); kickArchiveStructure(); }
     if (!result.already) await audit(r, 'تحويل شكوى إلى طلب رسمي', 'eforms_submission', id, `أُنشئ الطلب ${result.requestNumber} من شكوى معتمدة`, undefined, { requestNumber: result.requestNumber });
     res.json({ alreadyConverted: result.already, requestId: result.requestId, requestNumber: result.requestNumber });
   }));

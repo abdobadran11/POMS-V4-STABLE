@@ -72,7 +72,7 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     const s = await scopeFor(emp(req)); const params: unknown[] = [];
     const docWhere = docScopeSql(s, params, 'd');
     const folders = await q<any>(`SELECT f.id, f.parent_id, f.name, f.path,
-        (SELECT count(*)::int FROM dms_documents d WHERE d.folder_id = f.id AND ${docWhere}) AS files FROM dms_folders f WHERE f.deleted_at IS NULL ORDER BY lower(f.name)`, params);
+        (SELECT count(*)::int FROM dms_documents d WHERE (d.folder_id = f.id OR d.id IN (SELECT l.document_id FROM dms_links l WHERE l.target_type = 'folder' AND l.target_id = f.id::text)) AND ${docWhere}) AS files FROM dms_folders f WHERE f.deleted_at IS NULL ORDER BY lower(f.name)`, params);
     res.json({ folders: folders.filter((f) => folderAllowed(s, f.path)), canWriteRoot: rootWritable(s) });
   }));
 
@@ -89,12 +89,16 @@ export function registerDmsRoutes(app: Express, ctx: ChatContext) {
     let where = docScopeSql(s, params);
     let join = ''; let subFolders: any[] = [];
     if (view === 'folder') {
-      params.push(folderId); where += ` AND d.folder_id IS NOT DISTINCT FROM $${params.length}::uuid`;
+      // a folder shows the documents stored in it AND the documents linked into it (one stored file shown in several folders: citizen, ministry, outgoing / incoming)
+      if (folderId) { params.push(folderId); const k = params.length; where += ` AND (d.folder_id = $${k}::uuid OR d.id IN (SELECT l.document_id FROM dms_links l WHERE l.target_type = 'folder' AND l.target_id = $${k}::text))`; }
+      else where += ' AND d.folder_id IS NULL';
       const fp = [folderId]; const sf = await q<any>(`SELECT f.id, f.name, f.path, f.updated_at, (SELECT count(*) FROM dms_folders c WHERE c.parent_id = f.id AND c.deleted_at IS NULL)::int AS subfolders
-          FROM dms_folders f WHERE f.deleted_at IS NULL AND f.parent_id IS NOT DISTINCT FROM $1::uuid ORDER BY lower(f.name)`, fp);
+          FROM dms_folders f WHERE f.deleted_at IS NULL AND (f.parent_id IS NOT DISTINCT FROM $1::uuid
+            OR ($1::uuid IS NOT NULL AND f.id IN (SELECT l.document_id FROM dms_links l WHERE l.target_type = 'folder-link' AND l.target_id = $1::text))) ORDER BY lower(f.name)`, fp);
       for (const f of sf.filter((f) => folderAllowed(s, f.path))) {
         const p2: unknown[] = [`${f.path}%`]; const w2 = docScopeSql(s, p2);
-        const agg = (await q<any>(`SELECT count(*)::int AS files, COALESCE(sum(d.size),0)::float8 AS size FROM dms_documents d WHERE d.folder_path LIKE $1 AND ${w2}`, p2))[0];
+        const agg = (await q<any>(`SELECT count(*)::int AS files, COALESCE(sum(d.size),0)::float8 AS size FROM dms_documents d WHERE (d.folder_path LIKE $1
+            OR d.id IN (SELECT l.document_id FROM dms_links l JOIN dms_folders lf ON lf.id::text = l.target_id AND lf.deleted_at IS NULL WHERE l.target_type = 'folder' AND lf.path LIKE $1)) AND ${w2}`, p2))[0];
         subFolders.push({ ...f, files: agg.files, size: agg.size });
       }
     } else if (view === 'favorites') { params.push(emp(req).uid); join = `JOIN dms_favorites fv ON fv.target_type = 'document' AND fv.target_id = d.id AND fv.uid = $${params.length}`; }

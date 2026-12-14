@@ -6,6 +6,7 @@ import type { ChatContext } from '../chat.ts';
 import { hasPermission } from '../rbac.ts';
 import { appendAuditPg } from '../pgStore.ts';
 import { normalizeArabic, docScopeSql, q, scopeFor, tx, type Emp } from '../dms/store.ts';
+import { requestStepForDocument } from '../archive/index.ts';
 import { nameKey } from './importer.ts';
 
 type R = Request & { employee: Emp };
@@ -136,8 +137,8 @@ export function registerCorrRoutes(app: Express, ctx: ChatContext) {
       for (const [t, id] of [['org', org], ['request', reqId], ['citizen', cit]] as const) if (id) await q('INSERT INTO dms_links (id, document_id, target_type, target_id, label, created_by_uid) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [crypto.randomUUID(), d.id, t, id, direction === 'outgoing' ? 'صادر' : direction === 'incoming' ? 'وارد' : '', E(req).uid], c);
       for (const o of targets) await q(`INSERT INTO corr_replies (outgoing_doc_id, incoming_doc_id, received_at, registered_at, registered_by_uid, registered_by_name)
         VALUES ($1,$2,$3,now(),$4,$5) ON CONFLICT DO NOTHING`, [o, d.id, received, E(req).uid, E(req).fullName], c); });
-    await audit(req, 'اعتماد تصنيف مراسلة', d.id, direction); res.json({ ok: true }); }));
+    await audit(req, 'اعتماد تصنيف مراسلة', d.id, direction); if (reqId) await requestStepForDocument(d.id, E(req)); res.json({ ok: true }); }));
   app.post('/api/corr/replies', ...edit, ah(async (req, res) => { const o = str(req.body?.outgoingDocId, 60); const ins: string[] = Array.isArray(req.body?.incomingDocIds) ? req.body.incomingDocIds.slice(0, 50).map(String) : []; if (!(await visible(req, o)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='outgoing' AND kind='letter'", [o])).length) return res.status(404).json({ error: 'الخطاب الصادر غير متاح' });
-    for (const i of ins) { if (i === o || !(await visible(req, i)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='incoming' AND kind='letter'", [i])).length) continue; await q('INSERT INTO corr_replies (outgoing_doc_id, incoming_doc_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [o, i]); } res.json({ ok: true }); }));
+    for (const i of ins) { if (i === o || !(await visible(req, i)) || !(await q("SELECT 1 FROM corr_docs WHERE document_id=$1 AND approved AND direction='incoming' AND kind='letter'", [i])).length) continue; await q('INSERT INTO corr_replies (outgoing_doc_id, incoming_doc_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [o, i]); } await requestStepForDocument(o, E(req)); res.json({ ok: true }); }));
   app.get('/api/corr/:id/replies', ...view, ah(async (req, res) => { if (!(await visible(req, String(req.params.id)))) return res.sendStatus(404); const s = await scopeFor(E(req)); const p: unknown[] = [String(req.params.id)]; const scope = docScopeSql(s, p, 'd'); res.json({ replies: await q(`SELECT d.id, d.archive_no, d.title, d.name, x.received_at, x.registered_at, x.registered_by_name FROM corr_replies x JOIN dms_documents d ON d.id::text = x.incoming_doc_id JOIN corr_docs c ON c.document_id=x.incoming_doc_id AND c.approved AND c.direction='incoming' WHERE x.outgoing_doc_id = $1 AND ${scope}`, p) }); }));
 }
