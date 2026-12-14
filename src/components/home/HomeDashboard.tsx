@@ -13,7 +13,7 @@ type Nav = (section: AppSection, filter?: 'ready' | 'awaiting_reply' | 'overdue'
 interface Presence { total: number; by: Record<string, number> }
 interface CorrStats { awaiting_reply: number; overdue: number }
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 20_000; // the same pace as the live follow-up screen, so the card never shows an older figure than that screen (only while the tab is in front)
 const ACTION_ICON = { 'new-incoming': Inbox, 'new-outgoing': Send, waiting: UserCheck, reports: FileText, 'find-citizen': Users, incoming: Inbox, archive: FileText } as const;
 
 /** A number tile that is one big button (≥ 44 px): the figure first, its word under it, red only when something is late. */
@@ -50,7 +50,7 @@ export function HomeDashboard({ onNavigate, onNewFile, refreshKey = 0 }: { onNav
     if (canPresence) apiRequest<{ employees: { status: string; isSelf: boolean }[] }>('/api/presence/today').then((p) => { const others = p.employees.filter((e) => !e.isSelf); setPresence({ total: others.length, by: others.reduce<Record<string, number>>((m, e) => ({ ...m, [e.status]: (m[e.status] ?? 0) + 1 }), {}) }); }).catch(() => setPresence(null));
     if (canCorr) apiRequest<CorrStats>('/api/corr/stats').then(setCorr).catch(() => setCorr(null));
   }, [canPresence, canCorr]);
-  useEffect(() => { load(); const t = setInterval(load, REFRESH_MS); return () => clearInterval(t); }, [load, refreshKey]);
+  useEffect(() => { load(); const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, REFRESH_MS); return () => clearInterval(t); }, [load, refreshKey]);
 
   if (!employee) return null;
   const profile = homeProfile(employee.role);
