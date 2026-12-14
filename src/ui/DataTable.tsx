@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLef
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from './cn';
 import { EmptyState, Skeleton } from './Skeleton';
+import { numLocale } from '../lib/locale';
 
 export interface Column<T> {
   id: string;
@@ -18,7 +19,7 @@ export interface Column<T> {
 }
 
 const PAGE_SIZE_KEY = 'poms_page_size';
-const nf = (n: number) => n.toLocaleString('en-US');
+const nf = (n: number) => n.toLocaleString(numLocale());
 const readSize = (sizes: number[], fallback: number) => { try { const v = Number(localStorage.getItem(PAGE_SIZE_KEY)); return sizes.includes(v) ? v : fallback; } catch { return fallback; } };
 
 export interface PaginationProps { page: number; pageCount: number; total: number; pageSize: number; pageSizes: number[]; onPage: (p: number) => void; onPageSize: (n: number) => void; className?: string }

@@ -447,7 +447,7 @@ export function ArchiveView({
                   variant="secondary" size="sm"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>{label}</span>
+                  <span>{label.replace(/\.xlsx$/, '').replace(/_/g, ' ')}</span>
                 </Button>
               ))}
             </div>

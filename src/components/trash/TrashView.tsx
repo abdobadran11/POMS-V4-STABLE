@@ -151,8 +151,7 @@ export function TrashView({ dataVersion, initialSearchQuery, onRefresh }: TrashV
         <div className="flex items-start gap-3.5">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-ui-lg border border-ui-border bg-ui-danger-soft text-ui-danger"><Trash2 className="size-5" aria-hidden="true" /></div>
           <div>
-            <h2 className="text-base font-bold text-ui-link">سلة المهملات الخاصة بمدير المكتب</h2>
-            <p className="mt-1 text-xs text-ui-muted">جميع السجلات أو الملفات التي يحذفها الموظفون تُحفظ هنا تلقائياً دون مسح فعلي؛ يمكنك استعادتها أو حذفها نهائياً.</p>
+            <h1 className="text-xl font-extrabold text-ui-text">سلة المهملات</h1>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">

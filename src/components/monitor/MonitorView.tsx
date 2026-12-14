@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 import { Badge, Button, Card, Field, Input, Textarea, Modal, type Tone } from '../../ui';
+import { numLocale } from '../../lib/locale';
 // Owner-only panel of the Monitor publisher (T06). Plain Arabic for a non-technical owner: what is on, which phones can read, and the in-person steps to add or remove a phone.
 // The server enforces every rule (owner only, three code attempts, one open session…); this screen only shows and asks. Nothing here can publish to the internet: files are local.
 type Status='INIT'|'NORMAL'|'TERMINAL_REISSUE'|'IDLE_NO_RECIPIENTS'|'HALTED';
@@ -10,7 +11,7 @@ type Session={id:string;state:'open'|'used'|'expired'|'cancelled'|'locked';phase
 type Info={initialised:boolean;status:Status;enabled:boolean;haltReason:string;haltMessage:string;alert:{code:string;message:string}|null;office:string;epochFingerprint:string;seq:{reserved:number;published:number};lastPublishedAt:string|null;
   pending:{seq:number;kind:string;delivered:boolean;attempts:number}|null;terminal:{startedAt:string;issued:number;of:number;nextAt:string;endsAt:string}|null;window:{from:string;toExclusive:string}|null;
   keys:{kid:string;ksv:number;protection:string};enrollBlocked:boolean;lockedStreak:number;outDir:string;liveUpload:boolean;profile:string;devices:Device[];sessions:Session[];events:{id:number;at:string;kind:string}[]};
-const stamp=(v:string|null)=>v?new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'}).format(new Date(v)):'—';
+const stamp=(v:string|null)=>v?new Intl.DateTimeFormat(numLocale(),{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'}).format(new Date(v)):'—';
 const statusText:Record<Status,[string,Tone]>={INIT:['جاهز: لا أجهزة بعد','neutral'],NORMAL:['يعمل: لقطة كل 15 دقيقة','success'],TERMINAL_REISSUE:['إبطال آخر جهاز: إصدار ختامي متكرر','warn'],IDLE_NO_RECIPIENTS:['خامل: لا أجهزة فعّالة','neutral'],HALTED:['متوقف: يحتاج مصالحة المالك','danger']};
 const deviceText:Record<Device['state'],[string,Tone]>={pending:['بانتظار التفعيل','info'],active:['فعّال','success'],revoked:['مُبطل','neutral'],expired:['منتهٍ','neutral'],rejected:['مرفوض','neutral']};
 const eventText:Record<string,string>={init:'تهيئة الناشر','key-created':'إنشاء مفتاح التوقيع','session-created':'بدء جلسة تسجيل','request-received':'استلام طلب جهاز','bundle-issued':'إصدار ملف التسجيل','device-activated':'تفعيل جهاز','device-revoked':'إبطال جهاز',reserved:'حجز لقطة جديدة',published:'كتابة لقطة','resent':'إعادة كتابة اللقطة نفسها','delivery-failed':'تعذّرت كتابة اللقطة',abandoned:'إسقاط لقطة قديمة','window-cut':'تثبيت يوم جديد','rid-burned':'إلغاء جهاز لم يُفعَّل خلال 24 ساعة',halt:'توقف الناشر',reconciled:'مصالحة بجيل جديد','terminal-finished':'انتهاء الإصدار الختامي','terminal-cancelled':'إلغاء الإصدار الختامي','session-locked':'إغلاق جلسة بعد 3 رموز خاطئة','code-wrong':'رمز تأكيد خاطئ','session-cancelled':'إلغاء جلسة',enabled:'تشغيل النشر المحلي',disabled:'إيقاف النشر المحلي','enroll-unblocked':'السماح بالتسجيل من جديد'};

@@ -1,5 +1,6 @@
 // Shapes of the /api/eforms/* answers (server/eforms.ts). Nothing here ever holds a Google key: the server only returns e-mail + fingerprint.
 export type EfStatus = 'new' | 'in_review' | 'approved' | 'rejected';
+import { numLocale } from '../../lib/locale';
 export const EF_STATUS_LABEL: Record<EfStatus, string> = { new: 'جديد', in_review: 'قيد المراجعة', approved: 'معتمد', rejected: 'مرفوض' };
 export const EF_STATUS_TONE: Record<EfStatus, 'info' | 'warn' | 'success' | 'danger'> = { new: 'info', in_review: 'warn', approved: 'success', rejected: 'danger' };
 
@@ -46,7 +47,7 @@ export interface EfSyncResult { runId: string; status: string; rowsRead: number;
 export const FIELD_TYPE_LABEL: Record<string, string> = { text: 'نص', longtext: 'نص طويل', phone: 'هاتف', nid: 'رقم قومي', email: 'بريد إلكتروني', date: 'تاريخ', number: 'رقم', yesno: 'نعم / لا' };
 export const SEMANTIC_LABEL: Record<string, string> = { '': '—', name: 'الاسم', nid: 'الرقم القومي', phone: 'الهاتف', email: 'البريد', consent: 'الموافقة', timestamp: 'وقت التسجيل' };
 
-export const fmtDateTime = (v: string | null | undefined) => { if (!v) return '—'; const d = new Date(v); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' }); };
+export const fmtDateTime = (v: string | null | undefined) => { if (!v) return '—'; const d = new Date(v); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString(numLocale(), { dateStyle: 'short', timeStyle: 'short' }); };
 export const fmtAgo = (v: string | null | undefined) => {
   if (!v) return 'لم تتم بعد'; const s = Math.max(0, (Date.now() - new Date(v).getTime()) / 1000);
   if (s < 90) return 'قبل لحظات'; if (s < 3600) return `قبل ${Math.round(s / 60)} دقيقة`; if (s < 86400) return `قبل ${Math.round(s / 3600)} ساعة`; return fmtDateTime(v);

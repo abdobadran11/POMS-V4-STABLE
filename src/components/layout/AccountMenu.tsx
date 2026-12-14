@@ -1,5 +1,6 @@
 import { useAuth } from '../../context/AuthContext';
-import { ChevronDown, KeyRound, LogOut } from 'lucide-react';
+import { ChevronDown, Hash, KeyRound, LogOut } from 'lucide-react';
+import { getNumerals, setNumerals } from '../../lib/locale';
 import { Avatar, Menu, menuItemClass } from '../../ui';
 import { ROLE_LABELS, type Employee } from '../../types/poms';
 
@@ -30,6 +31,7 @@ export function AccountMenu({ employee, onChangePassword, onSignOut }: { employe
           </div>
           <div className="pt-1.5">
             <button type="button" role="menuitem" className={menuItemClass} onClick={() => { close(); onChangePassword(); }}><KeyRound className="size-4 text-ui-muted" aria-hidden="true" />تغيير كلمة المرور</button>
+            <button type="button" role="menuitem" className={menuItemClass} data-testid="numerals-toggle" onClick={() => { setNumerals(getNumerals() === 'arab' ? 'latn' : 'arab'); window.location.reload(); }}><Hash className="size-4 text-ui-muted" aria-hidden="true" />{getNumerals() === 'arab' ? 'الأرقام: عربية ١٢٣ (اضغط للتغيير إلى 123)' : 'الأرقام: لاتينية 123 (اضغط للتغيير إلى ١٢٣)'}</button>
             <button type="button" role="menuitem" className={menuItemClass} onClick={() => { close(); onSignOut(); }}><LogOut className="size-4 text-ui-muted" aria-hidden="true" />تسجيل الخروج</button>
           </div>
         </>

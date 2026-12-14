@@ -7,6 +7,7 @@ import { DistrictSelect } from '../common/DistrictSelect';
 import { IdCardCaptureInput } from '../common/IdCardCaptureInput';
 import type { CatDef } from './CategoriesAdmin';
 import { Drawer, Tabs, api, errMsg, useLoad, useNotify } from './ui';
+import { DateField } from '../common/DateField';
 
 type Stage = 'basic' | 'social' | 'address' | 'services' | 'review';
 type IdImage = { dataUrl: string; mimeType: 'image/jpeg'; fileName: string; size: number };
@@ -100,11 +101,11 @@ export function RegisterWizard({ customDistricts, onCustomDistrictsChange, onClo
         {c.kind === 'multi' && <div>{c.options.map((o) => { const a = (Array.isArray(v) ? v : []) as string[]; return <label key={o.value} className={pillClass('neutral', 'cursor-pointer')}><input type="checkbox" checked={a.includes(o.value)} onChange={(e) => put(e.target.checked ? [...a, o.value] : a.filter((x) => x !== o.value))} /> {o.label}</label>; })}</div>}
         {c.kind === 'text' && <input type="text" value={String(v ?? '')} onChange={(e) => put(e.target.value)} />}
         {c.kind === 'number' && <input type="number" value={v == null ? '' : String(v)} onChange={(e) => put(e.target.value === '' ? null : e.target.value)} />}
-        {c.kind === 'date' && <input type="date" value={v ? String(v).slice(0, 10) : ''} onChange={(e) => put(e.target.value || null)} />}
+        {c.kind === 'date' && <DateField value={v ? String(v).slice(0, 10) : ''} onChange={(e) => put(e.target.value || null)} />}
       </label>);
   };
   const labelOf = (c: CatDef) => { const v = vals[c.key]; if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '—'; if (c.kind === 'single') return c.options.find((o) => o.value === v)?.label ?? String(v); if (c.kind === 'multi') return (v as string[]).map((x) => c.options.find((o) => o.value === x)?.label ?? x).join('، '); return String(v); };
-  const empty = (s: Stage) => <div className="c3-muted" data-testid={`reg-empty-${s}`}>لا توجد حقول في هذه المرحلة. تُضاف من إعدادات Citizen 360 وتظهر هنا تلقائياً.</div>;
+  const empty = (s: Stage) => <div className="c3-muted" data-testid={`reg-empty-${s}`}>لا توجد حقول في هذه المرحلة. تُضاف من إعدادات ملفات المواطنين وتظهر هنا تلقائياً.</div>;
 
   return (
     <Drawer title="تسجيل مواطن جديد" onClose={onClose}>
@@ -118,7 +119,7 @@ export function RegisterWizard({ customDistricts, onCustomDistrictsChange, onClo
             <label className="c3-field"><span>الرقم القومي *</span><input type="text" inputMode="numeric" dir="ltr" aria-label="الرقم القومي" data-testid="reg-nid" value={f.nationalId} onChange={(e) => set('nationalId', digits(e.target.value).slice(0, 14))} /></label>
             <label className="c3-field"><span>رقم الهاتف *</span><input type="text" inputMode="numeric" dir="ltr" aria-label="رقم الهاتف" data-testid="reg-phone" value={f.phone} onChange={(e) => set('phone', digits(e.target.value).slice(0, 11))} /></label>
             <label className="c3-field"><span>واتساب (اختياري)</span><input type="text" inputMode="numeric" dir="ltr" aria-label="واتساب" value={f.whatsapp} onChange={(e) => set('whatsapp', digits(e.target.value).slice(0, 11))} /></label>
-            <label className="c3-field"><span>تاريخ الميلاد (اختياري)</span><input type="date" aria-label="تاريخ الميلاد" data-testid="reg-birth" value={f.birthDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => onBirth(e.target.value)} /></label>
+            <label className="c3-field"><span>تاريخ الميلاد (اختياري)</span><DateField aria-label="تاريخ الميلاد" data-testid="reg-birth" value={f.birthDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => onBirth(e.target.value)} /></label>
             <label className="c3-field"><span>السن *{ageAuto && ' (محسوب تلقائياً)'}</span><input type="number" aria-label="السن" data-testid="reg-age" value={f.age} min={15} max={115} onChange={(e) => { set('age', e.target.value); setAgeAuto(false); }} /></label>
             {inStage('basic').map(field)}
           </div>

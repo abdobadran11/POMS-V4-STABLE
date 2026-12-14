@@ -331,10 +331,7 @@ export function MinistriesView({
     <div className="space-y-6">
       <div className="bg-ui-surface border border-ui-border rounded-ui-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-ui-link">قاعدة بيانات الوزارات والجهات الحكومية</h2>
-          <p className="text-xs text-ui-muted mt-1">
-            إجمالي الجهات المسجلة: <span className="font-bold font-mono-num text-ui-text">{ministries.length}</span> جهة · يتم إنشاء مجلد أرشيف مستقل لكل وزارة
-          </p>
+          <h1 className="text-xl font-extrabold text-ui-text">الوزارات والجهات</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -343,7 +340,7 @@ export function MinistriesView({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-ui-sm border border-ui-success bg-ui-success-soft text-ui-success text-xs font-semibold hover:opacity-90 cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>شيت الوزارات (.xlsx)</span>
+            <span>جدول الوزارات (Excel)</span>
           </button>
           {list.total > 0 && (
             <>

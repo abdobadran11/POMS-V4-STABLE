@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from './cn';
+import { numLocale } from '../lib/locale';
 
 export interface ComboOption { value: string; label: string; hint?: string; /** extra text that also matches (e.g. phone, national id) */ search?: string }
 
@@ -58,7 +59,7 @@ export function Combobox({ options = [], value, onChange, search, placeholder = 
             </li>
           ))}
           {matches.out.length === 0 && <li role="option" aria-disabled="true" aria-selected="false" className="px-3 py-2 text-ui-muted">{emptyText}</li>}
-          {matches.total > matches.out.length && <li role="presentation" className="border-t border-ui-border px-3 py-1.5 text-xs text-ui-muted">يُعرض أول {matches.out.length.toLocaleString('en-US')} من {matches.total.toLocaleString('en-US')} نتيجة — اكتب لتضييق البحث</li>}
+          {matches.total > matches.out.length && <li role="presentation" className="border-t border-ui-border px-3 py-1.5 text-xs text-ui-muted">يُعرض أول {matches.out.length.toLocaleString(numLocale())} من {matches.total.toLocaleString(numLocale())} نتيجة — اكتب لتضييق البحث</li>}
         </ul>
       )}
     </div>

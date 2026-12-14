@@ -1,4 +1,4 @@
-import { Button, IconButton, Input, Modal, Select, Tabs, Textarea } from '../../ui';
+import { Button, IconButton, InfoHint, Input, Modal, Select, Tabs, Textarea } from '../../ui';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -33,6 +33,7 @@ import { ArchiveDocument, Employee, RequestRecord, Secretariat } from '../../typ
 import { formatDateTimeDMY } from '../../utils/formatters';
 import { SendTaskModal } from '../common/SendTaskModal';
 import { ChatConversation, ChatMessage, useChat } from './ChatContext';
+import { numLocale } from '../../lib/locale';
 
 interface ChatWindowProps {
   compact?: boolean;
@@ -48,7 +49,7 @@ function timeLabel(iso: string) {
   const d = new Date(iso);
   const today = new Date();
   return d.toDateString() === today.toDateString()
-    ? d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+    ? d.toLocaleTimeString(numLocale(), { hour: '2-digit', minute: '2-digit' })
     : formatDateTimeDMY(iso);
 }
 
@@ -232,8 +233,7 @@ export function ChatWindow({ compact, employees, requests, archiveDocs, secretar
           <div className="hidden md:flex flex-1 items-center justify-center text-sm text-ui-muted p-6 text-center">
             <div className="space-y-2 max-w-sm">
               <ShieldAlert className="w-8 h-8 mx-auto text-ui-warn" />
-              <p>{chat.settings?.reviewNotice}</p>
-              <p className="text-xs">اختر محادثة من القائمة أو ابدأ محادثة جديدة.</p>
+              <p className="flex items-center justify-center gap-1">اختر محادثة من القائمة أو ابدأ محادثة جديدة.<InfoHint title="الدردشة الداخلية"><p>{chat.settings?.reviewNotice}</p></InfoHint></p>
             </div>
           </div>
         )
@@ -382,7 +382,7 @@ function Thread({
       rec.start();
       setRecording(rec);
     } catch {
-      showToast('تعذر الوصول للميكروفون. الرسائل الصوتية تحتاج اتصالاً آمناً (HTTPS) وإذن الميكروفون.', 'warning');
+      showToast('تعذر الوصول للميكروفون. الرسائل الصوتية تحتاج اتصالاً آمناً وإذن الميكروفون.', 'warning');
     }
   };
 

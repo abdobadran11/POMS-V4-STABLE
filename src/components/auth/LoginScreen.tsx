@@ -205,7 +205,7 @@ export function LoginScreen({ onOpenCitizenPortal }: LoginScreenProps) {
 
           <button type="button" onClick={onOpenCitizenPortal} className="ui-focus ui-motion flex h-12 w-full items-center justify-center gap-2.5 rounded-ui-sm border border-ui-accent bg-ui-warn-soft px-5 text-sm font-semibold text-ui-text hover:opacity-90">
             <UserPlus className="size-4" aria-hidden="true" />
-            <span>بوابة تسجيل طلب مواطن جديد <bdi dir="ltr">(/register)</bdi></span>
+            <span>بوابة تسجيل طلب مواطن جديد</span>
           </button>
 
           {/* Central server address for desktop / phone clients */}

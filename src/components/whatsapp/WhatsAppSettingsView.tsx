@@ -10,7 +10,7 @@ import {
   WhatsAppTemplateType,
 } from '../../types/poms';
 import { formatDateTimeDMY } from '../../utils/formatters';
-import { Button, Card, EmptyState, Field, Input, Select, Tabs, Textarea } from '../../ui';
+import { Button, Card, EmptyState, Field, InfoHint, Input, Select, Tabs, Textarea } from '../../ui';
 import { useWhatsApp } from './WhatsAppContext';
 import { WhatsAppGroupsList } from './WhatsAppGroupsList';
 import { TEMPLATE_PLACEHOLDERS, WhatsAppIcon, renderTemplate } from './whatsappUtils';
@@ -88,10 +88,7 @@ export function WhatsAppSettingsView() {
             <WhatsAppIcon className="size-5" />
           </span>
           <div>
-            <h2 className="text-base font-bold text-ui-link">إعدادات واتساب</h2>
-            <p className="mt-0.5 text-xs text-ui-muted">
-              مجموعات الوزارات والجهات وقوالب الرسائل. النظام يفتح المجموعة وينسخ النص فقط، والإرسال يتم يدويًا من واتساب.
-            </p>
+            <div className="flex items-center gap-1"><h1 className="text-xl font-extrabold text-ui-text">إعدادات واتساب</h1><InfoHint title="إعدادات واتساب"><p>مجموعات الوزارات والجهات وقوالب الرسائل. النظام يفتح المجموعة وينسخ النص فقط، والإرسال يتم يدويًا من واتساب.</p></InfoHint></div>
           </div>
         </div>
       </Card>

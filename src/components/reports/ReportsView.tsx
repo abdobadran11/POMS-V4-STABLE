@@ -170,17 +170,16 @@ export function ReportsView({ dataVersion, ministries, employees }: ReportsViewP
     <div className="space-y-6">
       <Card className="no-print flex flex-col items-start justify-between gap-4 p-5 lg:flex-row lg:items-center">
         <div>
-          <h2 className="text-lg font-bold text-ui-link">التقارير الإحصائية وملفات Excel و PDF</h2>
-          <p className="mt-0.5 text-xs text-ui-muted">استخراج تقارير دقيقة بصيغتي Excel و PDF أو تنزيل شيتات قاعدة البيانات المحدثة تلقائياً</p>
+          <h1 className="text-xl font-extrabold text-ui-text">التقارير والتصدير</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button icon={<FileSpreadsheet className="size-4" aria-hidden="true" />} onClick={() => void handleExportExcel()}>تصدير التقرير الحالي (.xlsx)</Button>
+          <Button icon={<FileSpreadsheet className="size-4" aria-hidden="true" />} onClick={() => void handleExportExcel()}>تصدير التقرير الحالي (Excel)</Button>
           <Button variant="danger" icon={<FileDown className="size-4" aria-hidden="true" />} onClick={() => void handleExportPdf()}>تصدير التقرير الحالي (PDF)</Button>
         </div>
       </Card>
 
       <Card className="no-print space-y-3 p-4">
-        <span className="block text-xs font-bold text-ui-link">تنزيل شيتات قاعدة البيانات المنفصلة (Excel + PDF):</span>
+        <span className="block text-xs font-bold text-ui-link">تنزيل الجداول:</span>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {(
             [

@@ -4,6 +4,7 @@ import { CheckCircle2, FolderUp, Pause, Play, RefreshCw, Square, XCircle } from 
 import { dms, fmtBytes, fmtEta, sendRaw } from './dmsApi';
 import { Modal } from './dialogs';
 import { progressFill, progressTrack } from './explorerStyles';
+import { numLocale } from '../../../lib/locale';
 
 export interface DroppedEntry { entry?: any; file?: File; path?: string; handle?: any }
 interface LocalFile { path: string; size: number; mtime: number; file: File }
@@ -157,7 +158,7 @@ export function ImportDialog({ targetFolderId, targetName, dropped, onClose }: {
       </>}
       {step === 'scanning' && <div className="py-10 text-center text-ui-muted">جارٍ قراءة محتوى المجلد…</div>}
       {step === 'ready' && scan && <>
-        <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3 text-[13px] grid grid-cols-3 gap-2 text-center"><div><b className="text-lg">{scan.files.length.toLocaleString('ar-EG')}</b><div className="text-ui-muted">ملف</div></div><div><b className="text-lg">{scan.dirs.length.toLocaleString('ar-EG')}</b><div className="text-ui-muted">مجلد</div></div><div><b className="text-lg">{fmtBytes(totalSize)}</b><div className="text-ui-muted">الحجم</div></div></div>
+        <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3 text-[13px] grid grid-cols-3 gap-2 text-center"><div><b className="text-lg">{scan.files.length.toLocaleString(numLocale())}</b><div className="text-ui-muted">ملف</div></div><div><b className="text-lg">{scan.dirs.length.toLocaleString(numLocale())}</b><div className="text-ui-muted">مجلد</div></div><div><b className="text-lg">{fmtBytes(totalSize)}</b><div className="text-ui-muted">الحجم</div></div></div>
         {scan.skipped > 0 && <div className="text-[12px] text-ui-muted mt-2">تم تجاهل {scan.skipped} ملف نظام/مؤقت (Thumbs.db وغيره).</div>}
         <div className="text-[12px] text-ui-muted mt-2">الاسم الأعلى: <b>{rootName}</b> · الوجهة: <b>{targetName}</b></div>
         {err && <div className="mt-2 text-[13px]" style={{ color: 'var(--ui-danger)' }}>{err}</div>}

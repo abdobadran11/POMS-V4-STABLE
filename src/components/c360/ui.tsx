@@ -4,15 +4,16 @@ import { Drawer as UiDrawer, PageHeader, Tabs as UiTabs } from '../../ui';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import './c360.css';
+import { numLocale } from '../../lib/locale';
 
 export const api = <T,>(path: string, method = 'GET', body?: unknown) => apiRequest<T>(path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'تعذر تنفيذ العملية');
 /** Page shell: RTL, shared light/dark theme, phone friendly. */
-export function Shell({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
+export function Shell({ title, actions, info, children }: { title: string; actions?: React.ReactNode; info?: React.ReactNode; children: React.ReactNode }) {
   const { dark } = useTheme(); // the single system toggle lives in the top bar (ErpShell); sections do not repeat it
   return (
     <div className="c3" dir="rtl" data-theme={dark ? 'dark' : 'light'}>
-      <PageHeader title={title} actions={actions} />
+      <PageHeader title={title} actions={actions} info={info} />
       {children}
     </div>
   );
@@ -36,8 +37,8 @@ export function useLoad<T>(path: string | null, deps: unknown[] = []) {
 }
 export const useNotify = () => { const { showToast } = useToast(); return { ok: (m: string) => showToast(m, 'success'), bad: (e: unknown) => showToast(errMsg(e), 'error') }; };
 export const VER: Record<string, [string, string]> = { verified: ['مؤكدة', 'ok'], needs_review: ['تحتاج مراجعة', 'warn'], conflict: ['معلومات متعارضة', 'bad'], unverified: ['غير مؤكدة', ''] };
-export const dt = (v?: string | null) => (v ? new Date(v).toLocaleDateString('ar-EG') : '—');
-export const dtt = (v?: string | null) => (v ? new Date(v).toLocaleString('ar-EG') : '—');
+export const dt = (v?: string | null) => (v ? new Date(v).toLocaleDateString(numLocale()) : '—');
+export const dtt = (v?: string | null) => (v ? new Date(v).toLocaleString(numLocale()) : '—');
 export const download = async (path: string, name: string, method = 'GET', body?: unknown) => {
   const { getMemoryAuthToken, resolveApiUrl } = await import('../../lib/api'); const t = getMemoryAuthToken(); const r = await fetch(resolveApiUrl(path), { method, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'تعذر التصدير'); const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = name; a.click(); URL.revokeObjectURL(u);

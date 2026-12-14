@@ -453,10 +453,7 @@ export function EmployeesView({
     <div className="space-y-6">
       <div className="bg-ui-surface border border-ui-border rounded-ui-md p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-ui-link">إدارة الموظفين والصلاحيات والأمانات والجلسات</h2>
-          <p className="text-xs text-ui-muted mt-0.5">
-            التحكم المؤسسي خماسي المستويات (RBAC)، ربط الأمانات وحسابات Google، وإدارة الجلسات النشطة ومدة الاتصال القديمة (غير دقيقة)
-          </p>
+          <h1 className="text-xl font-extrabold text-ui-text">الموظفون والأداء</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -467,7 +464,7 @@ export function EmployeesView({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-ui-sm border border-ui-success bg-ui-success-soft text-ui-success text-xs font-semibold hover:opacity-90 cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>شيت الموظفين (.xlsx)</span>
+            <span>جدول الموظفين (Excel)</span>
           </button>
           <button
             type="button"
@@ -605,7 +602,7 @@ export function EmployeesView({
 
       {/* Add / Edit Employee Modal */}
       <ConfirmDialog open={guard.asking} onClose={guard.stopAsking} onConfirm={() => { guard.stopAsking(); guard.discard(); }} danger title="إغلاق دون حفظ؟" message="لم تُحفظ بيانات هذا الحساب بعد. إن أغلقتَ النافذة الآن فستضيع التعديلات." confirmLabel="إغلاق وتجاهل" cancelLabel="متابعة التعبئة" />
-      <Modal open={showModal} onClose={guard.requestClose} title={editingEmp ? `تعديل الموظف: ${editingEmp.fullName}` : 'إضافة موظف جديد (POMS V4 RBAC)'} className="max-w-3xl" dismissOnBackdrop={false}>
+      <Modal open={showModal} onClose={guard.requestClose} title={editingEmp ? `تعديل الموظف: ${editingEmp.fullName}` : 'إضافة موظف جديد'} className="max-w-3xl" dismissOnBackdrop={false}>
             <form onSubmit={handleSaveEmployee} noValidate className="space-y-4" data-testid="employee-form">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="الاسم الكامل للموظف" required error={errors.fullName}>

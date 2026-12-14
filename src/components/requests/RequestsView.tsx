@@ -536,10 +536,7 @@ export function RequestsView({
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-[#0F2C59]">إدارة الطلبات والشكاوى – الصادر والوارد</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            ابحث برقم الطلب أو اسم المواطن أو الرقم القومي، وأرسل حالة الطلب عبر واتساب مباشرة
-          </p>
+          <h1 className="text-xl font-extrabold text-ui-text">سجل الطلبات</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -559,7 +556,7 @@ export function RequestsView({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>شيت الطلبات (.xlsx)</span>
+            <span>جدول الطلبات (Excel)</span>
           </button>
           {filteredRequests.length > 0 && (
             <>
@@ -677,7 +674,7 @@ export function RequestsView({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <h3 className="text-base font-bold text-[#0F2C59]">تسجيل طلب / شكوى جديدة (صادر / وارد)</h3>
+              <h3 className="text-base font-bold text-[#0F2C59]">تسجيل طلب / شكوى جديدة</h3>
               <button
                 type="button"
                 onClick={() => {
@@ -696,20 +693,12 @@ export function RequestsView({
               </div>
             ) : (
               <form onSubmit={handleCreateRequest} noValidate className="space-y-4" data-testid="request-form">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <Field label="الاتجاه" required>
-                    {(p) => <Select {...p} name="direction" value={direction} onChange={(e) => setDirection(e.target.value as 'وارد' | 'صادر')}><option value="وارد">وارد</option><option value="صادر">صادر</option></Select>}
-                  </Field>
-                  <Field label="نوع الطلب" required>
-                    {(p) => <Select {...p} name="requestType" value={requestType} onChange={(e) => setRequestType(e.target.value as RequestType)}>{REQUEST_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</Select>}
-                  </Field>
-                  <Field label="الأولوية" required>
-                    {(p) => <Select {...p} name="priority" value={priority} onChange={(e) => setPriority(e.target.value as RequestPriority)}>{REQUEST_PRIORITIES.map((pr) => <option key={pr} value={pr}>{pr}</option>)}</Select>}
-                  </Field>
-                </div>
+                <Field label="الاتجاه" required>
+                  {(p) => <Select {...p} name="direction" value={direction} onChange={(e) => setDirection(e.target.value as 'وارد' | 'صادر')}><option value="وارد">وارد</option><option value="صادر">صادر</option></Select>}
+                </Field>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field label="المواطن (ابحث بالاسم أو الرقم القومي أو الهاتف)" required error={errors.citizenId}>
+                  <Field label="المواطن (ابحث بالاسم أو الرقم القومي)" required error={errors.citizenId}>
                     {(p) => <Combobox {...p} name="citizenId" search={searchCitizens} value={citizenId} onChange={(v) => { setCitizenId(v); clear('citizenId'); }} placeholder="اكتب اسم المواطن أو رقمه القومي…" />}
                   </Field>
                   <div>
@@ -718,22 +707,7 @@ export function RequestsView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field label="الموظف المسؤول">
-                    {(p) => (
-                      <Select {...p} name="assignedToUid" value={assignedToUid} onChange={(e) => setAssignedToUid(e.target.value)}>
-                        <option value="">-- الموظف الحالي --</option>
-                        {activeEmployees.map((emp) => <option key={emp.uid} value={emp.uid}>{emp.fullName} ({emp.jobTitle})</option>)}
-                      </Select>
-                    )}
-                  </Field>
-                  <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-ui-text">الموعد المستهدف (يوم/شهر/سنة)</label>
-                    <DateInputDMY value={deadlineDate} onChange={setDeadlineDate} />
-                  </div>
-                </div>
-
-                <Field label="عنوان الموضوع" required error={errors.title}>
+                <Field label="الموضوع" required error={errors.title}>
                   {(p) => <Input {...p} type="text" name="title" value={title} onChange={(e) => { setTitle(e.target.value); clear('title'); }} />}
                 </Field>
 
@@ -741,23 +715,47 @@ export function RequestsView({
                   {(p) => <Textarea {...p} name="description" rows={3} value={description} onChange={(e) => { setDescription(e.target.value); clear('description'); }} />}
                 </Field>
 
-                <DocumentScanInput
-                  label="صورة الطلب المكتوب بخط اليد"
-                  optionalLabel="اختياري — غير إجباري"
-                  helperText="إذا قدّم المواطن طلباً ورقياً بخط يده، يمكنك تصويره أو إرفاق صوره أو ملف PDF للمراجعة لاحقاً إذا نسي الموظف أي تفصيل."
-                  value={handwrittenFiles}
-                  onChange={setHandwrittenFiles}
-                  capturePrefix="طلب_يدوي"
-                  onPreview={(item) =>
-                    setPreviewDoc({
-                      title: item.fileName,
-                      subtitle: 'معاينة صورة الطلب اليدوي قبل الحفظ',
-                      fileName: item.fileName,
-                      fileFormat: item.fileFormat,
-                      dataUrl: item.dataUrl,
-                    })
-                  }
-                />
+                <details className="rounded-ui-sm border border-ui-border px-3 py-2" data-testid="request-more">
+                  <summary className="ui-focus min-h-11 cursor-pointer py-2 text-sm font-semibold text-ui-link">خيارات إضافية</summary>
+                  <div className="space-y-4 pb-2 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Field label="نوع الطلب">
+                        {(p) => <Select {...p} name="requestType" value={requestType} onChange={(e) => setRequestType(e.target.value as RequestType)}>{REQUEST_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</Select>}
+                      </Field>
+                      <Field label="الأولوية">
+                        {(p) => <Select {...p} name="priority" value={priority} onChange={(e) => setPriority(e.target.value as RequestPriority)}>{REQUEST_PRIORITIES.map((pr) => <option key={pr} value={pr}>{pr}</option>)}</Select>}
+                      </Field>
+                      <Field label="الموظف المسؤول">
+                        {(p) => (
+                          <Select {...p} name="assignedToUid" value={assignedToUid} onChange={(e) => setAssignedToUid(e.target.value)}>
+                            <option value="">أنا</option>
+                            {activeEmployees.map((emp) => <option key={emp.uid} value={emp.uid}>{emp.fullName} ({emp.jobTitle})</option>)}
+                          </Select>
+                        )}
+                      </Field>
+                      <div>
+                        <label className="mb-1.5 block text-sm font-semibold text-ui-text">الموعد المستهدف</label>
+                        <DateInputDMY value={deadlineDate} onChange={setDeadlineDate} />
+                      </div>
+                    </div>
+                    <DocumentScanInput
+                      label="صورة الطلب اليدوي"
+                      optionalLabel="اختياري"
+                      value={handwrittenFiles}
+                      onChange={setHandwrittenFiles}
+                      capturePrefix="طلب_يدوي"
+                      onPreview={(item) =>
+                        setPreviewDoc({
+                          title: item.fileName,
+                          subtitle: 'معاينة صورة الطلب اليدوي قبل الحفظ',
+                          fileName: item.fileName,
+                          fileFormat: item.fileFormat,
+                          dataUrl: item.dataUrl,
+                        })
+                      }
+                    />
+                  </div>
+                </details>
 
                 <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
                   <button

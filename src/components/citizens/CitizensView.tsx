@@ -447,10 +447,7 @@ export function CitizensView({
       {/* Top Toolbar */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-[#0F2C59]">قاعدة بيانات المواطنين</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            إجمالي السجلات المسجلة: <span className="font-bold text-slate-800 font-mono-num">{totalCitizens}</span> مواطن · الحفظ التلقائي في <span className="font-bold text-[#0F2C59]">سجل_المواطنين.xlsx</span> ومجلد منفصل لكل مواطن
-          </p>
+          <h1 className="text-xl font-extrabold text-ui-text">سجل المواطنين</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -484,7 +481,7 @@ export function CitizensView({
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-4 h-4" />
-              <span>شيت المواطنين (.xlsx)</span>
+              <span>جدول المواطنين (Excel)</span>
             </button>
           )}
           {canExport && totalCitizens > 0 && (

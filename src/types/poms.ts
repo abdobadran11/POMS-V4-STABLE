@@ -780,4 +780,5 @@ export type AppSection =
   | 'messenger'
   | 'chat_review'
   | 'eforms'
-  | 'settings';
+  | 'settings'
+  | 'more';

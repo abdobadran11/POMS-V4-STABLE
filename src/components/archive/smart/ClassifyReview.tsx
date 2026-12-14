@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Input, Select } from '../../../ui';
 import { CONF_LABELS, DmsDoc, dms } from './dmsApi';
 import { useToast } from '../../../context/ToastContext';
+import { DateField } from '../../common/DateField';
 
 interface Sug { title: string; docType: string; ministryName: string; ministryId: string | null; docDate: string | null; issueNo: string; keywords: string[]; category: string; confidentiality: number; requestNumber: string | null; citizenName: string | null; summary: string; reasons: string[] }
 interface Row extends DmsDoc { suggestion: Sug; confidence: number }
@@ -35,7 +36,7 @@ export function ClassifyReview({ onChanged }: { onChanged: () => void }) {
           <div className="grid gap-2 mt-2" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
             <label className="text-[12px] text-ui-muted">العنوان<Input value={e.title} onChange={(ev) => set(r.id, { title: ev.target.value })} /></label>
             <label className="text-[12px] text-ui-muted">النوع / التصنيف<Input value={e.docType} onChange={(ev) => set(r.id, { docType: ev.target.value, category: ev.target.value })} /></label>
-            <label className="text-[12px] text-ui-muted">التاريخ<Input type="date" value={e.docDate ?? ''} onChange={(ev) => set(r.id, { docDate: ev.target.value || null })} /></label>
+            <label className="text-[12px] text-ui-muted">التاريخ<DateField value={e.docDate ?? ''} onChange={(ev) => set(r.id, { docDate: ev.target.value || null })} /></label>
             <label className="text-[12px] text-ui-muted">رقم الصادر/الوارد<Input value={e.issueNo} onChange={(ev) => set(r.id, { issueNo: ev.target.value })} /></label>
             <label className="text-[12px] text-ui-muted">السرية المقترحة<Select value={e.confidentiality} onChange={(ev) => set(r.id, { confidentiality: Number(ev.target.value) })}>{CONF_LABELS.map((l, i) => <option key={l} value={i}>{l}</option>)}</Select></label>
             <label className="text-[12px] text-ui-muted">الكلمات المفتاحية<Input value={e.keywords.join('، ')} onChange={(ev) => set(r.id, { keywords: ev.target.value.split(/[,،]/).map((k) => k.trim()).filter(Boolean) })} /></label>

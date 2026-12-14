@@ -25,6 +25,8 @@ import { listUrl, type ListParams } from '../../lib/serverList';
 import { AppSection, Employee, Ministry, REQUEST_STATUSES, RequestRecord } from '../../types/poms';
 import { formatBytesLabel, formatDateDMY, formatDateTimeDMY } from '../../utils/formatters';
 import { useChat } from '../chat/ChatContext';
+import { numLocale } from '../../lib/locale';
+import { DateField } from '../common/DateField';
 
 interface DashboardData {
   generatedAt: string;
@@ -361,8 +363,8 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
     <div className="space-y-4" dir="rtl">
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col lg:flex-row lg:items-end gap-2">
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 flex-1">
-          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs" aria-label="من تاريخ" />
-          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs" aria-label="إلى تاريخ" />
+          <DateField value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs" aria-label="من تاريخ" />
+          <DateField value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs" aria-label="إلى تاريخ" />
           <select value={filters.employeeUid} onChange={(e) => setFilters({ ...filters, employeeUid: e.target.value })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
             <option value="">كل الموظفين</option>
             {employees.map((e) => <option key={e.uid} value={e.uid}>{e.fullName}</option>)}
@@ -404,7 +406,7 @@ export function ExecutiveDashboard({ employees, ministries, onNavigate, onQuickC
         <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 overflow-y-auto">
           <div className="bg-white rounded-xl w-full max-w-2xl p-4 space-y-3 my-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0F2C59]">{detail.title} ({detail.total.toLocaleString('en-US')}{detail.total > detail.rows.length ? ` — يُعرض أحدث ${detail.rows.length}` : ''})</h3>
+              <h3 className="text-sm font-bold text-[#0F2C59]">{detail.title} ({detail.total.toLocaleString(numLocale())}{detail.total > detail.rows.length ? ` — يُعرض أحدث ${detail.rows.length}` : ''})</h3>
               <button type="button" onClick={() => setDetail(null)} className="cursor-pointer" aria-label="إغلاق"><X className="w-4 h-4" /></button>
             </div>
             <div className="max-h-[65vh] overflow-y-auto divide-y divide-slate-100 text-xs">

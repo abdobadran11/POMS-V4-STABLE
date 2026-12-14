@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import type { Ministry } from '../../types/poms';
+import { numLocale } from '../../lib/locale';
 
 /** Multi-choice of ministries with a search box (hundreds of entries). `memo`: typing in other fields of the form does not redraw the list. Shows selected ones first and at most `limit` matches. */
 export const MinistryPicker = memo(function MinistryPicker({ ministries, selected, onChange, limit = 80 }: { ministries: Ministry[]; selected: string[]; onChange: (ids: string[]) => void; limit?: number }) {
@@ -19,7 +20,7 @@ export const MinistryPicker = memo(function MinistryPicker({ ministries, selecte
             <span>{m.name}</span>
           </label>
         ))}
-        {shown.length > limit && <p className="text-[11px] text-slate-500">يُعرض أول {limit} من {shown.length.toLocaleString('en-US')} — اكتب في البحث لتضييق القائمة.</p>}
+        {shown.length > limit && <p className="text-[11px] text-slate-500">يُعرض أول {limit} من {shown.length.toLocaleString(numLocale())} — اكتب في البحث لتضييق القائمة.</p>}
         {active.length === 0 && <p className="text-xs text-slate-500">لا توجد وزارات نشطة.</p>}
         {active.length > 0 && shown.length === 0 && <p className="text-xs text-slate-500">لا توجد وزارة مطابقة.</p>}
       </div>

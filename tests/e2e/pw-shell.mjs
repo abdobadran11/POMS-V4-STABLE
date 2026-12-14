@@ -8,7 +8,9 @@ const require = createRequire(new URL('../../package.json', import.meta.url)); c
 const [BASE, OUT, STATE] = process.argv.slice(2); const { user: USER, pass: PASS } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 fs.mkdirSync(OUT, { recursive: true });
 let fails = 0; let total = 0; const check = (n, c, d = '') => { total++; if (!c) fails++; console.log(`${c ? 'PASS' : 'FAIL'} ${n}${!c && d !== '' ? `  -> ${JSON.stringify(d).slice(0, 600)}` : ''}`); };
-const ALL_LABELS = ['الاستمارات الإلكترونية', 'المأموريات', 'المتابعة الحية', 'تقارير المتابعة', 'لوحة التحكم', 'المواطنون (Citizen 360)', 'الطلبات (صادر / وارد)', 'الصادر', 'الوارد', 'دليل المؤسسات والخدمات', 'الخدمات الصحية', 'الوزارات والجهات', 'الأرشيف والمجلد المحلي', 'الخطابات والطباعة', 'الموظفون والأداء', 'التقارير والتصدير', 'سلة المهملات', 'الدردشة الداخلية', 'إعدادات واتساب', 'سجل المراسلات', 'مركز النظام', 'الإعدادات والتدقيق'];
+const ALL_LABELS = ['الرئيسية', 'الوارد', 'الصادر', 'المواطنون', 'الأرشيف', 'المتابعة', 'الطباعة', 'المزيد'];
+const MORE_LABELS = ['سجل الطلبات', 'دليل المؤسسات والخدمات', 'الوزارات والجهات', 'الاستمارات الإلكترونية', 'الدردشة الداخلية', 'إعدادات واتساب', 'سجل المراسلات', 'الموظفون والأداء', 'التقارير والتصدير', 'سلة المهملات', 'مركز النظام', 'الإعدادات والتدقيق'];
+const moreCards = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid=more-hub] button')].map((b) => b.innerText.replace(/\s+/g, ' ').trim()));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox'] });
 const external = []; const errors = [];
 const mkCtx = async (w = 1366, h = 900, extra = {}) => {
@@ -89,11 +91,15 @@ try {
   const hashBefore = await A.evaluate(() => location.hash); await A.keyboard.press('Enter');
   check('shell: activating it focuses <main> without touching the URL hash (hash routing intact)', (await A.evaluate(() => [document.activeElement?.id, location.hash])).join('|') === `main-content|${hashBefore}`);
   const labels = await navLabels(A);
-  check('sidebar (administrator): exactly the same entries as before the redesign plus «الاستمارات الإلكترونية» and (T03) «المأموريات» and (T04) «المتابعة الحية» and (T05) «تقارير المتابعة» (22)', JSON.stringify([...labels].sort()) === JSON.stringify([...ALL_LABELS].sort()), { missing: ALL_LABELS.filter((l) => !labels.includes(l)), extra: labels.filter((l) => !ALL_LABELS.includes(l)) });
-  check('sidebar: exactly ONE citizens entry (Citizen 360)', labels.filter((l) => /المواطنون/.test(l)).length === 1);
-  const groups = await A.evaluate(() => [...document.querySelectorAll('aside[aria-label="القائمة الجانبية"] nav [role=group]')].map((g) => g.getAttribute('aria-label') ?? '(main)'));
-  check('sidebar: entries are grouped under headings', groups.length >= 6 && groups.includes('المتابعة اليومية') && groups.includes('النظام'), groups);
-  for (const [label, hash] of [['الطلبات (صادر / وارد)', 'requests'], ['الوارد', 'incoming'], ['الوزارات والجهات', 'ministries'], ['مركز النظام', 'system'], ['لوحة التحكم', 'dashboard']]) {
+  check('sidebar (administrator): exactly the eight entries (الرئيسية، الوارد، الصادر، المواطنون، الأرشيف، المتابعة، الطباعة، المزيد), no retired «الخدمات الصحية»', JSON.stringify(labels) === JSON.stringify(ALL_LABELS), { labels });
+  check('sidebar: exactly ONE citizens entry', labels.filter((l) => /المواطنون/.test(l)).length === 1);
+  await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: 'المزيد', exact: true }).click(); await settle(A);
+  { const cards = await moreCards(A); check('«المزيد» lists every other screen the account may open (administrator), without «الخدمات الصحية»', JSON.stringify([...cards].sort()) === JSON.stringify([...MORE_LABELS].sort()), { missing: MORE_LABELS.filter((l) => !cards.includes(l)), extra: cards.filter((l) => !MORE_LABELS.includes(l)) }); }
+  await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: 'المتابعة', exact: true }).click(); await settle(A);
+  { const tabs = await A.evaluate(() => [...document.querySelectorAll('[data-testid=follow-hub] [role=tab]')].map((t) => t.textContent.trim())); check('«المتابعة» holds the live follow-up, follow-up reports and missions as tabs', JSON.stringify(tabs) === JSON.stringify(['المتابعة الحية', 'تقارير المتابعة', 'المأموريات']), tabs); }
+  const groups = [];
+  check('sidebar: flat list of entries in one labelled navigation landmark', (await A.locator('nav[aria-label="التنقل الرئيسي"]').count()) === 1);
+  for (const [label, hash] of [['الوارد', 'incoming'], ['الصادر', 'outgoing'], ['المتابعة', 'presence'], ['الطباعة', 'letters'], ['المزيد', 'more'], ['الرئيسية', 'dashboard']]) {
     await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: label, exact: true }).click(); await settle(A);
     const st = await A.evaluate(() => ({ hash: location.hash, cur: document.querySelector('aside nav [aria-current=page]')?.textContent.replace(/\s+/g, ' ').trim(), live: document.querySelector('main [role=status]')?.textContent }));
     check(`navigation: «${label}» → #${hash}, marked current and announced`, st.hash === `#${hash}` && st.cur?.startsWith(label) && st.live === label, st);
@@ -103,7 +109,7 @@ try {
   const w1 = (await hit(A, 'aside[aria-label="القائمة الجانبية"]')).w; await A.reload(); await A.locator('#main-content').waitFor(); await settle(A);
   const w2 = (await hit(A, 'aside[aria-label="القائمة الجانبية"]')).w;
   check('sidebar: collapses to an icon rail and remembers it after a reload', w1 <= 80 && w2 <= 80, { w1, w2 });
-  check('sidebar (collapsed): every entry still has an accessible name', (await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: 'مركز النظام', exact: true }).count()) === 1);
+  check('sidebar (collapsed): every entry still has an accessible name', (await A.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: 'المزيد', exact: true }).count()) === 1);
   await A.screenshot({ path: path.join(OUT, 'shell-collapsed.png') });
   await A.getByRole('button', { name: 'توسيع القائمة' }).click(); await settle(A); check('sidebar: expands again', (await hit(A, 'aside[aria-label="القائمة الجانبية"]')).w >= 240);
   // header + search + account
@@ -113,8 +119,8 @@ try {
   const acc = A.getByTestId('account-menu'); check('account chip shows the signed-in name', !!myName && (await acc.getAttribute('title'))?.includes(myName), { myName, title: await acc.getAttribute('title') });
   await acc.click(); await settle(A);
   check('T02 account menu discloses local activity and unknown/idle policy', await A.getByText('نشاط التطبيق اليوم (توقيت القاهرة)', { exact: true }).isVisible() && await A.getByText(/بعد دقيقتين من عدم التفاعل يبدأ الخمول/).isVisible());
-  const items = await A.locator('[role=menuitem]').allInnerTexts(); check('account menu: change password and sign out', items.join('|') === 'تغيير كلمة المرور|تسجيل الخروج', items);
-  check('account menu: focus moves to the first item; ArrowDown moves to the next', (await A.evaluate(() => document.activeElement?.textContent)) === 'تغيير كلمة المرور' && (await (async () => { await A.keyboard.press('ArrowDown'); return A.evaluate(() => document.activeElement?.textContent); })()) === 'تسجيل الخروج');
+  const items = await A.locator('[role=menuitem]').allInnerTexts(); check('account menu: change password, digits style and sign out', items.length === 3 && items[0] === 'تغيير كلمة المرور' && /^الأرقام:/.test(items[1]) && items[2] === 'تسجيل الخروج', items);
+  check('account menu: focus moves to the first item; ArrowDown moves to the next', (await A.evaluate(() => document.activeElement?.textContent)) === 'تغيير كلمة المرور' && (await (async () => { await A.keyboard.press('ArrowDown'); return A.evaluate(() => document.activeElement?.textContent); })()).startsWith('الأرقام'));
   await A.screenshot({ path: path.join(OUT, 'shell-account-menu.png') });
   await A.keyboard.press('Escape'); await settle(A);
   check('account menu: Esc closes it and returns focus to the chip', (await A.locator('[role=menu]').count()) === 0 && (await A.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'account-menu');
@@ -140,9 +146,11 @@ try {
   check('notification sent to the limited employee', send.status < 300, send);
   const E = await mkCtx(); const el = await loginApi(E.page, uname, pass2); check('limited employee login', el.status === 200, el.data); await open(E.page, 'dashboard');
   const lab = await navLabels(E.page);
-  const allowed = ['لوحة التحكم', 'الطلبات (صادر / وارد)', 'الخطابات والطباعة', 'مركز النظام'];
+  const allowed = ['الرئيسية', 'الطباعة', 'المزيد'];
   check('sidebar (employee with requests.view only): shows exactly the entries that need no or that permission', JSON.stringify([...lab].sort()) === JSON.stringify([...allowed].sort()), lab);
-  check('sidebar: no admin-only entries leak (employees, settings, trash, reports, archive, citizens)', ['الموظفون والأداء', 'الإعدادات والتدقيق', 'سلة المهملات', 'التقارير والتصدير', 'الأرشيف والمجلد المحلي', 'المواطنون (Citizen 360)'].every((l) => !lab.includes(l)));
+  check('sidebar: no admin-only entries leak (employees, settings, trash, reports, archive, citizens)', ['الأرشيف', 'المواطنون', 'المتابعة', 'الوارد', 'الصادر'].every((l) => !lab.includes(l)));
+  await E.page.locator('aside[aria-label="القائمة الجانبية"] nav').getByRole('button', { name: 'المزيد', exact: true }).click(); await settle(E.page);
+  { const cards = await moreCards(E.page); check('«المزيد» for that account shows only the screens its permissions allow', JSON.stringify([...cards].sort()) === JSON.stringify(['سجل الطلبات', 'مركز النظام'].sort()), cards); }
   const denied = await api(E.page, 'GET', '/api/audit-logs', undefined, el.data?.token); check('server still refuses what the sidebar hides (audit log → 403)', denied.status === 403, denied.status);
   const bellN = async () => E.page.evaluate(() => { const b = document.querySelector('header button[aria-label="إشعارات العمل"] span'); return b ? Number(b.textContent) : 0; });
   await settle(E.page); check('bell shows the unread count', (await bellN()) >= 1, await bellN());
@@ -163,13 +171,14 @@ try {
     check('phone: the desktop sidebar is hidden and the menu button is shown', !(await page.locator('aside[aria-label="القائمة الجانبية"]').isVisible()) && (await page.getByRole('button', { name: 'فتح القائمة' }).isVisible()));
     const mb = page.getByRole('button', { name: 'فتح القائمة' }); await mb.click(); await settle(page);
     const dd = await page.evaluate(() => { const d = document.querySelector('dialog[open]'); return d ? { label: d.getAttribute('aria-label'), inside: d.contains(document.activeElement), items: d.querySelectorAll('nav button').length } : null; });
-    check('phone: the menu is a native dialog (named) with focus inside and all entries', !!dd && dd.label === 'القائمة الرئيسية' && dd.inside && dd.items === 22, dd);
+    check('phone: the menu is a native dialog (named) with focus inside and all entries', !!dd && dd.label === 'القائمة الرئيسية' && dd.inside && dd.items === 8, dd);
     let stay = true; for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); if (!(await page.evaluate(() => !!document.activeElement.closest('dialog[open]')))) stay = false; }
     check('phone: Tab never leaves the menu', stay); await page.screenshot({ path: path.join(OUT, 'shell-menu-phone.png') });
     await page.keyboard.press('Escape'); await settle(page);
     check('phone: Esc closes the menu and focus returns to the menu button', (await page.locator('dialog[open]').count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'فتح القائمة');
-    await mb.click(); await settle(page); await page.locator('dialog[open] nav').getByRole('button', { name: 'الوزارات والجهات', exact: true }).click(); await settle(page);
-    check('phone: choosing an entry navigates and closes the menu', (await page.locator('dialog[open]').count()) === 0 && (await page.evaluate(() => location.hash)) === '#ministries');
+    await mb.click(); await settle(page); await page.locator('dialog[open] nav').getByRole('button', { name: 'المزيد', exact: true }).click(); await settle(page);
+    check('phone: choosing an entry navigates and closes the menu', (await page.locator('dialog[open]').count()) === 0 && (await page.evaluate(() => location.hash)) === '#more');
+    await page.getByTestId('more-ministries').click(); await settle(page); check('phone: a card of «المزيد» opens its screen', (await page.evaluate(() => location.hash)) === '#ministries');
     check('phone: the page has no horizontal scroll', !(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)));
     const targets = await page.evaluate(() => [...document.querySelectorAll('header button')].filter((b) => b.offsetParent !== null).map((b) => ({ n: (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 16), w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height) })).filter((b) => b.w < 32 || b.h < 32));
     check('phone: header buttons are at least 32px (touch targets)', targets.length === 0, targets);

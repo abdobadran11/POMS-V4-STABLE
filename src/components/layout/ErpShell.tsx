@@ -6,8 +6,8 @@ import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
 import { Drawer } from '../../ui';
 import { cn } from '../../ui/cn';
-import type { AppSection, Citizen, Employee, EmployeeNotification, Ministry, PrintedDocument, RequestRecord } from '../../types/poms';
-import { getLinkedFolderName, isFileSystemSyncSupported, pickLocalOfficeDirectory, syncLocalPCFolder } from '../../utils/localFolderSync';
+import type { AppSection, Employee, EmployeeNotification } from '../../types/poms';
+import { isFileSystemSyncSupported } from '../../utils/localFolderSync';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { ChatTopbarButton } from '../chat/QuickChat';
 import { PWAInstallButton } from '../common/PWAInstallButton';
@@ -15,7 +15,7 @@ import { SendTaskModal } from '../common/SendTaskModal';
 import { GlobalSearch, type OpenRef } from '../search/GlobalSearch';
 import { ConnectionBadge } from '../system/ConnectionBadge';
 import { AccountMenu } from './AccountMenu';
-import { NAV_GROUPS, type NavItemDef } from './navConfig';
+import { entryFor, visibleSidebar, SIDEBAR, type SidebarEntry } from './navConfig';
 import { NotificationsDrawer } from './NotificationsDrawer';
 
 interface ErpShellProps {
@@ -27,10 +27,7 @@ interface ErpShellProps {
   pendingReviewCount: number;
   pendingPrintCount: number;
   trashCount?: number;
-  ministries: Ministry[];
   employees: Employee[];
-  /** Reads the big lists for the local-folder mirror only when the user links or syncs the folder (they are not kept in memory otherwise). */
-  loadSyncData: () => Promise<{ citizens: Citizen[]; requests: RequestRecord[]; printedDocs: PrintedDocument[] }>;
   notifications: EmployeeNotification[];
   onRefreshNotifications: () => Promise<void>;
   children: React.ReactNode;
@@ -39,12 +36,13 @@ interface ErpShellProps {
 const SIDEBAR_KEY = 'poms_sidebar';
 const OFFICE = 'مكتب النائب محمد كليب';
 
+type Entry = SidebarEntry & { open: AppSection };
 interface SidebarProps {
-  groups: { title: string | null; items: NavItemDef[] }[];
-  activeSection: AppSection;
-  badges: Partial<Record<AppSection, number>>;
+  entries: Entry[];
+  activeKey: string;
+  badges: Record<string, number>;
   collapsed: boolean;
-  linkedDirName: string | null;
+  showFolderLink: boolean;
   onNavigate: (s: AppSection) => void;
   onLinkFolder: () => void;
   onOpenCitizenPortal: () => void;
@@ -53,7 +51,7 @@ interface SidebarProps {
 }
 
 /** One sidebar body for both the fixed desktop column and the phone drawer. Dark navy in both themes (tokens `--ui-side-*`). */
-function SidebarBody({ groups, activeSection, badges, collapsed, linkedDirName, onNavigate, onLinkFolder, onOpenCitizenPortal, onToggleCollapsed, onClose }: SidebarProps) {
+function SidebarBody({ entries, activeKey, badges, collapsed, showFolderLink, onNavigate, onLinkFolder, onOpenCitizenPortal, onToggleCollapsed, onClose }: SidebarProps) {
   const rail = collapsed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-ui-side-bg text-ui-side-text">
@@ -68,39 +66,34 @@ function SidebarBody({ groups, activeSection, badges, collapsed, linkedDirName, 
         {onClose && <button type="button" onClick={onClose} aria-label="إغلاق القائمة" className="ui-focus inline-flex size-9 items-center justify-center rounded-ui-sm text-ui-side-text hover:bg-ui-side-hover"><X className="size-5" /></button>}
       </div>
 
-      <nav aria-label="التنقل الرئيسي" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
-        {groups.map((g, gi) => (
-          <div key={g.title ?? 'main'} role="group" aria-label={g.title ?? undefined} className={cn(gi > 0 && 'mt-1')}>
-            {g.title && (rail ? <div className="mx-3 my-2 border-t border-ui-side-border" aria-hidden="true" /> : <p className="px-3 pb-1 pt-3 text-[11px] font-bold tracking-wide text-ui-side-muted">{g.title}</p>)}
-            {g.items.map((item) => {
-              const Icon = item.icon; const active = activeSection === item.id || (item.id === 'citizens360' && activeSection === 'citizens'); const badge = badges[item.id];
-              return (
-                <button key={item.id} type="button" onClick={() => onNavigate(item.id)} aria-current={active ? 'page' : undefined} title={rail ? item.label : undefined}
-                  className={cn('ui-focus ui-motion relative flex w-full items-center gap-3 rounded-ui-sm px-3 py-2.5 text-start text-[13px] font-semibold transition-colors', rail && 'justify-center px-0',
-                    active ? 'bg-ui-side-active text-ui-side-gold' : 'text-ui-side-text hover:bg-ui-side-hover')}>
-                  {active && <span aria-hidden="true" className="absolute inset-y-2 start-0 w-1 rounded-full bg-ui-accent" />}
-                  <Icon className="size-[18px] shrink-0" aria-hidden="true" />
-                  <span className={cn('min-w-0 flex-1 truncate', rail && 'sr-only')}>{item.label}</span>
-                  {badge !== undefined && <span className={cn('font-mono-num rounded-full bg-ui-accent px-1.5 text-[11px] font-bold leading-5 text-ui-on-accent', rail && 'absolute end-1 top-0.5 px-1 text-[10px] leading-4')} aria-label={`${badge} بانتظار الإجراء`}>{badge}</span>}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+      <nav aria-label="التنقل الرئيسي" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3">
+        {entries.map((item) => {
+          const Icon = item.icon; const active = activeKey === item.key; const badge = badges[item.key];
+          return (
+            <button key={item.key} type="button" data-nav={item.key} onClick={() => onNavigate(item.open)} aria-current={active ? 'page' : undefined} title={rail ? item.label : undefined}
+              className={cn('ui-focus ui-motion relative mb-0.5 flex min-h-11 w-full items-center gap-3 rounded-ui-sm px-3 py-2.5 text-start text-sm font-semibold transition-colors', rail && 'justify-center px-0',
+                active ? 'bg-ui-side-active text-ui-side-gold' : 'text-ui-side-text hover:bg-ui-side-hover')}>
+              {active && <span aria-hidden="true" className="absolute inset-y-2 start-0 w-1 rounded-full bg-ui-accent" />}
+              <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+              <span className={cn('min-w-0 flex-1 truncate', rail && 'sr-only')}>{item.label}</span>
+              {badge !== undefined && <span className={cn('font-mono-num rounded-full bg-ui-accent px-1.5 text-[11px] font-bold leading-5 text-ui-on-accent', rail && 'absolute end-1 top-0.5 px-1 text-[10px] leading-4')} aria-label={`${badge} بانتظار الإجراء`}>{badge}</span>}
+            </button>
+          );
+        })}
       </nav>
 
       <div className={cn('space-y-2 border-t border-ui-side-border p-3', rail && 'px-2')}>
-        {isFileSystemSyncSupported() && (
-          <button type="button" onClick={onLinkFolder} title={linkedDirName ? `مزامنة: ${linkedDirName}` : 'ربط مجلد حفظ على جهازك'}
-            className="ui-focus ui-motion flex w-full items-center justify-center gap-2 rounded-ui-sm border border-ui-accent/40 px-3 py-2 text-[11px] font-semibold text-ui-side-gold hover:bg-ui-side-hover">
+        {showFolderLink && (
+          <button type="button" onClick={onLinkFolder} title="ربط مجلد حفظ على جهازك"
+            className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm border border-ui-accent/40 px-3 py-2 text-xs font-semibold text-ui-side-gold hover:bg-ui-side-hover">
             <FolderSync className="size-4 shrink-0" aria-hidden="true" />
-            <span className={cn('truncate', rail && 'sr-only')}>{linkedDirName ? `مزامنة: ${linkedDirName}` : 'ربط مجلد حفظ على جهازك'}</span>
+            <span className={cn('truncate', rail && 'sr-only')}>ربط مجلد حفظ على جهازك</span>
           </button>
         )}
         <button type="button" onClick={onOpenCitizenPortal} title={rail ? 'بوابة المواطن' : undefined}
-          className="ui-focus ui-motion flex w-full items-center justify-center gap-2 rounded-ui-sm bg-ui-side-hover px-3 py-2 text-xs font-semibold text-ui-side-text hover:bg-ui-side-active">
+          className="ui-focus ui-motion flex min-h-11 w-full items-center justify-center gap-2 rounded-ui-sm bg-ui-side-hover px-3 py-2 text-xs font-semibold text-ui-side-text hover:bg-ui-side-active">
           <UserPlus className="size-4 shrink-0 text-ui-side-gold" aria-hidden="true" />
-          <span className={cn(rail && 'sr-only')}>بوابة المواطن <bdi dir="ltr">(/register)</bdi></span>
+          <span className={cn(rail && 'sr-only')}>بوابة المواطنين</span>
         </button>
         {onClose && <div className="flex justify-center md:hidden"><PWAInstallButton compact /></div>}
         {onToggleCollapsed && (
@@ -124,9 +117,7 @@ export function ErpShell({
   pendingReviewCount,
   pendingPrintCount,
   trashCount = 0,
-  ministries,
   employees,
-  loadSyncData,
   notifications,
   onRefreshNotifications,
   children,
@@ -138,7 +129,6 @@ export function ErpShell({
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [sendTaskOpen, setSendTaskOpen] = useState(false);
-  const [linkedDirName, setLinkedDirName] = useState<string | null>(() => getLinkedFolderName());
   const mainRef = useRef<HTMLElement>(null);
 
   const isSuperAdmin = employee?.role === 'super_admin';
@@ -146,16 +136,13 @@ export function ErpShell({
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const adminAlertsCount = notifications.filter((n) => (n.category === 'admin_edit_alert' || n.category === 'admin_delete_alert') && !n.isRead).length;
 
-  const groups = useMemo(
-    () => NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => (item.ownerOnly ? isOwner : item.superAdminOnly ? isSuperAdmin : (item.anyPermission ? item.anyPermission.some((p) => hasPermission(p)) : !item.permission || hasPermission(item.permission)))) })).filter((g) => g.items.length > 0),
-    [isSuperAdmin, isOwner, hasPermission],
-  );
-  const badges: Partial<Record<AppSection, number>> = {
-    ...(pendingReviewCount > 0 ? { citizens360: pendingReviewCount } : {}),
-    ...(pendingPrintCount > 0 ? { letters: pendingPrintCount } : {}),
-    ...(trashCount > 0 && isSuperAdmin ? { trash: trashCount } : {}),
+  const entries = useMemo(() => visibleSidebar(hasPermission, isOwner, isSuperAdmin), [isSuperAdmin, isOwner, hasPermission]);
+  const badges: Record<string, number> = {
+    ...(pendingReviewCount > 0 ? { citizens: pendingReviewCount } : {}),
+    ...(pendingPrintCount > 0 ? { print: pendingPrintCount } : {}),
   };
-  const currentLabel = groups.flatMap((g) => g.items).find((n) => n.id === activeSection || (activeSection === 'citizens' && n.id === 'citizens360'))?.label || 'لوحة التحكم';
+  const activeKey = entryFor(activeSection);
+  const currentLabel = SIDEBAR.find((e) => e.key === activeKey)?.label || 'الرئيسية';
 
   const toggleCollapsed = () => setCollapsed((v) => { const next = !v; try { localStorage.setItem(SIDEBAR_KEY, next ? 'collapsed' : 'expanded'); } catch { /* the choice lasts for this session */ } return next; });
   // the phone drawer must not stay open when the window grows into the desktop layout
@@ -165,19 +152,6 @@ export function ErpShell({
   }, []);
 
   const handleNavClick = (section: AppSection) => { onSelectSection(section); setMobileMenuOpen(false); };
-
-  const handleLinkLocalFolder = async () => {
-    try {
-      const name = await pickLocalOfficeDirectory();
-      if (name) {
-        setLinkedDirName(name);
-        await syncLocalPCFolder({ ...(await loadSyncData()), employees, ministries, notifications });
-        showToast(`تم ربط مجلد "${name}" وحفظ بيانات المكتب وملفات Excel فيه بنجاح.`, 'success');
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'تعذر ربط المجلد المحلي على الجهاز.', 'warning');
-    }
-  };
 
   const handleMarkNotificationRead = async (id: string) => {
     try { await apiRequest(`/api/notifications/${id}/read`, { method: 'POST' }); await onRefreshNotifications(); } catch { /* ignore */ }
@@ -191,7 +165,7 @@ export function ErpShell({
     if (n.targetRef) onJumpToSearchResult(n.targetSection, n.targetRef); else onSelectSection(n.targetSection);
   };
 
-  const sidebarCommon = { groups, activeSection, badges, linkedDirName, onLinkFolder: () => void handleLinkLocalFolder(), onOpenCitizenPortal };
+  const sidebarCommon = { entries, activeKey, badges, showFolderLink: isFileSystemSyncSupported() && hasPermission('settings.manage'), onLinkFolder: () => handleNavClick('settings'), onOpenCitizenPortal };
 
   return (
     <div className="flex min-h-dvh bg-ui-bg text-ui-text">

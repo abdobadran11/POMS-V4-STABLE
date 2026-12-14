@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { DigitsLocalizer } from './components/common/DigitsLocalizer';
 import { OfflineIndicator } from './components/common/PWAInstallButton';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { ErpShell } from './components/layout/ErpShell';
@@ -49,6 +50,10 @@ import { AppSection } from './types/poms';
 import { PROFILE_TABS, type ProfileTab } from './components/c360/CitizenProfile';
 import type { FollowUpFilter } from './components/c360/followUp';
 import { DashWidgets } from './components/c360/DashWidgets';
+import { NewFileDialog, type FileDirection } from './components/requests/NewFileDialog';
+import { FollowTabs } from './components/layout/FollowTabs';
+import { MoreHub } from './components/layout/MoreHub';
+import { FOLLOW_SECTIONS } from './components/layout/navConfig';
 
 const VALID_SECTIONS: AppSection[] = [
   'dashboard',
@@ -75,6 +80,7 @@ const VALID_SECTIONS: AppSection[] = [
   'chat_review',
   'eforms',
   'settings',
+  'more',
 ];
 
 function getInitialSectionFromHash(): AppSection {
@@ -119,6 +125,8 @@ function PomsAppContent() {
   const [c3Version, setC3Version] = useState(0);
   const openRegister = () => setRegisterOpen(true);
   const [openCreateRequest, setOpenCreateRequest] = useState(false);
+  const [newFile, setNewFile] = useState<FileDirection | null>(null);
+  const [letterLink, setLetterLink] = useState<{ id: string; nonce: number } | null>(null);
   const [openCreateMinistry, setOpenCreateMinistry] = useState(false);
   const [openUploadArchive, setOpenUploadArchive] = useState(false);
   const [openCreateEmployee, setOpenCreateEmployee] = useState(false);
@@ -149,6 +157,8 @@ function PomsAppContent() {
     };
   }, []);
 
+  // the retired «الخدمات الصحية» menu entry: its old link opens the institutions directory (route, permission and data are untouched; without directory access the screen itself opens)
+  useEffect(() => { if (activeSection === 'health' && employee && hasPermission('directory.view')) setActiveSection('directory'); }, [activeSection, employee, hasPermission]);
   useEffect(() => { if (employee && !isPublicPortal) prefetchLikelyScreens(); }, [employee, isPublicPortal]);
   const ensureData = data.ensure;
   useEffect(() => { const keys = NEEDS[activeSection]; if (employee && keys) void ensureData(keys); }, [activeSection, employee, ensureData]);
@@ -232,14 +242,12 @@ function PomsAppContent() {
       pendingReviewCount={pendingReviewCount}
       pendingPrintCount={pendingPrintCount}
       trashCount={data.counts.trash}
-      ministries={data.ministries}
       employees={data.employees}
-      loadSyncData={data.loadSyncData}
       notifications={data.notifications}
       onRefreshNotifications={data.refreshNotifications}
     >
       <Suspense fallback={<div role="status" aria-live="polite" className="p-8 text-center text-sm text-slate-500" data-testid="section-loading">جارٍ التحميل…</div>}>
-      {activeSection === 'dashboard' && <DashWidgets onNavigate={(section, filter) => { setOutgoingFilter(filter ?? ''); setActiveSection(section); }} refreshKey={c3Version} />}
+      {activeSection === 'dashboard' && <DashWidgets onNavigate={(section, filter) => { setOutgoingFilter(filter ?? ''); setActiveSection(section); }} onNewFile={setNewFile} refreshKey={c3Version} />}
       {activeSection === 'dashboard' && hasPermission('dashboard.manager') && (
         <ExecutiveDashboard
           employees={data.employees}
@@ -368,8 +376,9 @@ function PomsAppContent() {
 
       {activeSection === 'directory' && <DirectoryView />}
       {activeSection === 'health' && <HealthView />}
-      {activeSection === 'outgoing' && <CorrespondenceView key="outgoing" direction="outgoing" initialFollowUp={outgoingFilter} />}
-      {activeSection === 'incoming' && <CorrespondenceView key="incoming" direction="incoming" />}
+      {activeSection === 'more' && <MoreHub onSelect={(s) => { setSearchCarryOver(null); setActiveSection(s); }} />}
+      {activeSection === 'outgoing' && <CorrespondenceView key="outgoing" direction="outgoing" initialFollowUp={outgoingFilter} onNewFile={() => setNewFile('صادر')} />}
+      {activeSection === 'incoming' && <CorrespondenceView key="incoming" direction="incoming" onNewFile={() => setNewFile('وارد')} />}
 
       {activeSection === 'ministries' && (
         <MinistriesView
@@ -410,13 +419,19 @@ function PomsAppContent() {
           printedDocs={data.printedDocs}
           officeSettings={data.officeSettings}
           onRefresh={data.refresh}
+          linkRequestId={letterLink?.id}
+          linkNonce={letterLink?.nonce}
         />
       )}
 
-      {activeSection === 'missions' && <MissionsView />}
       {activeSection === 'monitor' && <MonitorView />}
-      {activeSection === 'presence' && <PresenceView />}
-      {activeSection === 'activityReport' && <ActivityReport />}
+      {FOLLOW_SECTIONS.includes(activeSection) && (
+        <FollowTabs active={activeSection} onSelect={setActiveSection}>
+          {activeSection === 'missions' && <MissionsView />}
+          {activeSection === 'presence' && <PresenceView />}
+          {activeSection === 'activityReport' && <ActivityReport />}
+        </FollowTabs>
+      )}
       {activeSection === 'employees' && (
         <EmployeesView
           employees={data.employees}
@@ -468,6 +483,12 @@ function PomsAppContent() {
 
       {activeSection === 'chat_review' && <ChatReviewView employees={data.employees} requests={data.requests} />}
 
+      {newFile && (
+        <NewFileDialog direction={newFile} ministries={data.ministries} employees={data.employees} onClose={() => setNewFile(null)} onSaved={() => { void data.refresh(); setC3Version((v) => v + 1); }}
+          onOpenFile={(id) => window.dispatchEvent(new CustomEvent('poms:open-request', { detail: id }))}
+          onPrepareLetter={(id) => { setLetterLink({ id, nonce: Date.now() }); void data.ensure(['requests', 'citizens', 'printedDocs', 'requestMinistries']).then(() => data.refresh()); setSearchCarryOver(null); setActiveSection('letters'); }} />
+      )}
+
       <QuickChatPanel employees={data.employees} requests={data.requests} archiveDocs={data.archiveDocs} secretariats={data.secretariats} />
       </Suspense>
     </ErpShell>
@@ -483,6 +504,7 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <PomsAppContent />
+          <DigitsLocalizer />
           <OfflineIndicator />
         </AuthProvider>
       </ToastProvider>

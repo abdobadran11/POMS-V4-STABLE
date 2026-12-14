@@ -5,6 +5,7 @@ import { AlertTriangle, HardDrive } from 'lucide-react';
 import { INDEX_LABELS, dms, fmtBytes, fmtDate } from './dmsApi';
 import { itemClass, progressFill, progressTrack } from './explorerStyles';
 import type { ExplorerFilter } from './SmartArchive';
+import { numLocale } from '../../../lib/locale';
 
 interface Stats {
   totals: { files: number; bytes: number; folders: number }; byType: { ext: string; n: number; bytes: number }[]; byCategory: { category: string; n: number }[];
@@ -31,13 +32,13 @@ export function DmsDashboard({ onFilter }: { onFilter: (f: ExplorerFilter) => vo
       {s.disk?.alert && <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3 flex items-center gap-2" style={{ borderColor: s.disk.alert === 'critical' ? 'var(--ui-danger)' : 'var(--ui-warn)' }} role="alert"><AlertTriangle size={18} style={{ color: s.disk.alert === 'critical' ? 'var(--ui-danger)' : 'var(--ui-warn)' }} />
         <b>{s.disk.alert === 'critical' ? 'تنبيه حرج: ' : 'تنبيه: '}مساحة التخزين مستهلكة بنسبة {s.disk.usedPct}%</b><span className="text-ui-muted text-[13px]">المتبقي {fmtBytes(s.disk.free)} من {fmtBytes(s.disk.total)}. انقل التخزين لقرص أكبر من تبويب الإدارة.</span></div>}
       <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))' }}>
-        {tile('إجمالي الملفات', s.totals.files.toLocaleString('ar-EG'), undefined, () => onFilter({ nonce: Date.now() }))}
-        {tile('المجلدات', s.totals.folders.toLocaleString('ar-EG'))}
+        {tile('إجمالي الملفات', s.totals.files.toLocaleString(numLocale()), undefined, () => onFilter({ nonce: Date.now() }))}
+        {tile('المجلدات', s.totals.folders.toLocaleString(numLocale()))}
         {tile('حجم التخزين', fmtBytes(s.totals.bytes))}
-        {tile('ملفات مكررة', s.duplicates.docs.toLocaleString('ar-EG'), `وفّر ${fmtBytes(s.duplicates.saved)} من المساحة`)}
-        {tile('قيد الفهرسة', (q('queued') + q('running')).toLocaleString('ar-EG'), `${idx('pending') + idx('processing')} مستند في الانتظار`)}
-        {tile('فشل الفهرسة', idx('failed').toLocaleString('ar-EG'), idx('failed') ? 'اضغط لعرض القائمة في الإدارة' : 'لا أخطاء', undefined, idx('failed') > 0)}
-        {tile('ممسوح ضوئياً', s.scanned.toLocaleString('ar-EG'), undefined, () => onFilter({ q: '', nonce: Date.now() }))}
+        {tile('ملفات مكررة', s.duplicates.docs.toLocaleString(numLocale()), `وفّر ${fmtBytes(s.duplicates.saved)} من المساحة`)}
+        {tile('قيد الفهرسة', (q('queued') + q('running')).toLocaleString(numLocale()), `${idx('pending') + idx('processing')} مستند في الانتظار`)}
+        {tile('فشل الفهرسة', idx('failed').toLocaleString(numLocale()), idx('failed') ? 'اضغط لعرض القائمة في الإدارة' : 'لا أخطاء', undefined, idx('failed') > 0)}
+        {tile('ممسوح ضوئياً', s.scanned.toLocaleString(numLocale()), undefined, () => onFilter({ q: '', nonce: Date.now() }))}
         {tile('ملفات تالفة/مفقودة', s.integrity ? s.integrity.missing.length + s.integrity.corrupt.length : '—', s.integrity ? `آخر فحص ${fmtDate(s.integrity.at)}` : 'لم يتم الفحص بعد (من الإدارة)', undefined, !!s.integrity && s.integrity.missing.length + s.integrity.corrupt.length > 0)}
       </div>
       {s.disk && <div className="rounded-ui-md border border-ui-border bg-ui-surface p-3"><div className="flex items-center gap-2 text-[13px] mb-1"><HardDrive size={15} />المساحة على القرص: {s.disk.usedPct}% مستخدم · المتبقي {fmtBytes(s.disk.free)}</div>

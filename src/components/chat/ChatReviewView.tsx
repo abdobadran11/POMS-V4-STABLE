@@ -1,4 +1,4 @@
-import { Button, DataTable, Field, Input, Modal, Select, Tabs, Textarea, type Column } from '../../ui';
+import { Button, DataTable, Field, InfoHint, Input, Modal, Select, Tabs, Textarea, type Column } from '../../ui';
 import React, { useEffect, useState } from 'react';
 import { Download, Eye, Save, Search, Settings, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -7,6 +7,7 @@ import { apiRequest } from '../../lib/api';
 import { Employee, RequestRecord } from '../../types/poms';
 import { exportRowsToExcel, formatDateTimeDMY, toIsoDate } from '../../utils/formatters';
 import type { ChatMessage } from './ChatContext';
+import { DateField } from '../common/DateField';
 
 interface ReviewConversation {
   id: string;
@@ -55,8 +56,7 @@ export function ChatReviewView({ employees, requests }: Props) {
         <div className="flex items-start gap-2">
           <ShieldAlert className="w-5 h-5 text-ui-warn shrink-0 mt-0.5" />
           <div>
-            <h2 className="text-base font-bold text-ui-link">سجل المراسلات الداخلية</h2>
-            <p className="text-xs text-ui-muted">مراجعة إدارية لمراسلات العمل داخل POMS فقط. يُسجَّل كل اطلاع وتصدير في سجل التدقيق.</p>
+            <div className="flex items-center gap-1"><h1 className="text-xl font-extrabold text-ui-text">سجل المراسلات</h1><InfoHint title="سجل المراسلات"><p>مراجعة إدارية لمراسلات العمل داخل النظام فقط. يُسجَّل كل اطلاع وتصدير في سجل التدقيق.</p></InfoHint></div>
           </div>
         </div>
         <Tabs<'review' | 'settings'> label="أقسام سجل المراسلات" className="border-b-0" value={tab} onChange={setTab} items={[...(canReview ? [{ id: 'review' as const, label: 'المراجعة', testId: 'tab-review' }] : []), ...(canSettings ? [{ id: 'settings' as const, label: 'إعدادات الدردشة', testId: 'tab-settings' }] : [])]} />
@@ -135,8 +135,8 @@ function Review({ employees, requests, canExport }: Props & { canExport: boolean
           <option value="">كل الطلبات</option>
           {requests.slice(0, 500).map((r) => <option key={r.id} value={r.id}>{r.requestNumber}</option>)}
         </Select>
-        <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="من تاريخ" />
-        <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="إلى تاريخ" />
+        <DateField value={from} onChange={(e) => setFrom(e.target.value)} aria-label="من تاريخ" />
+        <DateField value={to} onChange={(e) => setTo(e.target.value)} aria-label="إلى تاريخ" />
         <div className="flex gap-2 lg:col-span-6">
           <Button onClick={() => void search()} variant="primary" size="md"><Search className="w-4 h-4" />بحث</Button>
           {canExport && <Button onClick={() => void exportExcel()} variant="secondary" size="md"><Download className="w-4 h-4" />تصدير Excel</Button>}

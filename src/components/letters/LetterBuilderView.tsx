@@ -1,5 +1,5 @@
 import { Button, DataTable, Input, Select, Tabs, Textarea } from '../../ui';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Printer,
   FileDown,
@@ -47,6 +47,9 @@ interface LetterBuilderViewProps {
   printedDocs: PrintedDocument[];
   officeSettings: OfficeSettings | null;
   onRefresh: () => Promise<void>;
+  /** a file just registered as outgoing: the builder opens already linked to it (the «ربط بطلب حالي» field) */
+  linkRequestId?: string;
+  linkNonce?: number;
 }
 
 const DEFAULT_BODY = `السيد الأستاذ الدكتور / {{ministry_name}}
@@ -66,6 +69,8 @@ export function LetterBuilderView({
   printedDocs,
   officeSettings,
   onRefresh,
+  linkRequestId,
+  linkNonce,
 }: LetterBuilderViewProps) {
   const { hasPermission } = useAuth();
   const { showToast } = useToast();
@@ -81,6 +86,12 @@ export function LetterBuilderView({
 
   // Builder State
   const [selectedReqId, setSelectedReqId] = useState('');
+  const linked = useRef<number | undefined>(undefined);
+  useEffect(() => { // wait until the list contains the new request (it reloads after the save), then link it once
+    if (!linkRequestId || linked.current === linkNonce || !requests.some((r) => r.id === linkRequestId)) return;
+    linked.current = linkNonce; setSelectedReqId(linkRequestId); setMinistryLinkId(''); if (canDesign) setTab('builder');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkRequestId, linkNonce, requests]);
   const [ministryLinkId, setMinistryLinkId] = useState('');
   const [freeMinistry, setFreeMinistry] = useState('');
   const [issueKey, setIssueKey] = useState<string | null>(null);
@@ -345,10 +356,7 @@ export function LetterBuilderView({
     <div className="space-y-6">
       <div className="bg-ui-surface border border-ui-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <div>
-          <h2 className="text-lg font-bold text-ui-link">منظومة الخطابات الرسمية والطباعة</h2>
-          <p className="text-xs text-ui-muted mt-0.5">
-            إعداد المراسلات الرسمية بالترويسة المعتمدة وتصديرها بصيغة DOCX وPDF
-          </p>
+          <h1 className="text-xl font-extrabold text-ui-text">الخطابات والطباعة</h1>
         </div>
 
         <Tabs<'builder' | 'queue' | 'templates'> label="أقسام الخطابات والطباعة" className="border-b-0" value={tab} onChange={setTab} items={[
@@ -591,7 +599,7 @@ export function LetterBuilderView({
                 variant="secondary" size="sm"
               >
                 <FileDown className="w-4 h-4" />
-                <span>تصدير DOCX</span>
+                <span>تصدير ملف Word</span>
               </Button>
               <Button
                
@@ -670,7 +678,7 @@ export function LetterBuilderView({
                 variant="secondary" size="sm"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>سجل الخطابات (.xlsx)</span>
+                <span>سجل الخطابات (Excel)</span>
               </Button>
               {printedDocs.length > 0 && (
                 <Button

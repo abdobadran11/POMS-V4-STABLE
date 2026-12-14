@@ -1,3 +1,4 @@
+import { localizeDigits } from '../lib/locale';
 
 function toValidDate(value?: Date | string | null): Date | null {
   if (!value) return null;
@@ -25,7 +26,7 @@ export function formatDateDMY(value?: Date | string | null): string {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const yyyy = d.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
+  return localizeDigits(`${dd}/${mm}/${yyyy}`);
 }
 
 /**
@@ -39,7 +40,7 @@ export function formatDateTimeDMY(value?: Date | string | null): string {
   const yyyy = d.getFullYear();
   const hh = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+  return localizeDigits(`${dd}/${mm}/${yyyy} ${hh}:${min}`);
 }
 
 export function isoToDMY(iso?: string | null): string {
